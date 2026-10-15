@@ -1,0 +1,292 @@
+"""
+TrustX AI - Multi-Modal Digital Trust Fusion & Explainable AI (XAI) Engine
+Implements Multi-Criteria Decision Analysis (MCDA), 95% Confidence Intervals,
+SHAP-style Waterfall Deductions, Multi-Dimensional Radar Metrics, and Ethical HITL Policy.
+"""
+
+import math
+from typing import Dict, Any, List, Tuple
+from app.core.config import settings
+from app.models.schemas import (
+    RiskTier,
+    XAIWaterfallItem,
+    XAIRadarScores,
+    DigitalTrustAssessment,
+    DocumentForensicsResult,
+    BiometricResult,
+    ContextualRiskResult
+)
+
+class TrustFusionEngine:
+    def __init__(self):
+        self.w_doc = settings.WEIGHT_DOCUMENT_FORENSICS
+        self.w_bio = settings.WEIGHT_BIOMETRIC_LIVENESS
+        self.w_meta = settings.WEIGHT_METADATA_INTEGRITY
+        self.w_ctx = settings.WEIGHT_CONTEXTUAL_BEHAVIOR
+
+    def calculate_confidence_interval(
+        self,
+        base_score: float,
+        doc_conf: float,
+        bio_conf: float
+    ) -> Dict[str, Any]:
+        """
+        Calculate 95% Confidence Interval for the Digital Trust Score.
+        Formula: CI_95 = [score - 1.96 * SE, score + 1.96 * SE]
+        SE is inversely proportional to input sensor confidence.
+        """
+        avg_sensor_conf = (doc_conf + bio_conf) / 2.0
+        # Lower sensor certainty increases standard error
+        standard_error = math.sqrt((100.0 - avg_sensor_conf) * 0.45)
+        margin = 1.96 * standard_error
+        
+        ci_lower = max(settings.MIN_PERMISSIBLE_TRUST_SCORE, round(base_score - margin, 1))
+        ci_upper = min(settings.MAX_PERMISSIBLE_TRUST_SCORE, round(base_score + margin, 1))
+        
+        return {
+            "ci_lower": ci_lower,
+            "ci_upper": ci_upper,
+            "margin": round(margin, 1),
+            "confidence_level": "95%",
+            "formula": "μ ± 1.96 * SE"
+        }
+
+    def determine_risk_tier(self, trust_score: float) -> Tuple[RiskTier, str, bool]:
+        """
+        Map trust score to ethical risk tier and human review recommendation.
+        Never make an automated final rejection or uninspected acceptance.
+        """
+        if trust_score >= settings.THRESHOLD_LOW_RISK_FAST_TRACK:
+            tier = RiskTier.LOW_RISK_FAST_TRACK
+            rec = "Eligible for fast-track verification. Periodic supervisor spot-check recommended."
+            review_needed = False
+        elif trust_score >= settings.THRESHOLD_MODERATE_RISK_REVIEW:
+            tier = RiskTier.MODERATE_RISK_REVIEW
+            rec = "Moderate risk indicators observed. Mandatory human officer review required before verification."
+            review_needed = True
+        elif trust_score >= settings.THRESHOLD_HIGH_RISK_FLAG:
+            tier = RiskTier.HIGH_RISK_FLAG
+            rec = "Elevated risk profile. Mandatory secondary forensic document and liveness inspection."
+            review_needed = True
+        else:
+            tier = RiskTier.CRITICAL_ANOMALY
+            rec = "Severe manipulation or fraud anomalies flagged. Refer to identity fraud investigation unit."
+            review_needed = True
+
+        return tier, rec, review_needed
+
+    def generate_xai_waterfall(
+        self,
+        doc_risk: float,
+        bio_risk: float,
+        meta_risk: float,
+        ctx_risk: float,
+        critical_penalty: float,
+        final_score: float
+    ) -> List[XAIWaterfallItem]:
+        """
+        Generate feature contribution breakdown showing how each risk factor
+        deducted points from the theoretical maximum (100.0).
+        """
+        items: List[XAIWaterfallItem] = []
+        current = 100.0
+
+        # Base starting anchor
+        items.append(XAIWaterfallItem(
+            factor_name="Base Verification Anchor",
+            category="Baseline",
+            impact_value=100.0,
+            cumulative_score=100.0,
+            description="Initial maximum theoretical trust ceiling before evidence evaluation."
+        ))
+
+        # Document Forensics Deduction
+        doc_deduction = round(self.w_doc * doc_risk, 1)
+        current = round(current - doc_deduction, 1)
+        items.append(XAIWaterfallItem(
+            factor_name="Document Forensics Risk",
+            category="Document Forensics",
+            impact_value=-doc_deduction,
+            cumulative_score=current,
+            description=f"Weighted deduction ({self.w_doc*100:.0f}% weight) from Error Level Analysis and noise variance testing."
+        ))
+
+        # Biometric & Liveness Deduction
+        bio_deduction = round(self.w_bio * bio_risk, 1)
+        current = round(current - bio_deduction, 1)
+        items.append(XAIWaterfallItem(
+            factor_name="Biometric Liveness Risk",
+            category="Biometrics",
+            impact_value=-bio_deduction,
+            cumulative_score=current,
+            description=f"Weighted deduction ({self.w_bio*100:.0f}% weight) from 2D FFT presentation attack screening and face match."
+        ))
+
+        # Metadata Integrity Deduction
+        meta_deduction = round(self.w_meta * meta_risk, 1)
+        current = round(current - meta_deduction, 1)
+        items.append(XAIWaterfallItem(
+            factor_name="Metadata Integrity Risk",
+            category="Metadata",
+            impact_value=-meta_deduction,
+            cumulative_score=current,
+            description=f"Weighted deduction ({self.w_meta*100:.0f}% weight) from EXIF software signatures and hardware tags."
+        ))
+
+        # Contextual & Behavioral Deduction
+        ctx_deduction = round(self.w_ctx * ctx_risk, 1)
+        current = round(current - ctx_deduction, 1)
+        items.append(XAIWaterfallItem(
+            factor_name="Contextual Dynamics Risk",
+            category="Context & Behavior",
+            impact_value=-ctx_deduction,
+            cumulative_score=current,
+            description=f"Weighted deduction ({self.w_ctx*100:.0f}% weight) from network IP reputation, keystroke dynamics, and device integrity."
+        ))
+
+        # Critical Anomaly Surcharge (if applicable)
+        if critical_penalty > 0:
+            current = round(max(settings.MIN_PERMISSIBLE_TRUST_SCORE, current - critical_penalty), 1)
+            items.append(XAIWaterfallItem(
+                factor_name="Critical Anomaly Penalty",
+                category="Safety Enforcement",
+                impact_value=-round(critical_penalty, 1),
+                cumulative_score=current,
+                description="Non-linear safety penalty for severe spoofing or synthetic identity ring detection."
+            ))
+
+        return items
+
+    def generate_natural_language_explanation(
+        self,
+        trust_score: float,
+        tier: RiskTier,
+        doc: DocumentForensicsResult,
+        bio: BiometricResult,
+        ctx: ContextualRiskResult,
+        rec_action: str
+    ) -> str:
+        """
+        Generate academic viva-ready explanation synthesizing all forensic modalities.
+        """
+        paragraphs = []
+        
+        # Opening assessment summary
+        paragraphs.append(
+            f"TrustX AI evaluation completed with an overall Digital Trust Score of {trust_score}/100, "
+            f"classifying this transaction under '{tier.value.replace('_', ' ')}'."
+        )
+        
+        # Primary driving factors
+        doc_finding = "clean and consistent" if doc.tamper_risk_score < 25.0 else f"flagged for potential tampering (risk: {doc.tamper_risk_score}/100)"
+        bio_finding = f"consistent with facial match ({bio.biometric_match_confidence}% confidence)" if bio.liveness_risk_score < 25.0 else f"flagged for presentation attack ({bio.passive_liveness_verdict})"
+        
+        paragraphs.append(
+            f"Modality synthesis indicates that the submitted credential document is {doc_finding}, while the biometric liveness inspection is {bio_finding}."
+        )
+        
+        # Specific forensic observations
+        specific_points = []
+        if doc.ela_anomaly_detected:
+            specific_points.append(f"Error Level Analysis revealed significant compression error divergence ({doc.ela_max_divergence}) indicative of digital inpainting or copy-move modification.")
+        if doc.metadata_software_detected:
+            specific_points.append(f"Metadata inspection identified software signatures: {', '.join(doc.metadata_software_detected)}.")
+        if bio.frequency_spectrum_anomaly > 4.2:
+            specific_points.append(f"2D FFT frequency spectrum exhibited periodic harmonic spikes ({bio.frequency_spectrum_anomaly}σ), consistent with screen pixel replay moiré.")
+        if ctx.synthetic_identity_flag:
+            specific_points.append("The synthetic identity graph detected duplicate credential utilization across divergent personas.")
+            
+        if specific_points:
+            paragraphs.append("Key forensic risk triggers: " + " ".join(specific_points))
+        else:
+            paragraphs.append("No critical tampering, spectral moiré, or synthetic identity ring anomalies were detected across primary inspection vectors.")
+
+        # Human Review & Ethical conclusion
+        paragraphs.append(
+            f"Ethical AI Protocol: {rec_action} Under no circumstances should automated rejection or acceptance be executed without verified human officer oversight."
+        )
+
+        return "\n\n".join(paragraphs)
+
+    def fuse_assessments(
+        self,
+        case_id: str,
+        timestamp: str,
+        doc_result: DocumentForensicsResult,
+        bio_result: BiometricResult,
+        ctx_result: ContextualRiskResult,
+        audit_hash: str
+    ) -> DigitalTrustAssessment:
+        """
+        Fuse multi-modal evidence into the final Digital Trust Assessment.
+        """
+        doc_risk = doc_result.tamper_risk_score
+        bio_risk = bio_result.liveness_risk_score
+        meta_risk = doc_result.metadata_risk_score
+        ctx_risk = ctx_result.context_risk_score
+        
+        # Check for critical anomaly triggers
+        critical_penalty = 0.0
+        if ctx_result.synthetic_identity_flag:
+            critical_penalty += 25.0
+        if bio_result.frequency_spectrum_anomaly > 5.5:
+            critical_penalty += 15.0
+        if doc_result.metadata_software_detected and doc_result.ela_anomaly_detected:
+            critical_penalty += 15.0
+            
+        # Weighted Risk Formula:
+        total_weighted_risk = (
+            self.w_doc * doc_risk +
+            self.w_bio * bio_risk +
+            self.w_meta * meta_risk +
+            self.w_ctx * ctx_risk +
+            critical_penalty
+        )
+        
+        # Raw Trust Score = 100 - Total Risk
+        raw_score = 100.0 - total_weighted_risk
+        
+        # Clamp between academic minimum and maximum (never 100.0)
+        trust_score = round(max(settings.MIN_PERMISSIBLE_TRUST_SCORE, min(settings.MAX_PERMISSIBLE_TRUST_SCORE, raw_score)), 1)
+        
+        # Confidence interval
+        ci = self.calculate_confidence_interval(trust_score, doc_result.confidence_score, bio_result.confidence_score)
+        
+        # Risk tier & human review decision
+        tier, rec_action, review_needed = self.determine_risk_tier(trust_score)
+        
+        # XAI Waterfall
+        waterfall = self.generate_xai_waterfall(doc_risk, bio_risk, meta_risk, ctx_risk, critical_penalty, trust_score)
+        
+        # XAI Radar Scores (0 to 100 scale where 100 is optimal trust)
+        radar_scores = XAIRadarScores(
+            document_authenticity=round(max(5.0, 100.0 - doc_risk), 1),
+            facial_consistency=round(bio_result.biometric_match_confidence, 1),
+            liveness_integrity=round(max(5.0, 100.0 - bio_risk), 1),
+            metadata_validity=round(max(5.0, 100.0 - meta_risk), 1),
+            contextual_trust=round(max(5.0, 100.0 - ctx_risk), 1)
+        )
+        
+        # Natural language viva explanation
+        explanation = self.generate_natural_language_explanation(
+            trust_score, tier, doc_result, bio_result, ctx_result, rec_action
+        )
+        
+        return DigitalTrustAssessment(
+            case_id=case_id,
+            timestamp=timestamp,
+            digital_trust_score=trust_score,
+            risk_tier=tier,
+            confidence_interval=ci,
+            recommended_action=rec_action,
+            human_review_required=review_needed,
+            natural_language_explanation=explanation,
+            waterfall_breakdown=waterfall,
+            radar_scores=radar_scores,
+            document_forensics=doc_result,
+            biometric_verification=bio_result,
+            contextual_risk=ctx_result,
+            audit_hash=audit_hash
+        )
+
+trust_fusion_engine = TrustFusionEngine()

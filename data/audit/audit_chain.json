@@ -1,0 +1,340 @@
+[
+  {
+    "index": 0,
+    "timestamp": 1792030757.3950438,
+    "iso_time": "2026-10-15 02:19:17Z",
+    "event_type": "GENESIS",
+    "case_id": "GENESIS",
+    "payload_hash": "36b16516f0e7aa29948f22d413a382da5bc5e16124354d2c25f5fa81acfeabdc",
+    "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "nonce": "e4f22517436702f09ae77f6b0ee8d86a",
+    "block_hash": "7629278367219670e424f862dd59335ce0ee95fb700fd979d3c7b53b86952a90",
+    "details": {
+      "system": "TrustX AI",
+      "version": "1.0.0",
+      "status": "Chain Initialized"
+    }
+  },
+  {
+    "index": 1,
+    "timestamp": 1792031371.47112,
+    "iso_time": "2026-10-15 02:29:31Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-B3D1",
+    "payload_hash": "b7d607e998b8f52717980f4616a64c58bc224cafe29291eeb6de45e23961aa8d",
+    "previous_hash": "7629278367219670e424f862dd59335ce0ee95fb700fd979d3c7b53b86952a90",
+    "nonce": "0bf2ff6101e1b4ad941a9e4055e64f6f",
+    "block_hash": "4c8b987f463b2c9278815af88a4e9bb7d502f0d69335b4abb05e151a2e9a7d27",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 2,
+    "timestamp": 1792031371.592822,
+    "iso_time": "2026-10-15 02:29:31Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-2FD7F2E7",
+    "payload_hash": "c0ab5a306132b1add89145c01b24974920ff5e24795c4ec428965ffff750cd1f",
+    "previous_hash": "4c8b987f463b2c9278815af88a4e9bb7d502f0d69335b4abb05e151a2e9a7d27",
+    "nonce": "aca60eaf4679b547ffb089ae93d6b7f1",
+    "block_hash": "a3675a58925ecca3578a338867626d43e1a842cc54a31b88ff806c9f5f0466b7",
+    "details": {
+      "credential_type": "Passport",
+      "document_number": "TST-990011",
+      "liveness_verdict": "Likely Authentic Live Capture"
+    }
+  },
+  {
+    "index": 3,
+    "timestamp": 1792031385.831836,
+    "iso_time": "2026-10-15 02:29:45Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-AEDE",
+    "payload_hash": "b7d607e998b8f52717980f4616a64c58bc224cafe29291eeb6de45e23961aa8d",
+    "previous_hash": "a3675a58925ecca3578a338867626d43e1a842cc54a31b88ff806c9f5f0466b7",
+    "nonce": "e87fea25f510dd9fc0f13b0f351fa89c",
+    "block_hash": "631cc9025d604b3763e8fa82f819aef864210cc2ebe68c161da21b373f888396",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 4,
+    "timestamp": 1792031405.5305164,
+    "iso_time": "2026-10-15 02:30:05Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-2E45",
+    "payload_hash": "b7d607e998b8f52717980f4616a64c58bc224cafe29291eeb6de45e23961aa8d",
+    "previous_hash": "631cc9025d604b3763e8fa82f819aef864210cc2ebe68c161da21b373f888396",
+    "nonce": "9c3f0d981f9653a6c89c93f37854f7f4",
+    "block_hash": "f48d1a3947b20f0872f640682f5c28589b9a738c33a95b18254dc3f8a0ca3154",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 5,
+    "timestamp": 1792031405.565334,
+    "iso_time": "2026-10-15 02:30:05Z",
+    "event_type": "OFFICER_REVIEW_DECISION",
+    "case_id": "SYNTH-ELENA-2E45",
+    "payload_hash": "b40cd1d6f73fce79c574ab1652d69fcfcb4ff9065ebef8d6a2a85398ea23eeca",
+    "previous_hash": "f48d1a3947b20f0872f640682f5c28589b9a738c33a95b18254dc3f8a0ca3154",
+    "nonce": "7a07d5493623c2ea15ba7d9548b6de3b",
+    "block_hash": "736e08d1cc553544d34d373c67e0aeb4df9dcfb719c7ede75cc3fa5f31a6d90e",
+    "details": {
+      "reviewer_id": "OFFICER-TEST-99",
+      "override_reason": null,
+      "notes": "All forensic indicators confirmed clean."
+    }
+  },
+  {
+    "index": 6,
+    "timestamp": 1792031405.6448188,
+    "iso_time": "2026-10-15 02:30:05Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-983680EE",
+    "payload_hash": "f45527b629e31c02470d5bb28b4001dad837c266e73963c8e390451c116f7991",
+    "previous_hash": "736e08d1cc553544d34d373c67e0aeb4df9dcfb719c7ede75cc3fa5f31a6d90e",
+    "nonce": "79bf30d3180b8559e856a2b8dba71bd9",
+    "block_hash": "a775b5d10e8f171c970a2093dc5cf1c0ba182e7be026fb7f0fe684f110147010",
+    "details": {
+      "credential_type": "Passport",
+      "document_number": "TST-990011",
+      "liveness_verdict": "Likely Authentic Live Capture"
+    }
+  },
+  {
+    "index": 7,
+    "timestamp": 1792031433.3240483,
+    "iso_time": "2026-10-15 02:30:33Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-0E68",
+    "payload_hash": "b7d607e998b8f52717980f4616a64c58bc224cafe29291eeb6de45e23961aa8d",
+    "previous_hash": "a775b5d10e8f171c970a2093dc5cf1c0ba182e7be026fb7f0fe684f110147010",
+    "nonce": "f2792184087490c9f369682e41625a63",
+    "block_hash": "7ca79b6a5dac923b53a79e8fb53ce5b460f5e562ee06f3464749fe3ed3984685",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 8,
+    "timestamp": 1792031433.7994993,
+    "iso_time": "2026-10-15 02:30:33Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-MARCUS-D346",
+    "payload_hash": "7500ea44998b6021b2a1335c5a748d781dd72a17bf9f7f9db37541a4857bee44",
+    "previous_hash": "7ca79b6a5dac923b53a79e8fb53ce5b460f5e562ee06f3464749fe3ed3984685",
+    "nonce": "5427940c54a6e95528e79de4962e89a9",
+    "block_hash": "5d9bcd2b4d73bf6fbeb0e37cea7d4bfbd0cdad2a43236b468196ce915834db12",
+    "details": {
+      "scenario": "Document Splicing & Date Manipulation (Tamper Detection)",
+      "intended_tier": "MODERATE_RISK_REVIEW"
+    }
+  },
+  {
+    "index": 9,
+    "timestamp": 1792031434.2844844,
+    "iso_time": "2026-10-15 02:30:34Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ARIA-A5B7",
+    "payload_hash": "4fcff26809755b7c474fff057c8477e09a0846f243785f4c117e03cf38ef493f",
+    "previous_hash": "5d9bcd2b4d73bf6fbeb0e37cea7d4bfbd0cdad2a43236b468196ce915834db12",
+    "nonce": "250070530ce8fa0d1f6bab50018605e9",
+    "block_hash": "d70aa3e81f4c65c24ecb5f3ae93ce36c4522c5c69fdcbb0a20fb8d67eded6708",
+    "details": {
+      "scenario": "Biometric Screen Replay Spoofing (Presentation Attack)",
+      "intended_tier": "HIGH_RISK_FLAG"
+    }
+  },
+  {
+    "index": 10,
+    "timestamp": 1792031434.7728233,
+    "iso_time": "2026-10-15 02:30:34Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-VIKRAM-8F45",
+    "payload_hash": "c307f488b69a0a6c5b21ae7bb9545366b1edafddcb7f6871388169dea3dc5f20",
+    "previous_hash": "d70aa3e81f4c65c24ecb5f3ae93ce36c4522c5c69fdcbb0a20fb8d67eded6708",
+    "nonce": "bfcf6a353f7e8b44e4255192ddc8ff5b",
+    "block_hash": "ae9cf0f19075acd6ca61f38c5ccaf11a6a25fdb58333016fd64dc4ddf86994d8",
+    "details": {
+      "scenario": "Deepfake Face-Swap & Synthetic Identity Fraud Ring",
+      "intended_tier": "CRITICAL_ANOMALY"
+    }
+  },
+  {
+    "index": 11,
+    "timestamp": 1792031518.216717,
+    "iso_time": "2026-10-15 02:31:58Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-6E69",
+    "payload_hash": "b7d607e998b8f52717980f4616a64c58bc224cafe29291eeb6de45e23961aa8d",
+    "previous_hash": "ae9cf0f19075acd6ca61f38c5ccaf11a6a25fdb58333016fd64dc4ddf86994d8",
+    "nonce": "b603b56e753d8d12c3851612af78bed0",
+    "block_hash": "3a4252d1281a4a73e8ce8f408362ecb801fa9d5f9775420726a048baa554f3a4",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 12,
+    "timestamp": 1792031518.7056596,
+    "iso_time": "2026-10-15 02:31:58Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-MARCUS-D69F",
+    "payload_hash": "7500ea44998b6021b2a1335c5a748d781dd72a17bf9f7f9db37541a4857bee44",
+    "previous_hash": "3a4252d1281a4a73e8ce8f408362ecb801fa9d5f9775420726a048baa554f3a4",
+    "nonce": "b37033420a9ffcf6216435943a4cf6cf",
+    "block_hash": "81204c86438b0245542d64d2c95476f9598edec8d13ffa2fe3b8c18130ba1ab4",
+    "details": {
+      "scenario": "Document Splicing & Date Manipulation (Tamper Detection)",
+      "intended_tier": "MODERATE_RISK_REVIEW"
+    }
+  },
+  {
+    "index": 13,
+    "timestamp": 1792031519.2217665,
+    "iso_time": "2026-10-15 02:31:59Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ARIA-EE74",
+    "payload_hash": "8cf041075fc9f037ff7465ab4b5138b9dcda5bd024b57cbebce64cf0ac1ff24f",
+    "previous_hash": "81204c86438b0245542d64d2c95476f9598edec8d13ffa2fe3b8c18130ba1ab4",
+    "nonce": "0b45d9afa4b303a4ca721a086cc3f3dd",
+    "block_hash": "fd35ef37343c33265784b9c757ed29f6987959529d49830e9f22291e02521f1f",
+    "details": {
+      "scenario": "Biometric Screen Replay Spoofing (Presentation Attack)",
+      "intended_tier": "HIGH_RISK_FLAG"
+    }
+  },
+  {
+    "index": 14,
+    "timestamp": 1792031519.720766,
+    "iso_time": "2026-10-15 02:31:59Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-VIKRAM-F235",
+    "payload_hash": "04bcb79bb82b9c1ec618909b388f970b9f1898b7b274c6c80f02ce5bfa68779d",
+    "previous_hash": "fd35ef37343c33265784b9c757ed29f6987959529d49830e9f22291e02521f1f",
+    "nonce": "9fee443f23077691cfe933c3b3f259b3",
+    "block_hash": "52a0aa3fe9ac8b029465534fe0711b7e01b79e70f94e76c99076f5aca46bb802",
+    "details": {
+      "scenario": "Deepfake Face-Swap & Synthetic Identity Fraud Ring",
+      "intended_tier": "CRITICAL_ANOMALY"
+    }
+  },
+  {
+    "index": 15,
+    "timestamp": 1792031526.800749,
+    "iso_time": "2026-10-15 02:32:06Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-30D2",
+    "payload_hash": "b7d607e998b8f52717980f4616a64c58bc224cafe29291eeb6de45e23961aa8d",
+    "previous_hash": "52a0aa3fe9ac8b029465534fe0711b7e01b79e70f94e76c99076f5aca46bb802",
+    "nonce": "ca27c95823ec9f2311a10a0fdff8cd4e",
+    "block_hash": "b76b8627b7bdeb0dd49e8c564898d31cdf37805546ac398ace2caddf8eeca40c",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 16,
+    "timestamp": 1792031526.8963127,
+    "iso_time": "2026-10-15 02:32:06Z",
+    "event_type": "OFFICER_REVIEW_DECISION",
+    "case_id": "SYNTH-ELENA-30D2",
+    "payload_hash": "b40cd1d6f73fce79c574ab1652d69fcfcb4ff9065ebef8d6a2a85398ea23eeca",
+    "previous_hash": "b76b8627b7bdeb0dd49e8c564898d31cdf37805546ac398ace2caddf8eeca40c",
+    "nonce": "7b127a2d789de67ba7c5242f4c2bf08d",
+    "block_hash": "5e5c75ba96799c8a8e4fcfabdeb7f5d932da77f8467c690fafaf7f2bd9dc4161",
+    "details": {
+      "reviewer_id": "OFFICER-TEST-99",
+      "override_reason": null,
+      "notes": "All forensic indicators confirmed clean."
+    }
+  },
+  {
+    "index": 17,
+    "timestamp": 1792031527.0078182,
+    "iso_time": "2026-10-15 02:32:07Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-620DC7A3",
+    "payload_hash": "c1d920162abba08db391012506f211915a7498b47efa8bca5a1f001ef9884496",
+    "previous_hash": "5e5c75ba96799c8a8e4fcfabdeb7f5d932da77f8467c690fafaf7f2bd9dc4161",
+    "nonce": "90fe6910df5d6ace162339de3c5b5e9f",
+    "block_hash": "dfa50c239fb577885d143778f02c48217f00c1211eb41db152045a403b5c76e5",
+    "details": {
+      "credential_type": "Passport",
+      "document_number": "TST-990011",
+      "liveness_verdict": "Likely Authentic Live Capture"
+    }
+  },
+  {
+    "index": 18,
+    "timestamp": 1792032463.0039835,
+    "iso_time": "2026-10-15 02:47:43Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-2131",
+    "payload_hash": "b7d607e998b8f52717980f4616a64c58bc224cafe29291eeb6de45e23961aa8d",
+    "previous_hash": "dfa50c239fb577885d143778f02c48217f00c1211eb41db152045a403b5c76e5",
+    "nonce": "ec34672dad434d5ca72f611f18954e02",
+    "block_hash": "d35a1b36b8199272245339d48e3b03d6cb72e2c16da6f9e8f0bc58502360e264",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 19,
+    "timestamp": 1792032463.1001403,
+    "iso_time": "2026-10-15 02:47:43Z",
+    "event_type": "OFFICER_REVIEW_DECISION",
+    "case_id": "SYNTH-ELENA-2131",
+    "payload_hash": "b40cd1d6f73fce79c574ab1652d69fcfcb4ff9065ebef8d6a2a85398ea23eeca",
+    "previous_hash": "d35a1b36b8199272245339d48e3b03d6cb72e2c16da6f9e8f0bc58502360e264",
+    "nonce": "1ecb0eaf90953f1bd0e7fc3139ce2da3",
+    "block_hash": "dec607c461d8138d854962d9ec7ad3f29c9ec2263569ef6846731094ba8c3979",
+    "details": {
+      "reviewer_id": "OFFICER-TEST-99",
+      "override_reason": null,
+      "notes": "All forensic indicators confirmed clean."
+    }
+  },
+  {
+    "index": 20,
+    "timestamp": 1792032463.2116978,
+    "iso_time": "2026-10-15 02:47:43Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-C52FE0EF",
+    "payload_hash": "9e895702844eb7ffb3c177d3f711b7fa44dcc9e7432aaded4d776addec295f0c",
+    "previous_hash": "dec607c461d8138d854962d9ec7ad3f29c9ec2263569ef6846731094ba8c3979",
+    "nonce": "1a3d34384d02912e4ffdffc2cbf5dbe9",
+    "block_hash": "dfff5bb0522e2468a78e0d323b8fed33fae8fb643c8049ad7398a68f19176fb6",
+    "details": {
+      "credential_type": "Passport",
+      "document_number": "TST-990011",
+      "liveness_verdict": "Likely Authentic Live Capture"
+    }
+  },
+  {
+    "index": 21,
+    "timestamp": 1792032666.564526,
+    "iso_time": "2026-10-15 02:51:06Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-84C0",
+    "payload_hash": "b7d607e998b8f52717980f4616a64c58bc224cafe29291eeb6de45e23961aa8d",
+    "previous_hash": "dfff5bb0522e2468a78e0d323b8fed33fae8fb643c8049ad7398a68f19176fb6",
+    "nonce": "4442c3f8f97f303b91bf42fecc6a9592",
+    "block_hash": "13091969dea4e069c771641dc8bc917a91a338e72d5eee7283d8a65f8b26e639",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  }
+]
