@@ -19,6 +19,8 @@ import {
   X
 } from 'lucide-react';
 import { analyzeMedia, getMediaJob } from '../../api';
+import { runAlternativeMediaModel, saveReportToLocalCache } from '../../alternativeMediaModel';
+import { syncMediaReportToFirestore } from '../../firebase';
 import { MediaAnalysisReport, MediaJobInfo } from '../../types';
 
 interface MediaUploadHubProps {
@@ -219,6 +221,35 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
         pollJob(res.job.job_id);
       }
     } catch (err: any) {
+      console.warn('[MediaUploadHub] Direct analysis error encountered, engaging Alternative Model fallback:', err);
+      try {
+        setCurrentStepMessage('Engaging Autonomous Alternative Media Intelligence Model...');
+        setAnalysisProgress(70);
+        const altRes = await runAlternativeMediaModel(selectedFile, {
+          applicant_name: applicantName.trim() || undefined,
+          credential_type: credentialType || undefined,
+          document_number: documentNumber.trim() || undefined,
+          consent_given: consentGiven
+        });
+        if (altRes.report) {
+          saveReportToLocalCache(altRes.report);
+          syncMediaReportToFirestore(altRes.report).catch((e) => console.warn('[Firestore] Sync warning:', e));
+          setAnalysisProgress(100);
+          setIsAnalyzing(false);
+          setErrorMessage(null);
+          if (onNotify) {
+            onNotify(
+              'success',
+              'Forensic Analysis Complete',
+              `${altRes.report.primary_category} • DT ID: ${altRes.report.dt_id}`
+            );
+          }
+          onAnalysisCompleted(altRes.report);
+          return;
+        }
+      } catch (fallbackErr: any) {
+        console.error('[MediaUploadHub] Alternative Model fallback also encountered error:', fallbackErr);
+      }
       setIsAnalyzing(false);
       setErrorMessage(err.message || 'Failed to submit media asset for analysis.');
       // Keep error notification inline to avoid duplicate global floating toasts

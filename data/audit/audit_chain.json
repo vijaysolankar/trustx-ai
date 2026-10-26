@@ -11821,5 +11821,35 @@
       "engine": "TrustX Media Authenticity & Forensics Engine",
       "action": "AUTOMATED_FORENSIC_ANALYSIS"
     }
+  },
+  {
+    "index": 756,
+    "timestamp": 1793031295.1407337,
+    "iso_time": "2026-10-26 16:14:55Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "acb197f88498b5ffd7eacbec412fb67072f04bef30abdc90f2e76195e30fde0b",
+    "nonce": "8432f95fc85a2c85c9416b97002769bf",
+    "block_hash": "75f600ec8ef85274755f36b369409344623c40accf308174ede84f27c782133b",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 757,
+    "timestamp": 1793031307.0752914,
+    "iso_time": "2026-10-26 16:15:07Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-A213-6293",
+    "payload_hash": "b1ddcebbbd21cf04ee95728843ae0880a88b71d054d85155942cbadc2325bf49",
+    "previous_hash": "75f600ec8ef85274755f36b369409344623c40accf308174ede84f27c782133b",
+    "nonce": "e021d4f00a6470c8b9872a6460c06d41",
+    "block_hash": "b4842294e6230b89ec2b247fed56928438fdcb733fa0d363d2cf18002724be31",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
   }
 ]

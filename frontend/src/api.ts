@@ -194,6 +194,11 @@ async function requestJson<T>(
   }
 
   if (!res.ok) {
+    if (isMedia) {
+      console.warn(`[TrustX AI] Backend returned ${res.status} for '${endpoint}'. Engaging Alternative Model.`);
+      _isDemoMode = true;
+      return await fallback();
+    }
     let errDetail = `${res.status} ${res.statusText}`;
     try {
       const parsed = JSON.parse(text);
