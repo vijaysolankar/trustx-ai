@@ -5,13 +5,14 @@ Entrypoint for the Multi-Modal Digital Trust & Identity Verification System.
 
 import os
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 
 from app.core.config import settings
 from app.api.endpoints import router as api_router
+from app.api.media_endpoints import router as media_router
 from app.engines.audit_chain import audit_chain
 from app.synthetic.dataset_generator import dataset_generator
 
@@ -48,8 +49,10 @@ app.mount(
     name="synthetic"
 )
 
-# Include primary API router
+# Include primary API router (/api/...)
 app.include_router(api_router)
+# Include media router directly under /media to seamlessly serve both /api/media and /media routes
+app.include_router(media_router)
 
 # Mount Frontend static assets and SPA fallback
 FRONTEND_DIST = settings.BASE_DIR / "frontend" / "dist"
@@ -60,9 +63,9 @@ if FRONTEND_DIST.exists():
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        # Don't hijack API or docs or data
-        if full_path.startswith(("api", "docs", "redoc", "openapi.json", "data")):
-            return None
+        # Never hijack API, media, docs, redoc, or data endpoints with HTML or null
+        if full_path.startswith(("api", "media", "docs", "redoc", "openapi.json", "data")):
+            raise HTTPException(status_code=404, detail=f"API endpoint '/{full_path}' not found")
         file_path = FRONTEND_DIST / full_path
         if file_path.exists() and file_path.is_file():
             return FileResponse(file_path)

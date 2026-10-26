@@ -529,23 +529,53 @@ class IdentityCrossCheckResult(BaseModel):
     discrepancies: List[str] = Field(default_factory=list)
     findings: List[str] = Field(default_factory=list)
 
+class OCRTextBlock(BaseModel):
+    text: str
+    box: Optional[List[int]] = None
+    confidence: Optional[float] = None
+
+class OCRResult(BaseModel):
+    extracted_text: str = ""
+    character_count: int = 0
+    detected_fields: Dict[str, Any] = Field(default_factory=dict)
+    text_blocks: List[OCRTextBlock] = Field(default_factory=list)
+    language: Optional[str] = "eng"
+    document_summary: str = ""
+    is_redacted: bool = True
+    ocr_available: bool = True
+    confidence_score: Optional[float] = None
+
+class ForensicDimensions(BaseModel):
+    content_understanding: str = Field(..., description="1. Content understanding: What does the file appear to contain?")
+    forensic_integrity: str = Field(..., description="2. Forensic integrity: Were potential manipulation indicators found?")
+    ai_generation_assessment: str = Field(..., description="3. AI-generation assessment: What did the detector estimate?")
+    source_verification: str = Field(..., description="4. Source verification: Was a trusted issuer or source checked?")
+    review_decision: str = Field(..., description="5. Review decision: Is the evidence sufficient or is human review required?")
+
 class MediaAnalysisReport(BaseModel):
     report_id: str = Field(..., description="Unique media forensics report identifier (REP-MED-XXXX-XXXX)")
     dt_id: str = Field(..., description="TKYC Digital Trust ID (DT-MED-XXXX-XXXX)")
+    analysis_id: Optional[str] = Field(None, description="Secure internal analysis identifier (ANL-MED-XXXX-XXXX)")
     filename: str
-    media_type: str = Field(..., description="'image' or 'video'")
+    media_type: str = Field(..., description="'image', 'video', or 'document'")
     file_format: str
     file_size_bytes: int
     primary_category: MediaCategory
     multi_category_flags: List[MediaCategory] = Field(default_factory=list)
+    visual_category: Optional[str] = Field(default="Category uncertain", description="Classified visual content category")
+    visual_category_confidence: Optional[float] = Field(default=None, description="Calibrated visual category confidence")
     trust_score: float = Field(..., ge=0.0, le=100.0, description="Calibrated multi-factor trust score")
     risk_tier: RiskTier
+    defensible_status: Optional[str] = Field(default="No significant anomalies detected", description="Defensible outcome determination")
     ai_detection: AIGenerationResult
     manipulation_detection: ManipulationResult
     provenance: ProvenanceResult
+    ocr_result: Optional[OCRResult] = None
+    forensic_dimensions: Optional[ForensicDimensions] = None
     video_forensics: Optional[VideoForensicsResult] = None
     identity_crosscheck: Optional[IdentityCrossCheckResult] = None
     summary_findings: List[str] = Field(default_factory=list)
+    recommended_next_steps: List[str] = Field(default_factory=list)
     limitations_disclaimer: str = Field(
         default="Notice: Media authenticity assessments are probabilistic and multi-factor. Never treat forensic scores as 100% conclusive or label an entity fraudulent solely based on automated model inference. Manual officer review is required for escalated cases."
     )

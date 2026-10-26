@@ -70,6 +70,7 @@ router = APIRouter(prefix="/api", tags=["TrustX AI"])
 router.include_router(media_router)
 
 @router.get("/health")
+@router.get("/health/")
 def get_health():
     """
     Comprehensive system health and readiness diagnostic endpoint.
@@ -147,6 +148,21 @@ def get_health():
         "persistence_status": "online" if persistence_ok else "offline",
         "ai_engines": ai_engines,
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+    }
+
+@router.get("/health/ready")
+@router.get("/health/ready/")
+def get_health_ready():
+    """
+    Diagnostic readiness probe verifying active availability of backend services,
+    data persistence, and media engines.
+    """
+    health = get_health()
+    is_ready = health.get("backend_healthy", False)
+    return {
+        "status": "ready" if is_ready else "not_ready",
+        "ready": is_ready,
+        "details": health
     }
 
 @router.get("/download/apk")

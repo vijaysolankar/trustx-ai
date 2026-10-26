@@ -12,9 +12,11 @@ import {
   ShieldAlert,
   AlertTriangle,
   ChevronRight,
-  Database
+  Database,
+  Trash2,
+  FileText
 } from 'lucide-react';
-import { getMediaHistory, getMediaReportPdfUrl } from '../../api';
+import { getMediaHistory, getMediaReportPdfUrl, deleteMediaReport } from '../../api';
 import { MediaAnalysisReport } from '../../types';
 
 interface MediaHistoryTableProps {
@@ -30,12 +32,18 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'image' | 'video'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'image' | 'video' | 'document'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   const fetchHistory = async () => {
     try {
       setIsRefreshing(true);
-      const res = await getMediaHistory(100, typeFilter === 'all' ? undefined : typeFilter);
+      const res = await getMediaHistory(
+        100,
+        typeFilter === 'all' ? undefined : typeFilter,
+        searchQuery || undefined,
+        categoryFilter === 'all' ? undefined : categoryFilter
+      );
       setReports(res.reports || []);
     } catch (err: any) {
       if (onNotify) onNotify('error', 'History Error', err.message || 'Failed to fetch history.');
@@ -47,15 +55,35 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
 
   useEffect(() => {
     fetchHistory();
-  }, [typeFilter]);
+  }, [typeFilter, categoryFilter]);
+
+  const handleDelete = async (reportId: string, filename: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!window.confirm(`Are you sure you want to permanently delete the forensic record for '${filename}'?`)) return;
+    try {
+      await deleteMediaReport(reportId);
+      if (onNotify) onNotify('success', 'Report Deleted', `Report '${reportId}' removed.`);
+      fetchHistory();
+    } catch (err: any) {
+      if (onNotify) onNotify('error', 'Delete Failed', err.message || 'Could not delete report.');
+    }
+  };
 
   const filteredReports = reports.filter((r) => {
+    if (categoryFilter !== 'all') {
+      const matchCat = (r.visual_category || '').toLowerCase() === categoryFilter.toLowerCase()
+        || (r.primary_category || '').toLowerCase() === categoryFilter.toLowerCase();
+      if (!matchCat) return false;
+    }
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
       r.filename.toLowerCase().includes(q) ||
       r.dt_id.toLowerCase().includes(q) ||
       r.report_id.toLowerCase().includes(q) ||
+      (r.analysis_id && r.analysis_id.toLowerCase().includes(q)) ||
+      (r.visual_category && r.visual_category.toLowerCase().includes(q)) ||
+      (r.defensible_status && r.defensible_status.toLowerCase().includes(q)) ||
       r.primary_category.toLowerCase().includes(q)
     );
   });
@@ -101,7 +129,30 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
             >
               Videos
             </button>
+            <button
+              onClick={() => setTypeFilter('document')}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                typeFilter === 'document' ? 'bg-[#21D4FD] text-slate-950 font-bold' : 'text-text-secondary hover:text-white'
+              }`}
+            >
+              Docs
+            </button>
           </div>
+
+          {/* Visual Category Filter Dropdown */}
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-xl glass-card text-xs text-white border border-glass-border bg-slate-900/80 focus:outline-none focus:border-[#21D4FD]"
+          >
+            <option value="all">All Content Types</option>
+            <option value="Identity document">Identity Document</option>
+            <option value="Certificate or official document">Certificate / Official</option>
+            <option value="Receipt or invoice">Receipt / Invoice</option>
+            <option value="General photograph">General Photograph</option>
+            <option value="Screenshot">Screenshot</option>
+            <option value="Scanned document">Scanned Document</option>
+          </select>
 
           <button
             onClick={fetchHistory}
@@ -179,7 +230,13 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
                           <div className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-[#21D4FD]">
-                            {isImg ? <FileImage className="w-4 h-4" /> : <Video className="w-4 h-4" />}
+                            {r.media_type === 'video' ? (
+                              <Video className="w-4 h-4" />
+                            ) : r.media_type === 'document' || r.filename.toLowerCase().endsWith('.pdf') ? (
+                              <FileText className="w-4 h-4" />
+                            ) : (
+                              <FileImage className="w-4 h-4" />
+                            )}
                           </div>
                           <div>
                             <span className="font-bold text-white block group-hover:text-[#21D4FD] transition-colors">
@@ -194,14 +251,27 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
 
                       {/* Digital Trust ID */}
                       <td className="py-3 px-4 font-mono font-bold text-[#21D4FD]">
-                        {r.dt_id}
+                        <div>{r.dt_id}</div>
+                        {r.analysis_id && (
+                          <div className="text-[9px] text-text-secondary font-mono font-normal">
+                            {r.analysis_id}
+                          </div>
+                        )}
                       </td>
 
-                      {/* Primary Category */}
+                      {/* Primary & Visual Category */}
                       <td className="py-3 px-4">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${catClass}`}>
-                          {r.primary_category}
-                        </span>
+                        <div className="space-y-1">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border inline-block ${catClass}`}>
+                            {r.primary_category}
+                          </span>
+                          {r.visual_category && (
+                            <div className="text-[10px] text-cyan-300/80 font-semibold flex items-center gap-1">
+                              <span>•</span>
+                              <span>{r.visual_category}</span>
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* Trust Score */}
@@ -245,6 +315,13 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
                           >
                             <FileDown className="w-3.5 h-3.5 text-emerald-400" />
                           </a>
+                          <button
+                            onClick={(e) => handleDelete(r.analysis_id || r.report_id, r.filename, e)}
+                            className="p-1.5 rounded-lg glass-card text-text-secondary hover:text-rose-400 hover:border-rose-500/50 transition-colors"
+                            title="Delete Report"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>

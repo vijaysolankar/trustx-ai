@@ -35,7 +35,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [mediaType, setMediaType] = useState<'image' | 'video' | null>(null);
+  const [mediaType, setMediaType] = useState<'image' | 'video' | 'document' | null>(null);
   
   // Metadata fields
   const [applicantName, setApplicantName] = useState('');
@@ -54,16 +54,17 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
 
   const handleFileSelect = (file: File) => {
     setErrorMessage(null);
+    const isDoc = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     const isImg = file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(file.name);
     const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
 
-    if (!isImg && !isVid) {
-      setErrorMessage(`Unsupported format '${file.name}'. Supported formats: JPEG, PNG, WebP, MP4, WebM, MOV.`);
+    if (!isImg && !isVid && !isDoc) {
+      setErrorMessage(`Unsupported format '${file.name}'. Supported formats: JPEG, PNG, WebP, PDF, MP4, WebM, MOV.`);
       return;
     }
 
-    if (isImg && file.size > 50 * 1024 * 1024) {
-      setErrorMessage(`Image exceeds maximum allowed size of 50MB (${(file.size / (1024*1024)).toFixed(1)}MB).`);
+    if ((isImg || isDoc) && file.size > 50 * 1024 * 1024) {
+      setErrorMessage(`File exceeds maximum allowed size of 50MB (${(file.size / (1024*1024)).toFixed(1)}MB).`);
       return;
     }
     if (isVid && file.size > 150 * 1024 * 1024) {
@@ -72,7 +73,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
     }
 
     setSelectedFile(file);
-    setMediaType(isImg ? 'image' : 'video');
+    setMediaType(isDoc ? 'document' : isImg ? 'image' : 'video');
 
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
@@ -280,10 +281,10 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
               type="file"
               accept={
                 defaultMode === 'image'
-                  ? 'image/jpeg,image/png,image/webp'
+                  ? 'image/jpeg,image/png,image/webp,application/pdf'
                   : defaultMode === 'video'
                   ? 'video/mp4,video/webm,video/quicktime'
-                  : 'image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime'
+                  : 'image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/webm,video/quicktime,.pdf'
               }
               className="hidden"
               onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
@@ -302,10 +303,10 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
             </div>
 
             <h3 className="text-base font-bold text-white mb-1">
-              Drag & Drop Media File or Browse
+              Drag & Drop Media Asset or Browse
             </h3>
             <p className="text-xs text-text-secondary max-w-md mb-4">
-              Supported Formats: JPEG, PNG, WebP (Images up to 50MB) • MP4, WebM, MOV (Videos up to 150MB, max 120s)
+              Supported Formats: JPEG, PNG, WebP, PDF (Images & Documents up to 50MB) • MP4, WebM, MOV (Videos up to 150MB)
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-3">

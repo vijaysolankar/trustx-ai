@@ -21,6 +21,7 @@ export interface TrustXLogoProps {
    */
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showTagline?: boolean;
+  showSecuredBadge?: boolean;
   className?: string;
   onClick?: () => void;
   title?: string;
@@ -31,12 +32,13 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
   theme = 'auto',
   size = 'md',
   showTagline = variant === 'full',
+  showSecuredBadge = true,
   className = '',
   onClick,
   title = 'TrustX AI — Digital Trust. Safer Tomorrow.'
 }) => {
   const iconDimensions = {
-    sm: { width: 28, height: 32, shieldClass: 'w-7 h-8' },
+    sm: { width: 28, height: 32, shieldClass: 'w-6 h-7 sm:w-7 sm:h-8' },
     md: { width: 36, height: 40, shieldClass: 'w-9 h-10' },
     lg: { width: 48, height: 54, shieldClass: 'w-12 h-14' },
     xl: { width: 64, height: 72, shieldClass: 'w-16 h-18' }
@@ -183,7 +185,9 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
 
   return (
     <div
-      className={`inline-flex items-center gap-2.5 sm:gap-3 select-none ${className}`}
+      className={`inline-flex items-center ${
+        size === 'sm' ? 'gap-1.5 sm:gap-2' : 'gap-2.5 sm:gap-3'
+      } select-none ${className}`}
       onClick={onClick}
       title={title}
       role={onClick ? 'button' : 'img'}
@@ -193,16 +197,18 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
     >
       {renderSymbol()}
 
-      <div className="flex flex-col justify-center">
-        <div className="flex items-center gap-1.5 leading-none">
-          <span className={`font-black tracking-tight ${brandTextSizes} ${textClasses.brand}`}>
+      <div className="flex flex-col justify-center min-w-0">
+        <div className="flex items-center gap-1.5 leading-none min-w-0">
+          <span className={`font-black tracking-tight shrink-0 ${brandTextSizes} ${textClasses.brand}`}>
             Trust<span className={textClasses.x}>X</span>{' '}AI
           </span>
-          <span
-            className={`px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase tracking-wider border ${textClasses.badgeBg}`}
-          >
-            Secured
-          </span>
+          {showSecuredBadge && (
+            <span
+              className={`hidden min-[420px]:inline-flex px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase tracking-wider border shrink-0 ${textClasses.badgeBg}`}
+            >
+              Secured
+            </span>
+          )}
         </div>
 
         {showTagline && (

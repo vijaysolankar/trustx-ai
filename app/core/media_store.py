@@ -52,25 +52,66 @@ class MediaStore:
             self._write_json(self.reports_path, records)
             return report
 
-    def get_report(self, report_id: str) -> Optional[Dict[str, Any]]:
+    def get_report(self, identifier: str) -> Optional[Dict[str, Any]]:
         with self._lock:
             records = self._read_json(self.reports_path)
             for r in records:
-                if r.get("report_id") == report_id:
+                if (
+                    r.get("analysis_id") == identifier
+                    or r.get("report_id") == identifier
+                    or r.get("dt_id") == identifier
+                ):
                     return r
             return None
 
-    def list_reports(self, limit: int = 50, media_type: Optional[str] = None) -> List[Dict[str, Any]]:
+    def list_reports(
+        self,
+        limit: int = 50,
+        media_type: Optional[str] = None,
+        search: Optional[str] = None,
+        category: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
         with self._lock:
             records = self._read_json(self.reports_path)
             if media_type:
                 records = [r for r in records if r.get("media_type") == media_type]
+            if category:
+                cat_lower = category.lower().strip()
+                records = [
+                    r for r in records
+                    if (r.get("visual_category") or "").lower().strip() == cat_lower
+                    or (r.get("primary_category") or "").lower().strip() == cat_lower
+                ]
+            if search:
+                s = search.lower().strip()
+                def matches(r):
+                    fields_to_check = [
+                        r.get("report_id", ""),
+                        r.get("analysis_id", ""),
+                        r.get("dt_id", ""),
+                        r.get("filename", ""),
+                        r.get("applicant_name", "") or "",
+                        r.get("visual_category", "") or "",
+                        r.get("overall_verdict", "") or "",
+                        r.get("defensible_status", "") or "",
+                        (r.get("ocr_result") or {}).get("extracted_text", ""),
+                        (r.get("ocr_result") or {}).get("document_summary", "")
+                    ]
+                    return any(s in str(val).lower() for val in fields_to_check)
+                records = [r for r in records if matches(r)]
             return records[:limit]
 
-    def delete_report(self, report_id: str) -> bool:
+    def delete_report(self, identifier: str) -> bool:
         with self._lock:
             records = self._read_json(self.reports_path)
-            filtered = [r for r in records if r.get("report_id") != report_id]
+            filtered = [
+                r for r in records
+                if (
+                    r.get("analysis_id") != identifier
+                    and r.get("report_id") != identifier
+                    and r.get("dt_id") != identifier
+                )
+            ]
             if len(filtered) != len(records):
                 self._write_json(self.reports_path, filtered)
                 return True

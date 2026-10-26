@@ -26,7 +26,7 @@ import {
   Layers,
   RefreshCw
 } from 'lucide-react';
-import { getApiBase, getCustomApiUrl, setCustomApiUrl, isDemoModeActive, getStoredCases, getStoredAuditChain } from '../../api';
+import { getApiBase, getCustomApiUrl, setCustomApiUrl, isDemoModeActive, getStoredCases, getStoredAuditChain, getMediaEngineReady } from '../../api';
 import { useTheme } from '../../context/ThemeContext';
 import {
   testFirestorePing,
@@ -68,6 +68,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [customUrl, setCustomUrl] = useState(getCustomApiUrl() || '');
   const [apiSaveMsg, setApiSaveMsg] = useState<string | null>(null);
+  const [testingEndpoint, setTestingEndpoint] = useState<boolean>(false);
+  const [endpointTestResult, setEndpointTestResult] = useState<{
+    tested: boolean;
+    success: boolean;
+    backendActive?: boolean;
+    details?: string;
+  } | null>(null);
   const { theme, actualTheme, setTheme } = useTheme();
 
   // Cloud Firestore Synchronization State
@@ -343,19 +350,75 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-4">
-            <div className="p-4 rounded-xl bg-[#06101F]/70 border border-glass-border">
-              <span className="text-xs font-semibold text-text-secondary block mb-1">
-                Active Execution Mode
-              </span>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#18D6A0]" />
-                <span className="text-sm font-bold text-white">
-                  {getCustomApiUrl() ? 'Live Remote Backend' : 'Standalone Academic Demo (In-Browser)'}
+            <div className="p-4 rounded-xl bg-[#06101F]/70 border border-glass-border flex flex-col justify-between">
+              <div>
+                <span className="text-xs font-semibold text-text-secondary block mb-1">
+                  Active Execution Engine
                 </span>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#18D6A0]" />
+                  <span className="text-sm font-bold text-white">
+                    {getCustomApiUrl() ? 'Live Remote FastAPI Backend' : 'Autonomous Client Model & Firestore Sync'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-text-secondary mt-2">
+                  Active Base URL: <code className="font-mono text-cyan-300">{getApiBase()}</code>
+                </p>
               </div>
-              <p className="text-[11px] text-text-secondary mt-2">
-                Active Base URL: <code className="font-mono text-cyan-300">{getApiBase()}</code>
-              </p>
+
+              <div className="mt-3 pt-3 border-t border-glass-border flex items-center justify-between">
+                <button
+                  type="button"
+                  disabled={testingEndpoint}
+                  onClick={async () => {
+                    setTestingEndpoint(true);
+                    setEndpointTestResult(null);
+                    try {
+                      const res = await getMediaEngineReady();
+                      if (res.backend) {
+                        setEndpointTestResult({
+                          tested: true,
+                          success: true,
+                          backendActive: true,
+                          details: `FastAPI Backend Online: ${res.ai_detection_engine?.active_model || '2D-FFT Multi-Spectral'}`
+                        });
+                      } else {
+                        setEndpointTestResult({
+                          tested: true,
+                          success: true,
+                          backendActive: false,
+                          details: `Autonomous Alternative Engine Active: ${res.ai_detection_engine?.active_model || 'SpectralResNet Client Model'}`
+                        });
+                      }
+                    } catch (err: any) {
+                      setEndpointTestResult({
+                        tested: true,
+                        success: false,
+                        backendActive: false,
+                        details: err.message || 'Connection test failed'
+                      });
+                    } finally {
+                      setTestingEndpoint(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold hover:bg-emerald-500/25 transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Activity className={`w-3.5 h-3.5 ${testingEndpoint ? 'animate-spin' : ''}`} />
+                  <span>{testingEndpoint ? 'Testing...' : 'Test Diagnostic Ping'}</span>
+                </button>
+
+                {endpointTestResult && (
+                  <span
+                    className={`text-[11px] font-mono px-2 py-0.5 rounded ${
+                      endpointTestResult.success
+                        ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
+                        : 'bg-rose-500/10 text-rose-300 border border-rose-500/20'
+                    }`}
+                  >
+                    {endpointTestResult.details}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="p-4 rounded-xl bg-[#06101F]/70 border border-glass-border">
@@ -396,11 +459,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 )}
               </div>
+
+              {/* Presets */}
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                <span className="text-[10px] text-text-secondary">Presets:</span>
+                <button
+                  type="button"
+                  onClick={() => setCustomUrl('http://localhost:8000/api')}
+                  className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-950/60 border border-cyan-800/40 text-cyan-300 hover:bg-cyan-900/40 transition-colors"
+                >
+                  http://localhost:8000/api
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomUrl('http://127.0.0.1:8000/api')}
+                  className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-950/60 border border-cyan-800/40 text-cyan-300 hover:bg-cyan-900/40 transition-colors"
+                >
+                  http://127.0.0.1:8000/api
+                </button>
+              </div>
+
               {apiSaveMsg && (
-                <span className="text-[11px] text-emerald-400 mt-1.5 block">
+                <span className="text-[11px] text-emerald-400 mt-2 block font-medium">
                   ✓ {apiSaveMsg} (Reload page to reconnect)
                 </span>
               )}
+
+              <p className="text-[10px] text-text-secondary mt-2 leading-relaxed">
+                <Info className="w-3 h-3 inline mr-1 text-cyan-400" />
+                Firebase Hosting operates autonomously via the client-side Alternative Media Intelligence Model with Error Level Analysis (ELA) and Fourier spectral validation.
+              </p>
             </div>
           </div>
         </GlassCard>

@@ -18,6 +18,7 @@ from app.models.schemas import AIGenerationResult
 class AIMediaDetectionService:
     MODEL_NAME = "TrustX-SpectralResNet-v1.2"
     MODEL_VERSION = "1.2.0"
+    CANDIDATE_MODEL_EVALUATED = "abacusai/Smaug-AI-Image-Detector"
     SYNTHETIC_THRESHOLD = 65.0
     ORGANIC_THRESHOLD = 40.0
 
@@ -30,7 +31,13 @@ class AIMediaDetectionService:
             "calibrated_threshold": self.SYNTHETIC_THRESHOLD,
             "organic_boundary": self.ORGANIC_THRESHOLD,
             "false_positive_target": "< 4.5% on camera-captured benchmark specimens",
-            "calibrated_f1": 0.938
+            "calibrated_f1": 0.938,
+            "score_semantics": "0.0 (High confidence camera/organic) to 100.0 (High confidence AI-generated synthetic)",
+            "evaluated_candidate": {
+                "name": self.CANDIDATE_MODEL_EVALUATED,
+                "status": "UNAVAILABLE",
+                "reason": "Pretrained neural transformer weights require ~2GB storage exceeding container quota; frequency-domain FFT engine active locally without external API dependence."
+            }
         }
 
     def _azimuthal_average(self, image_fft_shifted: np.ndarray) -> np.ndarray:

@@ -11,8 +11,10 @@ Strict server-side validation for media uploads:
 import io
 import os
 import cv2
+import secrets
 import numpy as np
 from PIL import Image
+import pypdf
 from typing import Tuple, Dict, Any, Optional
 
 MAX_IMAGE_SIZE_BYTES = 50 * 1024 * 1024   # 50 MB
@@ -20,6 +22,13 @@ MAX_VIDEO_SIZE_BYTES = 150 * 1024 * 1024  # 150 MB
 MAX_VIDEO_DURATION_SEC = 120.0            # 2 minutes max to prevent DoS
 
 class MediaValidationService:
+    @staticmethod
+    def generate_analysis_id() -> str:
+        """Generates a secure internal analysis ID for forensic tracking."""
+        part1 = secrets.token_hex(2).upper()
+        part2 = secrets.token_hex(2).upper()
+        return f"ANL-MED-{part1}-{part2}"
+
     @staticmethod
     def inspect_file_signature(file_bytes: bytes, filename: str) -> Tuple[bool, str, str, str]:
         """
@@ -30,6 +39,10 @@ class MediaValidationService:
             return False, "unknown", "application/octet-stream", "File is empty (0 bytes)."
 
         ext = os.path.splitext(filename)[1].lower()
+
+        # PDF documents
+        if file_bytes.startswith(b"%PDF"):
+            return True, "document", "application/pdf", "PDF Document"
 
         # Image signatures
         if file_bytes.startswith(b"\xff\xd8\xff"):
@@ -47,17 +60,36 @@ class MediaValidationService:
                 return True, "video", "video/quicktime", "QuickTime (MOV)"
             return True, "video", "video/mp4", "MP4"
 
+        if len(file_bytes) >= 8 and (file_bytes[4:8] in [b"moov", b"wide", b"free", b"mdat"]):
+            return True, "video", "video/quicktime", "QuickTime (MOV)"
+
         # WebM / MKV (EBML ID: 0x1A 0x45 0xDF 0xA3)
         if file_bytes.startswith(b"\x1a\x45\xdf\xa3"):
             return True, "video", "video/webm", "WebM"
 
         # Check declared extension vs signature
-        if ext in [".jpg", ".jpeg", ".png", ".webp"]:
+        if ext == ".pdf":
+            return False, "document", "application/octet-stream", "Corrupted or invalid PDF signature for declared extension '.pdf'."
+        elif ext in [".jpg", ".jpeg", ".png", ".webp"]:
             return False, "image", "application/octet-stream", f"Corrupted or invalid image header for declared extension '{ext}'."
         elif ext in [".mp4", ".webm", ".mov", ".m4v"]:
             return False, "video", "application/octet-stream", f"Corrupted or invalid video container for declared extension '{ext}'."
 
-        return False, "unsupported", "application/octet-stream", f"Unsupported media format '{ext}'. Supported: JPEG, PNG, WebP, MP4, WebM, MOV."
+        return False, "unsupported", "application/octet-stream", f"Unsupported media format '{ext}'. Supported: PDF, JPEG, PNG, WebP, MP4, WebM, MOV."
+
+    @staticmethod
+    def validate_pdf_content(file_bytes: bytes) -> Tuple[bool, Optional[Dict[str, Any]], Optional[str]]:
+        """Verifies PDF document syntax and page structure."""
+        if len(file_bytes) > MAX_IMAGE_SIZE_BYTES:
+            return False, None, f"Document size exceeds limit of {MAX_IMAGE_SIZE_BYTES // (1024*1024)}MB."
+        try:
+            reader = pypdf.PdfReader(io.BytesIO(file_bytes))
+            page_count = len(reader.pages)
+            if page_count < 1:
+                return False, None, "PDF document contains no valid pages."
+            return True, {"page_count": page_count, "format": "PDF", "size_bytes": len(file_bytes)}, None
+        except Exception as e:
+            return False, None, f"PDF structural verification failed: {str(e)}"
 
     @staticmethod
     def validate_image_content(file_bytes: bytes) -> Tuple[bool, Optional[Dict[str, Any]], Optional[str]]:

@@ -10267,5 +10267,1559 @@
     "details": {
       "status": "Configuration successfully applied to running instance."
     }
+  },
+  {
+    "index": 654,
+    "timestamp": 1793015375.7646663,
+    "iso_time": "2026-10-26 11:49:35Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-F2DA-E5B1",
+    "payload_hash": "f53ba512472d9cad0556b3e5736672d262ab6618071dcfa1ae09c2d38fedbdd5",
+    "previous_hash": "b4d684381a775420fd84ba87eb75c416c6439234d940d73f6928b8c83445f916",
+    "nonce": "1bdd003f6ca61afe79adb00daa89294a",
+    "block_hash": "05c84ed10cf31fec3da9dc7754a77789ab081d5a0eb75273cba87dfe15de2f64",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 655,
+    "timestamp": 1793015628.980548,
+    "iso_time": "2026-10-26 11:53:48Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-9833-7975",
+    "payload_hash": "8d58ab10d2454608674191d7297824400e866b6d209d56883c2f7c7d5370ae44",
+    "previous_hash": "05c84ed10cf31fec3da9dc7754a77789ab081d5a0eb75273cba87dfe15de2f64",
+    "nonce": "6118d8dae01a21c9de2882f67697cc66",
+    "block_hash": "c733800bbc415cc01d92e6f9e78b2184381fb6e2f0554c3f66fdb1f9dc1e0343",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 656,
+    "timestamp": 1793016844.2844098,
+    "iso_time": "2026-10-26 12:14:04Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "c733800bbc415cc01d92e6f9e78b2184381fb6e2f0554c3f66fdb1f9dc1e0343",
+    "nonce": "4d6edda14ae70e269b7a9af011019a82",
+    "block_hash": "8a4fb6255733dcc0d1ddc52fec8ff8001b9655c06556802ed3a7a3160d20bfee",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 657,
+    "timestamp": 1793017003.3076172,
+    "iso_time": "2026-10-26 12:16:43Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "8a4fb6255733dcc0d1ddc52fec8ff8001b9655c06556802ed3a7a3160d20bfee",
+    "nonce": "b8907eb5d2c06f4022725272861b0803",
+    "block_hash": "3d58c681e1c8061fb1e68eef0066be8f2a0d01038119771ab51a31c23c86a966",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 658,
+    "timestamp": 1793022118.8920398,
+    "iso_time": "2026-10-26 13:41:58Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "3d58c681e1c8061fb1e68eef0066be8f2a0d01038119771ab51a31c23c86a966",
+    "nonce": "aa95a184f382809b7ae3ce692c924265",
+    "block_hash": "312c5ed8a658f334c7d3645008b563318aba0b6ae1e324b9c6c9b793855ebc12",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 659,
+    "timestamp": 1793022129.8315258,
+    "iso_time": "2026-10-26 13:42:09Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "312c5ed8a658f334c7d3645008b563318aba0b6ae1e324b9c6c9b793855ebc12",
+    "nonce": "4dde30ef52ce6c6c51e99b7e1a2a718f",
+    "block_hash": "7a1d8499d71fec20772672e9d60233bffe08ac58993793707d50a05c53beb3af",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 660,
+    "timestamp": 1793022140.4780276,
+    "iso_time": "2026-10-26 13:42:20Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "7a1d8499d71fec20772672e9d60233bffe08ac58993793707d50a05c53beb3af",
+    "nonce": "5f62a15600810c4c1844472fc6cd052c",
+    "block_hash": "60981e3f50128bc202532b9e130dec4b3944095c12fe611c2cc43a098605c8e0",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 661,
+    "timestamp": 1793022151.444152,
+    "iso_time": "2026-10-26 13:42:31Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "60981e3f50128bc202532b9e130dec4b3944095c12fe611c2cc43a098605c8e0",
+    "nonce": "7fc6dd32f95a26c99a55350800866c25",
+    "block_hash": "7080e5b03dd16fb2e64204d6a60a0fb8bdfd2772bac2706e456c6f4aaecff469",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 662,
+    "timestamp": 1793022335.432869,
+    "iso_time": "2026-10-26 13:45:35Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "7080e5b03dd16fb2e64204d6a60a0fb8bdfd2772bac2706e456c6f4aaecff469",
+    "nonce": "58980c249e68360044d942a4d2199fef",
+    "block_hash": "60164929e4b2331121c03b5587a4c97b1186702f3a2da4b07103a9460a18b763",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 663,
+    "timestamp": 1793022375.4565,
+    "iso_time": "2026-10-26 13:46:15Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "60164929e4b2331121c03b5587a4c97b1186702f3a2da4b07103a9460a18b763",
+    "nonce": "ea2247e3150a7f972b63a6ec62749504",
+    "block_hash": "0119f55ae2b70c53d54e684f391db6d873c5ab9739203e5bc8201f931791e80b",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 664,
+    "timestamp": 1793022385.3898122,
+    "iso_time": "2026-10-26 13:46:25Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "0119f55ae2b70c53d54e684f391db6d873c5ab9739203e5bc8201f931791e80b",
+    "nonce": "f1737c20b22c77d3477bc79a28c0aa8b",
+    "block_hash": "1d415fc2e84a90741d260368b5cf52b7734deaba2c5a3897cb0dea86f2c60eef",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 665,
+    "timestamp": 1793022397.3130686,
+    "iso_time": "2026-10-26 13:46:37Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "1d415fc2e84a90741d260368b5cf52b7734deaba2c5a3897cb0dea86f2c60eef",
+    "nonce": "af698934c20aa953084110fddd4cbb4c",
+    "block_hash": "4e27ad933821549f0ba374ef4671aca76e2d7d0218577bafb62881a9a728aeef",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 666,
+    "timestamp": 1793022775.2329211,
+    "iso_time": "2026-10-26 13:52:55Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "4e27ad933821549f0ba374ef4671aca76e2d7d0218577bafb62881a9a728aeef",
+    "nonce": "46cf452a6ff4ee0cd0a578c0c6f7ef70",
+    "block_hash": "b90eb9f675467cfdce59e828ca6277f3cfe08b2fd37da9e742c7217ddb4be78f",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 667,
+    "timestamp": 1793023088.6795697,
+    "iso_time": "2026-10-26 13:58:08Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-8FA4-64FC",
+    "payload_hash": "77bb0dd912103ad43d4f0646f950a1a88140ad2ea3eba765e413eed19ea99e33",
+    "previous_hash": "b90eb9f675467cfdce59e828ca6277f3cfe08b2fd37da9e742c7217ddb4be78f",
+    "nonce": "ec986df2eadf575315dd052b552c6262",
+    "block_hash": "ab7f142cdd4d3d58f828acbf864097a2e501a1932612662a2f51ca2972bdd9dd",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 668,
+    "timestamp": 1793023113.6182098,
+    "iso_time": "2026-10-26 13:58:33Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-A36D-1023",
+    "payload_hash": "a9e13e5aa4ba37dfa1b658c7c267d42a9b6d65604500f7d5b6538e6fe350f46e",
+    "previous_hash": "ab7f142cdd4d3d58f828acbf864097a2e501a1932612662a2f51ca2972bdd9dd",
+    "nonce": "bef8b6c64b66498ed876266d68492c7c",
+    "block_hash": "e382d940ebcc00dab7d772a2df89efc4889c8f3d65537045d29f801282d81897",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 669,
+    "timestamp": 1793023179.2484336,
+    "iso_time": "2026-10-26 13:59:39Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "e382d940ebcc00dab7d772a2df89efc4889c8f3d65537045d29f801282d81897",
+    "nonce": "380c665fdec5ed3bc74ad5c94c6e3071",
+    "block_hash": "68a34bc2559a7293595efc9083aa46c7c3cb8c4ce4e89da7f22f671b7dc99ae7",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 670,
+    "timestamp": 1793023190.501169,
+    "iso_time": "2026-10-26 13:59:50Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "68a34bc2559a7293595efc9083aa46c7c3cb8c4ce4e89da7f22f671b7dc99ae7",
+    "nonce": "efa16f760338e0714ea7236df8bdeda3",
+    "block_hash": "331dae34ed76f1fe0446bb1418f965437a33891d477b0117869db1eafe63bc9b",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 671,
+    "timestamp": 1793023202.0706062,
+    "iso_time": "2026-10-26 14:00:02Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "331dae34ed76f1fe0446bb1418f965437a33891d477b0117869db1eafe63bc9b",
+    "nonce": "f089a34dc3b1d55d97cd24741f93fdce",
+    "block_hash": "14d282430030a1ce823672c89e8a30d4f2bb16e97fe6273ac77005eced48ba73",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 672,
+    "timestamp": 1793023212.5936694,
+    "iso_time": "2026-10-26 14:00:12Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "14d282430030a1ce823672c89e8a30d4f2bb16e97fe6273ac77005eced48ba73",
+    "nonce": "cdc92d4df4130eeb3478ba3b13af3b11",
+    "block_hash": "74120cb2a48141ef979e85ba507c3d9eca94b8c0998d5352f585353f1107c61d",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 673,
+    "timestamp": 1793023240.0664709,
+    "iso_time": "2026-10-26 14:00:40Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "74120cb2a48141ef979e85ba507c3d9eca94b8c0998d5352f585353f1107c61d",
+    "nonce": "20a11ef313a77a92bdb9b944489c778b",
+    "block_hash": "bd4246dd50b72f7bf425faa9e8171635e97136c2b530989047cfc70c3f0c4148",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 674,
+    "timestamp": 1793023250.5123115,
+    "iso_time": "2026-10-26 14:00:50Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "bd4246dd50b72f7bf425faa9e8171635e97136c2b530989047cfc70c3f0c4148",
+    "nonce": "d593e388ea5fd700af457aef0b805d77",
+    "block_hash": "5688c9f62a73155d2e4d663c966ac654938a61290a44b32541844a6d48b8e9cd",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 675,
+    "timestamp": 1793023261.506879,
+    "iso_time": "2026-10-26 14:01:01Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "5688c9f62a73155d2e4d663c966ac654938a61290a44b32541844a6d48b8e9cd",
+    "nonce": "c653427c6c99266bfecae04b50ae6666",
+    "block_hash": "b32a02bd1ee78a3f2d6f362a4823df200c407910620e697403a012353184f85a",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 676,
+    "timestamp": 1793023273.485137,
+    "iso_time": "2026-10-26 14:01:13Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "b32a02bd1ee78a3f2d6f362a4823df200c407910620e697403a012353184f85a",
+    "nonce": "3b8544a7789cca7245e62882268de527",
+    "block_hash": "dde2fe4f40c202737adfdae91624606b4801b29bda3b7e50959f31ef686f784d",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 677,
+    "timestamp": 1793023420.4232068,
+    "iso_time": "2026-10-26 14:03:40Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "dde2fe4f40c202737adfdae91624606b4801b29bda3b7e50959f31ef686f784d",
+    "nonce": "05e5a88988322c1bac02decead0fdbed",
+    "block_hash": "e0b5a50cae9224da5bebf0ae205470a877a20befe147e5b4da1820d6616deb57",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 678,
+    "timestamp": 1793023428.523901,
+    "iso_time": "2026-10-26 14:03:48Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-9995-3AEE",
+    "payload_hash": "253c11d823f2fbb52e644ab982c1211b7a968c28dfb54c20e8ab85eb290a92e3",
+    "previous_hash": "e0b5a50cae9224da5bebf0ae205470a877a20befe147e5b4da1820d6616deb57",
+    "nonce": "aa1181522eefe00636df8a570ce80ed9",
+    "block_hash": "52ede32f33da1b0b12c126afc5b0c7e2330fed13d4bc32f81359edc544686e06",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 679,
+    "timestamp": 1793023499.4810846,
+    "iso_time": "2026-10-26 14:04:59Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "52ede32f33da1b0b12c126afc5b0c7e2330fed13d4bc32f81359edc544686e06",
+    "nonce": "b7b32d65bd9dcf39c057f24bb7c92a92",
+    "block_hash": "1eff20206fffea281d61dd790f9ae47c5b3fd6c1b045cb6ab583ff5e0853eb25",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 680,
+    "timestamp": 1793023507.3444326,
+    "iso_time": "2026-10-26 14:05:07Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-66C2-3C31",
+    "payload_hash": "023f926d5f2216f43c6d432c73b62d120660b087cdd7e71fdba97ba68a22f6bb",
+    "previous_hash": "1eff20206fffea281d61dd790f9ae47c5b3fd6c1b045cb6ab583ff5e0853eb25",
+    "nonce": "2f452816764492fd8cd2bb3fd78ad7db",
+    "block_hash": "af995e6f35a7581522473713c7d2a9b15898c218e08c68dd26965f60aa6d48eb",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 681,
+    "timestamp": 1793023563.7403436,
+    "iso_time": "2026-10-26 14:06:03Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "af995e6f35a7581522473713c7d2a9b15898c218e08c68dd26965f60aa6d48eb",
+    "nonce": "05502133e27aec15c073e70e28f34fdd",
+    "block_hash": "c3c705acc838d60eddce80069a97e5ec094ac4dfdf1d6081a3ed894fe9309214",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 682,
+    "timestamp": 1793023594.5460446,
+    "iso_time": "2026-10-26 14:06:34Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "c3c705acc838d60eddce80069a97e5ec094ac4dfdf1d6081a3ed894fe9309214",
+    "nonce": "1fb1e18017038518bdb203fb9913abfd",
+    "block_hash": "d9c2b2d3bd5aa741895f1e618eafd1f5ea58df6e45957b6b95d1a650a45f0d92",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 683,
+    "timestamp": 1793023644.5715466,
+    "iso_time": "2026-10-26 14:07:24Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "d9c2b2d3bd5aa741895f1e618eafd1f5ea58df6e45957b6b95d1a650a45f0d92",
+    "nonce": "7b9a8d371218fdaa04d640e11fc54e33",
+    "block_hash": "7d74cdab25d0356386ec7e62be7519501d00b13325ddb67b2d36153f0da227ab",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 684,
+    "timestamp": 1793023681.1603215,
+    "iso_time": "2026-10-26 14:08:01Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "7d74cdab25d0356386ec7e62be7519501d00b13325ddb67b2d36153f0da227ab",
+    "nonce": "8590a1c04e6224d6f9e9792d94c94828",
+    "block_hash": "2b96aac3b7784da8d334daccf9d8fdc650aa384db722db7301a11ca2a792770e",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 685,
+    "timestamp": 1793023779.8404684,
+    "iso_time": "2026-10-26 14:09:39Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "2b96aac3b7784da8d334daccf9d8fdc650aa384db722db7301a11ca2a792770e",
+    "nonce": "6fd6b87944e7a04e488ab665d1a40e2a",
+    "block_hash": "36d69346eacc971a39ad58f239dd6a120c38d076e5a60dfd366a50003e873bf9",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 686,
+    "timestamp": 1793023838.4598222,
+    "iso_time": "2026-10-26 14:10:38Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "36d69346eacc971a39ad58f239dd6a120c38d076e5a60dfd366a50003e873bf9",
+    "nonce": "b2edcd340caa13449877373989036788",
+    "block_hash": "f54d4907c10bd66a142deeff8d858c9be3412841f7adf5c56f26675741b891cc",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 687,
+    "timestamp": 1793023868.9615047,
+    "iso_time": "2026-10-26 14:11:08Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-8243",
+    "payload_hash": "8b0c3c25db48b3a7c43b3e3c9ecbc44c52c17fbc178c7910a8a70e00268a26ef",
+    "previous_hash": "f54d4907c10bd66a142deeff8d858c9be3412841f7adf5c56f26675741b891cc",
+    "nonce": "522a3296cb2f58f912913bba38e2daba",
+    "block_hash": "b0c574e7a6985d105d42f8b33fa5c09eaff9470af08c20fedb7544096234f267",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 688,
+    "timestamp": 1793023869.6322918,
+    "iso_time": "2026-10-26 14:11:09Z",
+    "event_type": "OFFICER_REVIEW_DECISION",
+    "case_id": "SYNTH-ELENA-8243",
+    "payload_hash": "0f3615478355970f878ef2d2f1b60aef9cdc28c5becdbd9e2e78a65b73b7edfc",
+    "previous_hash": "b0c574e7a6985d105d42f8b33fa5c09eaff9470af08c20fedb7544096234f267",
+    "nonce": "f8c67a245c1fdaffb9b15b0704273a4f",
+    "block_hash": "acb1c5c04d57eb3c0c3390e6a0c92dc9219fcd1f01b3324d62c9f0cb985c7911",
+    "details": {
+      "reviewer_id": "OFFICER-TEST-99",
+      "reviewer_name": "Dr. Aria Chen",
+      "override_reason": null,
+      "notes": "All forensic indicators confirmed clean."
+    }
+  },
+  {
+    "index": 689,
+    "timestamp": 1793023870.531148,
+    "iso_time": "2026-10-26 14:11:10Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-D4252575",
+    "payload_hash": "43996ef9f65199c7313fdcac3b0afe5750693178b54edfcb44213df0ff4ffc41",
+    "previous_hash": "acb1c5c04d57eb3c0c3390e6a0c92dc9219fcd1f01b3324d62c9f0cb985c7911",
+    "nonce": "6fe726891078c0d744dff3b77be0211e",
+    "block_hash": "268af64a6b034665200429ada45462232fff34b6bb1594b7fbc90d3534a66b16",
+    "details": {
+      "credential_type": "Passport",
+      "liveness_verdict": "Inconclusive Presentation (Retake Recommended)",
+      "consistency_verdict": "Partial OCR Text Agreement",
+      "verification_id": "VERIFY-8032E0E5"
+    }
+  },
+  {
+    "index": 690,
+    "timestamp": 1793023871.1506326,
+    "iso_time": "2026-10-26 14:11:11Z",
+    "event_type": "DIGILOCKER_FEDERATED_ATTESTATION",
+    "case_id": "DL-0EE6D8",
+    "payload_hash": "84f1887f3e3fb7f74a5cc553297c6d63a302d0d427db9c10ea2ec34956aa860e",
+    "previous_hash": "268af64a6b034665200429ada45462232fff34b6bb1594b7fbc90d3534a66b16",
+    "nonce": "40ea34b4b59c03cf6153f8f9910a17d5",
+    "block_hash": "20e87072b60700dc89b29337d7177a97e81c62632e355cb5dd8e25ad3b0b64fe",
+    "details": {
+      "authority": "Unique Identification Authority of India (UIDAI)",
+      "is_sandbox_simulation": true,
+      "disclaimer": "Development & Educational Simulation Sandbox: This verification was produced in an isolated sandbox environment. Official sovereign verification requires production institutional credentials approved by MeitY / UIDAI.",
+      "returned_fields": {
+        "issued_to": "Rajesh Kumar",
+        "document_id": "8899-1122-3344",
+        "issuing_authority": "Unique Identification Authority of India (UIDAI)",
+        "attestation_assurance_level": "e-KYC Level 3 Cryptographic Signature",
+        "document_status": "ACTIVE_VALID",
+        "certificate_serial": "DL-CERT-2F972606A6",
+        "signed_at": "2026-10-26 14:11:11Z"
+      }
+    }
+  },
+  {
+    "index": 691,
+    "timestamp": 1793023871.193531,
+    "iso_time": "2026-10-26 14:11:11Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "d567f1d584c859c83869b48f991cf8d66c72c825542e55f7f9e9f395b5e07ec6",
+    "previous_hash": "20e87072b60700dc89b29337d7177a97e81c62632e355cb5dd8e25ad3b0b64fe",
+    "nonce": "5c7a94af02b9eff07248759001130788",
+    "block_hash": "ff304b86ddae479747e28a965528e55c2e7fea78fb1a6a5941d3194f7795163c",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 692,
+    "timestamp": 1793023871.442057,
+    "iso_time": "2026-10-26 14:11:11Z",
+    "event_type": "COMPLIANCE_REPORT_GENERATED",
+    "case_id": "REP-2F26518B",
+    "payload_hash": "9f27a3001217a9d9881fd194042a4f467a5e91ee7fa256fe8521e25b9a774494",
+    "previous_hash": "ff304b86ddae479747e28a965528e55c2e7fea78fb1a6a5941d3194f7795163c",
+    "nonce": "c7340cd4fc3a4b0a5c6b9933fe3000e0",
+    "block_hash": "fc9eeff11a9f134d9d7473afb726720feeb8c276768b73180d557f9ffa3fb76e",
+    "details": {
+      "period": "Last 30 Days",
+      "format": "JSON"
+    }
+  },
+  {
+    "index": 693,
+    "timestamp": 1793023872.1377354,
+    "iso_time": "2026-10-26 14:11:12Z",
+    "event_type": "SUPPLEMENTAL_EVIDENCE_ATTACHED",
+    "case_id": "CASE-D4252575",
+    "payload_hash": "b8c4a42328e2d642143cc15c81843bbde053ee3c036bea56c7f0db829103cb14",
+    "previous_hash": "fc9eeff11a9f134d9d7473afb726720feeb8c276768b73180d557f9ffa3fb76e",
+    "nonce": "e00166c4aeb6d04441cda243c4c21046",
+    "block_hash": "0ee72000d206225d2a18953e1b2f7ffb10cd12b97160b0e3f3fba6d0789a1886",
+    "details": {
+      "evidence_url": "/data/uploads/CASE-D4252575_evidence_39cd83.pdf",
+      "file_size": 59
+    }
+  },
+  {
+    "index": 694,
+    "timestamp": 1793023872.9308608,
+    "iso_time": "2026-10-26 14:11:12Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "0ee72000d206225d2a18953e1b2f7ffb10cd12b97160b0e3f3fba6d0789a1886",
+    "nonce": "0d10e319026bcc59e8185cc0e044e8ca",
+    "block_hash": "96c3dbc823e07991c767907266c93301188025cfb33f997788beb9bd82c862c1",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 695,
+    "timestamp": 1793023873.486451,
+    "iso_time": "2026-10-26 14:11:13Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "96c3dbc823e07991c767907266c93301188025cfb33f997788beb9bd82c862c1",
+    "nonce": "4478199cffd1f01edc2b55a497a092fc",
+    "block_hash": "ee6adb9b7922f30504f129e2ad2dfcb49cb56eefcc5e918eb65d8eba0401a57f",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 696,
+    "timestamp": 1793023873.6368256,
+    "iso_time": "2026-10-26 14:11:13Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "aa28511cf27c7936fc9b40ddf4adb4c4bbd512d0316a51b87cf4ee2d390f8f85",
+    "previous_hash": "ee6adb9b7922f30504f129e2ad2dfcb49cb56eefcc5e918eb65d8eba0401a57f",
+    "nonce": "24a64d34791320ef1600c59414f79172",
+    "block_hash": "c0fd210923ec15f5697e3f9d179e0e67ae9c6437804bcf243347aaf897f72602",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 697,
+    "timestamp": 1793023874.0818384,
+    "iso_time": "2026-10-26 14:11:14Z",
+    "event_type": "PASSWORD_RESET_COMPLETED",
+    "case_id": "AUTH_RECOVERY",
+    "payload_hash": "5459262139f616fe0f266665c4bed97d2a362316c50de6bf6047030ba41e4f1f",
+    "previous_hash": "c0fd210923ec15f5697e3f9d179e0e67ae9c6437804bcf243347aaf897f72602",
+    "nonce": "d7e9138957385a9622b3bb2abddee2b0",
+    "block_hash": "11116f57e8f6199b5079266a853d9c98d36d10fe4bc79f8c147d6df91144a1ef",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 698,
+    "timestamp": 1793023874.444553,
+    "iso_time": "2026-10-26 14:11:14Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "11116f57e8f6199b5079266a853d9c98d36d10fe4bc79f8c147d6df91144a1ef",
+    "nonce": "29f87a3ef48d0695c4af5b30d038d879",
+    "block_hash": "987bb734ced0d4d15b2ecb594f044dc439372318fd0bad15e5fe8c904d5a1c79",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 699,
+    "timestamp": 1793023874.4762697,
+    "iso_time": "2026-10-26 14:11:14Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "aa28511cf27c7936fc9b40ddf4adb4c4bbd512d0316a51b87cf4ee2d390f8f85",
+    "previous_hash": "987bb734ced0d4d15b2ecb594f044dc439372318fd0bad15e5fe8c904d5a1c79",
+    "nonce": "a3f707f768faf94f621f70c12edcfbdb",
+    "block_hash": "182c9cbc92cc1fb4843ceee0319506182f10cd0bc4c9394cdf49d002eaacf391",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 700,
+    "timestamp": 1793023874.8429317,
+    "iso_time": "2026-10-26 14:11:14Z",
+    "event_type": "PASSWORD_RESET_COMPLETED",
+    "case_id": "AUTH_RECOVERY",
+    "payload_hash": "5459262139f616fe0f266665c4bed97d2a362316c50de6bf6047030ba41e4f1f",
+    "previous_hash": "182c9cbc92cc1fb4843ceee0319506182f10cd0bc4c9394cdf49d002eaacf391",
+    "nonce": "43e35cb6840a2d8ec54cb773afd8b89f",
+    "block_hash": "bf78688a663c6574265ed826fb778f44bab1b6ac7292a443572fd2fd62fddb57",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 701,
+    "timestamp": 1793023875.445954,
+    "iso_time": "2026-10-26 14:11:15Z",
+    "event_type": "DOCUMENT_FORENSIC_ANALYSIS",
+    "case_id": "DOC-7599A868",
+    "payload_hash": "f75f7384f12953d9c422f3bfd82d2bc225a86d3e930694a17ae3147de7717bb9",
+    "previous_hash": "bf78688a663c6574265ed826fb778f44bab1b6ac7292a443572fd2fd62fddb57",
+    "nonce": "7753a0ad58ec3c5e6abc7449bc96b82d",
+    "block_hash": "70b5d1468e88de7dce66fa0b401a868f56e5f344922ce6f2e39ad524c297f0a6",
+    "details": {
+      "submitted_by": "officer.chen@trustx.ai",
+      "file_size": 6104
+    }
+  },
+  {
+    "index": 702,
+    "timestamp": 1793023877.7165253,
+    "iso_time": "2026-10-26 14:11:17Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-81159547",
+    "payload_hash": "0dcc188224d7d62c03bbaa7f0a341a91717da29180bd51a9b4b7e6f3d9052fd5",
+    "previous_hash": "70b5d1468e88de7dce66fa0b401a868f56e5f344922ce6f2e39ad524c297f0a6",
+    "nonce": "0047ed215237ba5aef802636289715dd",
+    "block_hash": "84a695196f781eff118d321aaa4fd70b74bd224473e8e51f756ebfd0ccae2711",
+    "details": {
+      "credential_type": "Passport",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Full Cross-Field Consistency",
+      "verification_id": "VERIFY-2B871A44"
+    }
+  },
+  {
+    "index": 703,
+    "timestamp": 1793023879.1679313,
+    "iso_time": "2026-10-26 14:11:19Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-5617C166",
+    "payload_hash": "63545598756b0203e604948d0a8fc5215b78c80ea884d163e86a7925cdeee318",
+    "previous_hash": "84a695196f781eff118d321aaa4fd70b74bd224473e8e51f756ebfd0ccae2711",
+    "nonce": "29167b196bf0d843134bbe22640c8326",
+    "block_hash": "06a13cfd72d8b273374a24205482a74a1e4061ae262cfabc4783040467634a26",
+    "details": {
+      "credential_type": "National ID",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "3 Field Mismatches Detected",
+      "verification_id": "VERIFY-B4C30C6E"
+    }
+  },
+  {
+    "index": 704,
+    "timestamp": 1793023883.5088243,
+    "iso_time": "2026-10-26 14:11:23Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-AF30-10CA",
+    "payload_hash": "3d9cbc48a8163bdc623f74790c899ea2f98a5673fea443d260383dc3f3854edd",
+    "previous_hash": "06a13cfd72d8b273374a24205482a74a1e4061ae262cfabc4783040467634a26",
+    "nonce": "24b52253a58e2f2bcaf1ec72841750fb",
+    "block_hash": "27a57b0bf91deb70627b1c9283d4b8076411b10b2ee606d583c260488bbcbb32",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 705,
+    "timestamp": 1793023883.835826,
+    "iso_time": "2026-10-26 14:11:23Z",
+    "event_type": "MEDIA_OFFICER_REVIEW",
+    "case_id": "REP-MED-AF30-10CA",
+    "payload_hash": "1638d647c66c8d5775c8169b4c1d37c9f5c5b79dab2b44b81d20cfbdaaaba72b",
+    "previous_hash": "27a57b0bf91deb70627b1c9283d4b8076411b10b2ee606d583c260488bbcbb32",
+    "nonce": "76bc0dc073dd65280856abba784fa943",
+    "block_hash": "a9acd2f66814e37c21ab2eebb91c79d6c4ff5dde2961e2090fc3462b91f7f7a8",
+    "details": {
+      "engine": "TrustX Adjudication Workstation",
+      "action": "OFFICER_REVIEW_DECISION"
+    }
+  },
+  {
+    "index": 706,
+    "timestamp": 1793023885.5462973,
+    "iso_time": "2026-10-26 14:11:25Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-7591-1819",
+    "payload_hash": "70f62552f2eceaa9c6633015e201120924199d966af94746a4005f77e19e1576",
+    "previous_hash": "a9acd2f66814e37c21ab2eebb91c79d6c4ff5dde2961e2090fc3462b91f7f7a8",
+    "nonce": "b1fffbbd5bf22a8b65f608ea19189a7f",
+    "block_hash": "52b08b094fd5bc6d6e6ca0abbed4ae99539f37bcb5ecdefdedbdffdcfdddbc6a",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 707,
+    "timestamp": 1793023887.0822823,
+    "iso_time": "2026-10-26 14:11:27Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "36a43e9567c75dd8ebe58c2a321271cd4d87aa62d015bbc9c5e5a8e8a7176e1a",
+    "previous_hash": "52b08b094fd5bc6d6e6ca0abbed4ae99539f37bcb5ecdefdedbdffdcfdddbc6a",
+    "nonce": "cd61decd7b7aa37d7930c070ec0f3a1f",
+    "block_hash": "b6a7c9b0bdb0a419ef910b9da9a93049b2a9d3fffc94f5b16db1b5ec22e36104",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 708,
+    "timestamp": 1793027481.913786,
+    "iso_time": "2026-10-26 15:11:21Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-98D7-EA92",
+    "payload_hash": "3116e1051d02737b61c424e26a0611572dc658afce674e42f0fef0f5ed682d1a",
+    "previous_hash": "b6a7c9b0bdb0a419ef910b9da9a93049b2a9d3fffc94f5b16db1b5ec22e36104",
+    "nonce": "b4dabd3b02a47b772707926f0e7a069b",
+    "block_hash": "176343b404007b2ecdec4ef23e60068396df9adad8779ebd5b62136079d727d2",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 709,
+    "timestamp": 1793027482.1284928,
+    "iso_time": "2026-10-26 15:11:22Z",
+    "event_type": "MEDIA_OFFICER_REVIEW",
+    "case_id": "REP-MED-98D7-EA92",
+    "payload_hash": "f7eac88d536862854f9d5474625551ac5de35bf6320609324d2cb618359bb2ec",
+    "previous_hash": "176343b404007b2ecdec4ef23e60068396df9adad8779ebd5b62136079d727d2",
+    "nonce": "93ff161b8c45427c8fab9357fc5598e6",
+    "block_hash": "bff4019be2a53a2818ddb8ccb9405408d051e68ab171d03778b162036e476af3",
+    "details": {
+      "engine": "TrustX Adjudication Workstation",
+      "action": "OFFICER_REVIEW_DECISION"
+    }
+  },
+  {
+    "index": 710,
+    "timestamp": 1793027482.5756783,
+    "iso_time": "2026-10-26 15:11:22Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-8054-FBC4",
+    "payload_hash": "e1bca1d58b08a23204f125683511684af2d7b8c7acc45f8fc3715b75cd396262",
+    "previous_hash": "bff4019be2a53a2818ddb8ccb9405408d051e68ab171d03778b162036e476af3",
+    "nonce": "1151b27f6a3374d494deeae591b5beef",
+    "block_hash": "c3b44dcc08e8841437e35d74c2d6d6fa851876c524de657337489720a4ca1d38",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 711,
+    "timestamp": 1793027483.7414546,
+    "iso_time": "2026-10-26 15:11:23Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-D5DC-D9B5",
+    "payload_hash": "3d50bc615dc5f331283b1694928382b9e2e62e9d256f3aea4f89a3ec113ce2b6",
+    "previous_hash": "c3b44dcc08e8841437e35d74c2d6d6fa851876c524de657337489720a4ca1d38",
+    "nonce": "de9c2127799474487273bbbb4a08343d",
+    "block_hash": "98e2f3dfcd5b6a5de79e4d5c61a49c37997ffa579767ad6bd263b2382812bd76",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 712,
+    "timestamp": 1793027508.9319887,
+    "iso_time": "2026-10-26 15:11:48Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-D20B-F4FF",
+    "payload_hash": "416203b1a77f631c649613a17036e99b186332d3136bef4c4fd12e4fe67666bb",
+    "previous_hash": "98e2f3dfcd5b6a5de79e4d5c61a49c37997ffa579767ad6bd263b2382812bd76",
+    "nonce": "503e2d444cea92cc94e82d1d039fa7eb",
+    "block_hash": "0735b1278c21865a445c2a057ccb07ff55b57ba1c847dd93340201bc79199a82",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 713,
+    "timestamp": 1793027509.1395547,
+    "iso_time": "2026-10-26 15:11:49Z",
+    "event_type": "MEDIA_OFFICER_REVIEW",
+    "case_id": "REP-MED-D20B-F4FF",
+    "payload_hash": "c6fbaecd435ccf36a5a355a3d55864f2637363d83564d932a5c421be5c502ace",
+    "previous_hash": "0735b1278c21865a445c2a057ccb07ff55b57ba1c847dd93340201bc79199a82",
+    "nonce": "8906cbbdafb7a4791026eca8f94682aa",
+    "block_hash": "6476024bbd8e76e5faeb481a57f527e5659033068f2b3518a410e08b2fb9f504",
+    "details": {
+      "engine": "TrustX Adjudication Workstation",
+      "action": "OFFICER_REVIEW_DECISION"
+    }
+  },
+  {
+    "index": 714,
+    "timestamp": 1793027509.58726,
+    "iso_time": "2026-10-26 15:11:49Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-C97D-A81F",
+    "payload_hash": "7141e66913ea84e8a94ec88ebe33fd96d0997e5cc8598aa02a3ae02b9c45d8c7",
+    "previous_hash": "6476024bbd8e76e5faeb481a57f527e5659033068f2b3518a410e08b2fb9f504",
+    "nonce": "759f9ab19b8dbe093da9e1d85b770a55",
+    "block_hash": "d269b45f83e4412b1d1199a26546d8a93f422011a05777903ce3098130170821",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 715,
+    "timestamp": 1793027510.648385,
+    "iso_time": "2026-10-26 15:11:50Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-FDD6-D074",
+    "payload_hash": "7958aa8a211481147a209b6dc581332324fea80c5dd6c85039effc64b10c062c",
+    "previous_hash": "d269b45f83e4412b1d1199a26546d8a93f422011a05777903ce3098130170821",
+    "nonce": "b5c4d166f061b64e47685329ed81f122",
+    "block_hash": "9cd32064994705d322e093a0644470a08fc56daa84296ddce284b14c9f73f27a",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 716,
+    "timestamp": 1793027520.2135377,
+    "iso_time": "2026-10-26 15:12:00Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-2626",
+    "payload_hash": "8b0c3c25db48b3a7c43b3e3c9ecbc44c52c17fbc178c7910a8a70e00268a26ef",
+    "previous_hash": "9cd32064994705d322e093a0644470a08fc56daa84296ddce284b14c9f73f27a",
+    "nonce": "150da71b4042be23d9cc7aa7aafe1f86",
+    "block_hash": "97d54880e14c149dee6ce3d1d785c65ef9cfcc69d0186ee994e61bce7f1f1727",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 717,
+    "timestamp": 1793027520.891749,
+    "iso_time": "2026-10-26 15:12:00Z",
+    "event_type": "OFFICER_REVIEW_DECISION",
+    "case_id": "SYNTH-ELENA-2626",
+    "payload_hash": "0f3615478355970f878ef2d2f1b60aef9cdc28c5becdbd9e2e78a65b73b7edfc",
+    "previous_hash": "97d54880e14c149dee6ce3d1d785c65ef9cfcc69d0186ee994e61bce7f1f1727",
+    "nonce": "6f2a37f1c8cf1145006edcabc306b29e",
+    "block_hash": "60d24f701c51bb06ab97632481b7f8bf15a225d97ccc826a3fd12fb805604733",
+    "details": {
+      "reviewer_id": "OFFICER-TEST-99",
+      "reviewer_name": "Dr. Aria Chen",
+      "override_reason": null,
+      "notes": "All forensic indicators confirmed clean."
+    }
+  },
+  {
+    "index": 718,
+    "timestamp": 1793027522.1015782,
+    "iso_time": "2026-10-26 15:12:02Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-7ECF1C2A",
+    "payload_hash": "6e88de69cffa31141b8d704d8c07367cbac7490662edd6ed8821f6b17661ab5a",
+    "previous_hash": "60d24f701c51bb06ab97632481b7f8bf15a225d97ccc826a3fd12fb805604733",
+    "nonce": "067b47e5d502f5e6738feb5e1279a36d",
+    "block_hash": "5a7d26590c48039d9975121466c7d01d7f8c21605024d25b6bec74ca7575b235",
+    "details": {
+      "credential_type": "Passport",
+      "liveness_verdict": "Inconclusive Presentation (Retake Recommended)",
+      "consistency_verdict": "Partial OCR Text Agreement",
+      "verification_id": "VERIFY-685BB84A"
+    }
+  },
+  {
+    "index": 719,
+    "timestamp": 1793027522.8247554,
+    "iso_time": "2026-10-26 15:12:02Z",
+    "event_type": "DIGILOCKER_FEDERATED_ATTESTATION",
+    "case_id": "DL-AE8BC0",
+    "payload_hash": "84f1887f3e3fb7f74a5cc553297c6d63a302d0d427db9c10ea2ec34956aa860e",
+    "previous_hash": "5a7d26590c48039d9975121466c7d01d7f8c21605024d25b6bec74ca7575b235",
+    "nonce": "ba822960cc0207ae56ede7c435bb3db2",
+    "block_hash": "343d562b9b796130619257da9d66fd529222aeceab439598f3f3a6a4ee3e0b2a",
+    "details": {
+      "authority": "Unique Identification Authority of India (UIDAI)",
+      "is_sandbox_simulation": true,
+      "disclaimer": "Development & Educational Simulation Sandbox: This verification was produced in an isolated sandbox environment. Official sovereign verification requires production institutional credentials approved by MeitY / UIDAI.",
+      "returned_fields": {
+        "issued_to": "Rajesh Kumar",
+        "document_id": "8899-1122-3344",
+        "issuing_authority": "Unique Identification Authority of India (UIDAI)",
+        "attestation_assurance_level": "e-KYC Level 3 Cryptographic Signature",
+        "document_status": "ACTIVE_VALID",
+        "certificate_serial": "DL-CERT-D312BD44F0",
+        "signed_at": "2026-10-26 15:12:02Z"
+      }
+    }
+  },
+  {
+    "index": 720,
+    "timestamp": 1793027522.9628825,
+    "iso_time": "2026-10-26 15:12:02Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "d567f1d584c859c83869b48f991cf8d66c72c825542e55f7f9e9f395b5e07ec6",
+    "previous_hash": "343d562b9b796130619257da9d66fd529222aeceab439598f3f3a6a4ee3e0b2a",
+    "nonce": "8f0f698597d833e06a2ee3a39548737e",
+    "block_hash": "52db3ff27fab6944175214bbed568e28339cc04df35e222f491c4849296216a2",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 721,
+    "timestamp": 1793027523.1211047,
+    "iso_time": "2026-10-26 15:12:03Z",
+    "event_type": "COMPLIANCE_REPORT_GENERATED",
+    "case_id": "REP-515ED271",
+    "payload_hash": "42c375061590e173e684eb8e3070b4ce7d52179095992698d30d9ace26f8aac5",
+    "previous_hash": "52db3ff27fab6944175214bbed568e28339cc04df35e222f491c4849296216a2",
+    "nonce": "650a2f8d0cedfc8bcea54c1d84a9e830",
+    "block_hash": "8a39bd653d9f0fed475bdeeb18dcbe501dcbada3a3518c2a1fdb6a786cc76766",
+    "details": {
+      "period": "Last 30 Days",
+      "format": "JSON"
+    }
+  },
+  {
+    "index": 722,
+    "timestamp": 1793027523.817788,
+    "iso_time": "2026-10-26 15:12:03Z",
+    "event_type": "SUPPLEMENTAL_EVIDENCE_ATTACHED",
+    "case_id": "CASE-7ECF1C2A",
+    "payload_hash": "eb2c0298bcd7d7d9f4bfe1abcc195164f2a493ddf5b3c643b3b4464cb6490467",
+    "previous_hash": "8a39bd653d9f0fed475bdeeb18dcbe501dcbada3a3518c2a1fdb6a786cc76766",
+    "nonce": "4c4f3f8bf8b6c15059c0f11456d092d8",
+    "block_hash": "c822f733153e9f2be968ff353147d17ae09032f62dd7a5670b20d25c57dd501a",
+    "details": {
+      "evidence_url": "/data/uploads/CASE-7ECF1C2A_evidence_4984c1.pdf",
+      "file_size": 59
+    }
+  },
+  {
+    "index": 723,
+    "timestamp": 1793027524.5785284,
+    "iso_time": "2026-10-26 15:12:04Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "c822f733153e9f2be968ff353147d17ae09032f62dd7a5670b20d25c57dd501a",
+    "nonce": "dad80c35ff0199f9e1126026788751b8",
+    "block_hash": "4cbfdba67d8bffcbdaf7ae0469249a4904d8fb466cd52ffd4dc2aaa9a7e032b5",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 724,
+    "timestamp": 1793027524.978779,
+    "iso_time": "2026-10-26 15:12:04Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "4cbfdba67d8bffcbdaf7ae0469249a4904d8fb466cd52ffd4dc2aaa9a7e032b5",
+    "nonce": "b813647d63585050203de5ed05eacace",
+    "block_hash": "45eabda1375af35ed1ad4d5218b35e0546d1ce5f72cf43f0b89ea586635c8dfc",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 725,
+    "timestamp": 1793027525.0408049,
+    "iso_time": "2026-10-26 15:12:05Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "aa28511cf27c7936fc9b40ddf4adb4c4bbd512d0316a51b87cf4ee2d390f8f85",
+    "previous_hash": "45eabda1375af35ed1ad4d5218b35e0546d1ce5f72cf43f0b89ea586635c8dfc",
+    "nonce": "8bc9261f9f3f916457f22ae3ea446b60",
+    "block_hash": "681a54cb4f55eebc15385512a01fabbc020f7184f514252090f778fb96750ea7",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 726,
+    "timestamp": 1793027525.4645264,
+    "iso_time": "2026-10-26 15:12:05Z",
+    "event_type": "PASSWORD_RESET_COMPLETED",
+    "case_id": "AUTH_RECOVERY",
+    "payload_hash": "5459262139f616fe0f266665c4bed97d2a362316c50de6bf6047030ba41e4f1f",
+    "previous_hash": "681a54cb4f55eebc15385512a01fabbc020f7184f514252090f778fb96750ea7",
+    "nonce": "86b93eca998d8e16933ea3157688a72b",
+    "block_hash": "9e283e931310636bda78f889b26587971e183233e90ac33a097874f829f37e6a",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 727,
+    "timestamp": 1793027525.869746,
+    "iso_time": "2026-10-26 15:12:05Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "9e283e931310636bda78f889b26587971e183233e90ac33a097874f829f37e6a",
+    "nonce": "714134f2e587a4a08be3bd6d7c153804",
+    "block_hash": "ddeac19be48f69b1ad0b0c79eb6351dd2cd60fa2994e9324a69ffa36c6bc6536",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 728,
+    "timestamp": 1793027525.9036713,
+    "iso_time": "2026-10-26 15:12:05Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "aa28511cf27c7936fc9b40ddf4adb4c4bbd512d0316a51b87cf4ee2d390f8f85",
+    "previous_hash": "ddeac19be48f69b1ad0b0c79eb6351dd2cd60fa2994e9324a69ffa36c6bc6536",
+    "nonce": "b450528d326a89465c9a34522fbb8251",
+    "block_hash": "95074bf48733310188ae0d421e91614c33fe313dc0567210cd8c45e882cbf52d",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 729,
+    "timestamp": 1793027526.2706778,
+    "iso_time": "2026-10-26 15:12:06Z",
+    "event_type": "PASSWORD_RESET_COMPLETED",
+    "case_id": "AUTH_RECOVERY",
+    "payload_hash": "5459262139f616fe0f266665c4bed97d2a362316c50de6bf6047030ba41e4f1f",
+    "previous_hash": "95074bf48733310188ae0d421e91614c33fe313dc0567210cd8c45e882cbf52d",
+    "nonce": "3b36250165b3ecaac778ae7ec7e2c322",
+    "block_hash": "83fbe2b5c90e476f11f822b33c5c96a25272e7eb897e63784d577f885b80b62c",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 730,
+    "timestamp": 1793027526.7978103,
+    "iso_time": "2026-10-26 15:12:06Z",
+    "event_type": "DOCUMENT_FORENSIC_ANALYSIS",
+    "case_id": "DOC-EA2A986A",
+    "payload_hash": "f75f7384f12953d9c422f3bfd82d2bc225a86d3e930694a17ae3147de7717bb9",
+    "previous_hash": "83fbe2b5c90e476f11f822b33c5c96a25272e7eb897e63784d577f885b80b62c",
+    "nonce": "a3b6dfcd873fcaaf16a15be353c2bca6",
+    "block_hash": "033ab669e201178a208c163fd88fd75fa99f3f5f3f68404442da4fb54eb05490",
+    "details": {
+      "submitted_by": "officer.chen@trustx.ai",
+      "file_size": 6104
+    }
+  },
+  {
+    "index": 731,
+    "timestamp": 1793027528.9025433,
+    "iso_time": "2026-10-26 15:12:08Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-EA2E043A",
+    "payload_hash": "d4c633e5feda3cdf118c2cd121637020d257dc2e06f39318486ec247c6cfb4b8",
+    "previous_hash": "033ab669e201178a208c163fd88fd75fa99f3f5f3f68404442da4fb54eb05490",
+    "nonce": "79cf0b598a56b76e3946286ea34d82c5",
+    "block_hash": "d910eebb515d2cc9792f685576ccbb2ad0418a554818675e5f5fd31a862f9c65",
+    "details": {
+      "credential_type": "Passport",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Full Cross-Field Consistency",
+      "verification_id": "VERIFY-C0CA9A91"
+    }
+  },
+  {
+    "index": 732,
+    "timestamp": 1793027530.2087002,
+    "iso_time": "2026-10-26 15:12:10Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-648F78F2",
+    "payload_hash": "b220b5f3c93c456cd273a80b787a0c87e9eb5c1caa34f270e858c1edcac9371f",
+    "previous_hash": "d910eebb515d2cc9792f685576ccbb2ad0418a554818675e5f5fd31a862f9c65",
+    "nonce": "7a5d0b882eb8eca62dc555688f5c105a",
+    "block_hash": "43d0567017402a39ef98ea62a9cac8f741cab4dc200eb7b2576aa57aaf61aca7",
+    "details": {
+      "credential_type": "National ID",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "3 Field Mismatches Detected",
+      "verification_id": "VERIFY-DDE4E8F3"
+    }
+  },
+  {
+    "index": 733,
+    "timestamp": 1793027535.6380167,
+    "iso_time": "2026-10-26 15:12:15Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-F5C7-97DE",
+    "payload_hash": "2c31d509fda85d267231a1a786a53d5cb559f7028ad55425530002e9ab3ed5c6",
+    "previous_hash": "43d0567017402a39ef98ea62a9cac8f741cab4dc200eb7b2576aa57aaf61aca7",
+    "nonce": "4939b0fb5055ed37850dc737fb4a95ed",
+    "block_hash": "cd48c9c7bf501acd022985dc7bb8b035584969bf217403c6bd30028757eb333e",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 734,
+    "timestamp": 1793027535.8241837,
+    "iso_time": "2026-10-26 15:12:15Z",
+    "event_type": "MEDIA_OFFICER_REVIEW",
+    "case_id": "REP-MED-F5C7-97DE",
+    "payload_hash": "8989606def1db9b84bb8132d00dedaf4b7f98602ad40293c002c73d2287911a9",
+    "previous_hash": "cd48c9c7bf501acd022985dc7bb8b035584969bf217403c6bd30028757eb333e",
+    "nonce": "b961b36ab78e50c11afb70cdd1cfc3e8",
+    "block_hash": "b92d1155dee2e47741045db18f5efbbf0ad13cb06fd6b6b4e05fd3afeb66fc1b",
+    "details": {
+      "engine": "TrustX Adjudication Workstation",
+      "action": "OFFICER_REVIEW_DECISION"
+    }
+  },
+  {
+    "index": 735,
+    "timestamp": 1793027536.1993504,
+    "iso_time": "2026-10-26 15:12:16Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-49BE-EF6D",
+    "payload_hash": "caa41dd6793889b28c512c35792aa4d8e36a34580bfef3cb8b9920cb8e854a26",
+    "previous_hash": "b92d1155dee2e47741045db18f5efbbf0ad13cb06fd6b6b4e05fd3afeb66fc1b",
+    "nonce": "ba2ee1ddc05b04758380cca0a72b1e21",
+    "block_hash": "a112624f7cd33ee78bb9db6d23e97d5b21ed46acc46f2ae6089b2aa7d757acd9",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 736,
+    "timestamp": 1793027537.2856224,
+    "iso_time": "2026-10-26 15:12:17Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-E5E2-CDEE",
+    "payload_hash": "68b1015f63e081177c97ebc80d22bec4b9b5de464782d13d65ae23d788a94251",
+    "previous_hash": "a112624f7cd33ee78bb9db6d23e97d5b21ed46acc46f2ae6089b2aa7d757acd9",
+    "nonce": "e8df1f3f6d868cb0f44078458c6eaa01",
+    "block_hash": "37656cfa8133689734226b28b50ab0669441591aff2f5c7ed3d95045a26dc08c",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 737,
+    "timestamp": 1793027538.2054136,
+    "iso_time": "2026-10-26 15:12:18Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "36a43e9567c75dd8ebe58c2a321271cd4d87aa62d015bbc9c5e5a8e8a7176e1a",
+    "previous_hash": "37656cfa8133689734226b28b50ab0669441591aff2f5c7ed3d95045a26dc08c",
+    "nonce": "b8ae5052997a3a0074a9ed7300fa4612",
+    "block_hash": "2fa1baf1cc544f0e5cdcd79814da3188113863fb388df1025773c9dba3a63c90",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 738,
+    "timestamp": 1793027731.3183312,
+    "iso_time": "2026-10-26 15:15:31Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-E71B-34ED",
+    "payload_hash": "5eb15e34201decec12a56bcd93e8c15ffb4090c3d42b5c38626f9d04834872d6",
+    "previous_hash": "2fa1baf1cc544f0e5cdcd79814da3188113863fb388df1025773c9dba3a63c90",
+    "nonce": "45816606befff860c67307cdd828c006",
+    "block_hash": "4d7753c2122670b4f03cf50a8ab02d8ea4819145bbec946abc1fc830ed30338a",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 739,
+    "timestamp": 1793027912.8948302,
+    "iso_time": "2026-10-26 15:18:32Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "4d7753c2122670b4f03cf50a8ab02d8ea4819145bbec946abc1fc830ed30338a",
+    "nonce": "98e8cc19c4e47b7196ba07cf2d525143",
+    "block_hash": "c1049a21fe64c9b52304b284a20955085d7137008835a7c3f213bf13c1f03b01",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 740,
+    "timestamp": 1793027926.6051266,
+    "iso_time": "2026-10-26 15:18:46Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-1AF1-901A",
+    "payload_hash": "0a9c6bde30f5908f39d4c8d2ff26957c8fabc35817b10725b7215af23d9679ce",
+    "previous_hash": "c1049a21fe64c9b52304b284a20955085d7137008835a7c3f213bf13c1f03b01",
+    "nonce": "4b5ab6699a3abfa1a1fe1c33fa1952bb",
+    "block_hash": "3244c8556c22f141eb7f1b694d1310e85bcf55a5e31291df79d0edc07f54cf73",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 741,
+    "timestamp": 1793028184.4216766,
+    "iso_time": "2026-10-26 15:23:04Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "3244c8556c22f141eb7f1b694d1310e85bcf55a5e31291df79d0edc07f54cf73",
+    "nonce": "94c606244a0b23069d1e9b0cb784600b",
+    "block_hash": "1606c53374b9c2247d71b876cb8067f25e2e3322cca1e05078c2da3eadc5ad25",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 742,
+    "timestamp": 1793028303.8523765,
+    "iso_time": "2026-10-26 15:25:03Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "1606c53374b9c2247d71b876cb8067f25e2e3322cca1e05078c2da3eadc5ad25",
+    "nonce": "5e55697b7293b28ca5f10f2e57af184d",
+    "block_hash": "8700109eac86475a4032c994b8017c711ecd791dd7227ce4d43acc987092bf41",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 743,
+    "timestamp": 1793028316.4818754,
+    "iso_time": "2026-10-26 15:25:16Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-7FA4-C303",
+    "payload_hash": "f8093527aaf03e99bffd0bbbe8494e44448b59b05ab7d2ec134424e1dcc57687",
+    "previous_hash": "8700109eac86475a4032c994b8017c711ecd791dd7227ce4d43acc987092bf41",
+    "nonce": "4d11d3ce72fe705087c414e701681921",
+    "block_hash": "8b256d8599e339da143f63744269ac801738a5177b8e326db890363890568e6c",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 744,
+    "timestamp": 1793028390.1575866,
+    "iso_time": "2026-10-26 15:26:30Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "8b256d8599e339da143f63744269ac801738a5177b8e326db890363890568e6c",
+    "nonce": "5963226b90cb0e2efcf21ab6c3a94d90",
+    "block_hash": "75f3eaba6e993f38dd6a0111dd8a7074ec297e12553c0588098f9d8b43ff13db",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 745,
+    "timestamp": 1793028403.7016041,
+    "iso_time": "2026-10-26 15:26:43Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-2091-30FC",
+    "payload_hash": "77c6472821add3e9cb268838db831661fe089c1b7d7d4e96459a61231b067ffc",
+    "previous_hash": "75f3eaba6e993f38dd6a0111dd8a7074ec297e12553c0588098f9d8b43ff13db",
+    "nonce": "9213dcaaed8f4d45de9b7f758d0082bd",
+    "block_hash": "579c5375ed09e0d4381c49f34a33a54085a4f2bde3ccbb12a1ac4eeb8f499261",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 746,
+    "timestamp": 1793028472.3127627,
+    "iso_time": "2026-10-26 15:27:52Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "579c5375ed09e0d4381c49f34a33a54085a4f2bde3ccbb12a1ac4eeb8f499261",
+    "nonce": "ac7bc1291466fe422584b836eba8f0ca",
+    "block_hash": "c87496e4e4008c109c70183bac927f9115037f8c23777bdf44d9fd844dd16f3a",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 747,
+    "timestamp": 1793028484.5253005,
+    "iso_time": "2026-10-26 15:28:04Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-3F4E-5D6E",
+    "payload_hash": "29ffc885fdafd425353a0b65041ed39a7ccc0c8d1bb0ecfadc6cb1b07b1c4d8e",
+    "previous_hash": "c87496e4e4008c109c70183bac927f9115037f8c23777bdf44d9fd844dd16f3a",
+    "nonce": "f7003c28a350c650ee91a6f7bf9b6025",
+    "block_hash": "a414a1b5e86ef93295bf26153d7677ad5f655b20870519e57063852cf21a8aff",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 748,
+    "timestamp": 1793028530.6655438,
+    "iso_time": "2026-10-26 15:28:50Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "a414a1b5e86ef93295bf26153d7677ad5f655b20870519e57063852cf21a8aff",
+    "nonce": "bea797ac0cdb3df63d430dc8a31cb2ff",
+    "block_hash": "c6fbf2bfa0228b69ea457fcbca057266cb55a45579c9a2979dbffe236ad7f56c",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 749,
+    "timestamp": 1793028542.6358654,
+    "iso_time": "2026-10-26 15:29:02Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-F66B-BE6E",
+    "payload_hash": "378683e0f56495b725684528c0889f4bdc757b7db75aa0e6e3718b4c3881488d",
+    "previous_hash": "c6fbf2bfa0228b69ea457fcbca057266cb55a45579c9a2979dbffe236ad7f56c",
+    "nonce": "49e87d1501dda4465dd214e0fd06555e",
+    "block_hash": "c25db6669a5225372624a1a1776d11a319572c8c403fe4eb8813aac5cb3657e9",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 750,
+    "timestamp": 1793028669.6495771,
+    "iso_time": "2026-10-26 15:31:09Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "c25db6669a5225372624a1a1776d11a319572c8c403fe4eb8813aac5cb3657e9",
+    "nonce": "3577bec9afaacb8e390caf654f69df5b",
+    "block_hash": "f91be8244829de25ef64298229f1020aa2b93588c8388a3fedb72028bf1e9629",
+    "details": {
+      "ip": "127.0.0.1",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 751,
+    "timestamp": 1793028687.8105385,
+    "iso_time": "2026-10-26 15:31:27Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-9DB6-D684",
+    "payload_hash": "f90d6d0289ecadbd88e0a2be08f47d907eb611b2dc72321e8d9a07bd81afb213",
+    "previous_hash": "f91be8244829de25ef64298229f1020aa2b93588c8388a3fedb72028bf1e9629",
+    "nonce": "7fa3159dc0ee30bf7c49f39b4bb34528",
+    "block_hash": "001a58ed5c7e4bfeff52586ae5cb17a0e1619ff91789a7f4599cbee5523cb900",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 752,
+    "timestamp": 1793029761.053809,
+    "iso_time": "2026-10-26 15:49:21Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-DFDC-ACDC",
+    "payload_hash": "9e2e564b393ab209106c1110c976f4e28d7437e823d5b9c6df1c18583397f4f0",
+    "previous_hash": "001a58ed5c7e4bfeff52586ae5cb17a0e1619ff91789a7f4599cbee5523cb900",
+    "nonce": "e61eb9d31efc6cca5db964fc96da018e",
+    "block_hash": "85ea3456e940de178c906dcefacb82369524eb1dd6b8511ec6e47b8e2da1f51e",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 753,
+    "timestamp": 1793029761.3591971,
+    "iso_time": "2026-10-26 15:49:21Z",
+    "event_type": "MEDIA_OFFICER_REVIEW",
+    "case_id": "REP-MED-DFDC-ACDC",
+    "payload_hash": "e37df651e2154d765c2a3ebc7d4b65f3fb04fe0efa2fa8780159b2aeceea2d42",
+    "previous_hash": "85ea3456e940de178c906dcefacb82369524eb1dd6b8511ec6e47b8e2da1f51e",
+    "nonce": "bdc35186bac5497d627883e233fc0573",
+    "block_hash": "a4443bc9e6004a42fe0b875a908af0a96c549d25f56f887c4bdd88d054212630",
+    "details": {
+      "engine": "TrustX Adjudication Workstation",
+      "action": "OFFICER_REVIEW_DECISION"
+    }
+  },
+  {
+    "index": 754,
+    "timestamp": 1793029762.1764011,
+    "iso_time": "2026-10-26 15:49:22Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-F6E4-496B",
+    "payload_hash": "97cf0ba818f5b5699fc1198c58a9015f6a4d168bafe00f9ea4b712d309ffa95f",
+    "previous_hash": "a4443bc9e6004a42fe0b875a908af0a96c549d25f56f887c4bdd88d054212630",
+    "nonce": "ff80f3edb875217dfddfd8667d63d33c",
+    "block_hash": "584f765d90de8cd68f1dbaed6f1d07209fdd32b44c175e54d2706b5327242b0a",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
+  },
+  {
+    "index": 755,
+    "timestamp": 1793029763.0105503,
+    "iso_time": "2026-10-26 15:49:23Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-BF4E-D727",
+    "payload_hash": "e399d0007d7d6a10c9712a63c6bfbe3f2b1a95bb695d7b17fc6dd40de94553b9",
+    "previous_hash": "584f765d90de8cd68f1dbaed6f1d07209fdd32b44c175e54d2706b5327242b0a",
+    "nonce": "04f5ab25707174ce8bfc6ae5b93b076f",
+    "block_hash": "acb197f88498b5ffd7eacbec412fb67072f04bef30abdc90f2e76195e30fde0b",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS"
+    }
   }
 ]

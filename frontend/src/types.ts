@@ -547,23 +547,56 @@ export interface IdentityCrossCheckResult {
   findings: string[];
 }
 
+export interface OCRTextBlock {
+  text: string;
+  box?: [number, number, number, number];
+  confidence?: number;
+}
+
+export interface OCRResult {
+  extracted_text: string;
+  character_count: number;
+  detected_fields: Record<string, string>;
+  text_blocks: OCRTextBlock[];
+  language: string;
+  document_summary: string;
+  is_redacted: boolean;
+  ocr_available: boolean;
+  confidence_score?: number;
+}
+
+export interface ForensicDimensions {
+  content_understanding: string;
+  forensic_integrity: string;
+  ai_generation_assessment: string;
+  source_verification: string;
+  review_decision: string;
+}
+
 export interface MediaAnalysisReport {
   report_id: string;
   dt_id: string;
+  analysis_id?: string;
   filename: string;
-  media_type: 'image' | 'video';
+  media_type: 'image' | 'video' | 'document';
   file_format: string;
   file_size_bytes: number;
   primary_category: MediaCategory;
   multi_category_flags: MediaCategory[];
+  visual_category?: string;
+  visual_category_confidence?: number;
   trust_score: number;
   risk_tier: RiskTier;
+  defensible_status?: string;
   ai_detection: AIGenerationResult;
   manipulation_detection: ManipulationResult;
   provenance: ProvenanceResult;
+  ocr_result?: OCRResult;
+  forensic_dimensions?: ForensicDimensions;
   video_forensics?: VideoForensicsResult | null;
   identity_crosscheck?: IdentityCrossCheckResult | null;
   summary_findings: string[];
+  recommended_next_steps?: string[];
   limitations_disclaimer: string;
   created_at: string;
   review_status: 'PENDING' | 'CONFIRMED_GENUINE' | 'CONFIRMED_MANIPULATED' | 'FLAGGED_SUSPICIOUS' | 'DISMISSED';

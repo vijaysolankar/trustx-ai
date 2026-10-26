@@ -204,3 +204,69 @@ def test_api_analyze_video_job(client):
             assert j_res.json()["report"] is not None
             assert j_res.json()["report"]["media_type"] == "video"
             break
+
+def test_api_media_history_routing_and_deletion(client, sample_jpeg_bytes):
+    # Upload sample to guarantee at least one report exists
+    res = client.post(
+        "/api/media/analyze",
+        files={"file": ("test_doc.jpg", sample_jpeg_bytes, "image/jpeg")},
+        data={"consent_given": "true", "applicant_name": "Test Officer"}
+    )
+    assert res.status_code == 200
+    report = res.json()["report"]
+    report_id = report["report_id"]
+    analysis_id = report.get("analysis_id", report_id)
+
+    # 1. Test trailing slash handling for history
+    res_slash = client.get("/api/media/history/?limit=100")
+    assert res_slash.status_code == 200
+    assert "reports" in res_slash.json()
+    assert isinstance(res_slash.json()["reports"], list)
+
+    # 2. Test get single report by analysis_id / report_id via /api/media/history/{id}
+    res_single = client.get(f"/api/media/history/{analysis_id}")
+    assert res_single.status_code == 200
+    assert res_single.json()["report"]["report_id"] == report_id
+
+    # 3. Test get report by /api/media/report/{id}
+    res_rep = client.get(f"/api/media/report/{analysis_id}")
+    assert res_rep.status_code == 200
+    assert res_rep.json()["report"]["report_id"] == report_id
+
+    # 4. Verify 5 forensic dimensions and document intelligence
+    rep_data = res_rep.json()["report"]
+    assert "visual_category" in rep_data
+    assert "forensic_dimensions" in rep_data
+    dims = rep_data["forensic_dimensions"]
+    assert dims is not None
+    assert "content_understanding" in dims
+    assert "forensic_integrity" in dims
+    assert "ai_generation_assessment" in dims
+    assert "source_verification" in dims
+    assert "review_decision" in dims
+    assert "defensible_status" in rep_data
+
+    # 5. Test readiness endpoint
+    ready_res = client.get("/api/health/ready")
+    assert ready_res.status_code == 200
+    assert ready_res.json()["status"] == "ready"
+
+    media_ready_res = client.get("/api/media/health/ready")
+    assert media_ready_res.status_code == 200
+    assert media_ready_res.json()["status"] == "ready"
+
+    # 6. Test delete report
+    del_res = client.delete(f"/api/media/history/{analysis_id}")
+    assert del_res.status_code == 200
+    assert del_res.json()["success"] is True
+
+    # 7. Confirm 404 JSON (not HTML or null) for deleted report
+    get_del = client.get(f"/api/media/history/{analysis_id}")
+    assert get_del.status_code == 404
+    assert "detail" in get_del.json()
+
+    # 8. Confirm unknown API route returns 404 JSON, NOT HTML
+    unknown_res = client.get("/api/media/nonexistent_endpoint")
+    assert unknown_res.status_code == 404
+    assert "detail" in unknown_res.json()
+    assert "html" not in unknown_res.headers.get("content-type", "").lower()

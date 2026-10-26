@@ -25,7 +25,8 @@ from app.models.schemas import (
     ProvenanceResult,
     VideoForensicsResult,
     IdentityCrossCheckResult,
-    C2PAStatus
+    C2PAStatus,
+    ForensicDimensions
 )
 
 LIMITATIONS_DISCLAIMER = (
@@ -163,5 +164,93 @@ class RiskAssessmentService:
             risk_tier = RiskTier.CRITICAL_ANOMALY
 
         return primary_category, multi_flags, trust_score, risk_tier, summary_findings
+
+    def synthesize_dimensions_and_status(
+        self,
+        visual_category: str,
+        document_summary: str,
+        ai_res: AIGenerationResult,
+        manip_res: ManipulationResult,
+        prov_res: ProvenanceResult,
+        trust_score: float,
+        video_res: Optional[VideoForensicsResult] = None
+    ) -> Tuple[ForensicDimensions, str, List[str]]:
+        """
+        Formulates the 5 distinct result dimensions and defensible outcome determination.
+        """
+        # 1. Content understanding
+        content_desc = f"Visual classification identifies asset as: {visual_category}. {document_summary}"
+
+        # 2. Forensic integrity
+        if manip_res.verdict == "CLEAN" and not manip_res.ela_anomaly_detected:
+            forensic_desc = "No structural tampering detected. Error Level Analysis (ELA) shows uniform compression quantization across the asset with consistent sensor noise."
+        elif manip_res.copy_move_clones_detected:
+            forensic_desc = f"Localized cloning detected: {manip_res.cloned_regions_count} duplicate feature clusters identified across the asset."
+        else:
+            forensic_desc = f"Potential manipulation indicators detected. Compression divergence index ({manip_res.ela_max_divergence:.1f}) and noise inconsistency ({manip_res.noise_inconsistency_score:.1f}/100) indicate regional post-processing."
+
+        # 3. AI-generation assessment
+        if ai_res.verdict == "LIKELY_SYNTHETIC":
+            ai_desc = f"Multi-spectral 2D-FFT frequency analysis detected abnormal power spectrum decay ({ai_res.high_freq_decay_rate:.2f}) and lattice grid harmonics characteristic of diffusion / GAN synthesis (score: {ai_res.ai_generation_score:.1f}%)."
+        elif ai_res.verdict == "LIKELY_ORGANIC":
+            ai_desc = f"Multi-spectral 2D-FFT frequency spectrum conforms to organic camera sensor optics (score: {ai_res.ai_generation_score:.1f}%). No periodic generative lattice artifacts detected."
+        else:
+            ai_desc = f"Spectral frequency characteristics fall in intermediate range ({ai_res.ai_generation_score:.1f}%); multi-factor corroboration required."
+
+        # 4. Source verification
+        if prov_res.has_c2pa_manifest and prov_res.c2pa_status == C2PAStatus.VALID:
+            source_desc = "Verified cryptographic C2PA Content Credentials manifest signed by trusted issuing platform."
+        else:
+            source_desc = "No cryptographically signed source manifest or external registry verification attached to this file. Authentic origin cannot be confirmed without trusted registry check."
+
+        # 5. Review decision
+        if trust_score >= 80.0:
+            review_desc = "Evidence is sufficient for standard verification. Low risk profile established across tested dimensions."
+        elif trust_score >= 60.0:
+            review_desc = "Moderate risk tier; manual review recommended to confirm specific document fields and layout integrity."
+        else:
+            review_desc = "High risk anomaly detected; human officer review required prior to final adjudication determination."
+
+        dimensions = ForensicDimensions(
+            content_understanding=content_desc,
+            forensic_integrity=forensic_desc,
+            ai_generation_assessment=ai_desc,
+            source_verification=source_desc,
+            review_decision=review_desc
+        )
+
+        # Defensible status
+        if ai_res.verdict == "LIKELY_SYNTHETIC":
+            defensible_status = "AI-generation indicators detected"
+            recommended_steps = [
+                "Escalate to forensic specialist for synthetic origin inspection.",
+                "Request original raw camera image or alternate physical credential."
+            ]
+        elif manip_res.verdict in ["POTENTIALLY_MANIPULATED", "LOCALIZED_EDITS_DETECTED"]:
+            defensible_status = "Potential manipulation indicators detected"
+            recommended_steps = [
+                "Inspect Error Level Analysis (ELA) heatmap for regional splicing.",
+                "Verify consistency of extracted document numbers against official registry."
+            ]
+        elif trust_score >= 80.0:
+            defensible_status = "No significant anomalies detected"
+            recommended_steps = [
+                "Asset passed automated checks with low risk profile.",
+                "Proceed with standard business process or optional verification queue archive."
+            ]
+        elif trust_score < 50.0:
+            defensible_status = "Human review recommended"
+            recommended_steps = [
+                "Conduct manual officer review.",
+                "Request high-resolution re-capture with clear lighting and zero glare."
+            ]
+        else:
+            defensible_status = "Mixed or inconclusive evidence"
+            recommended_steps = [
+                "Corroborate visual findings with secondary document evidence.",
+                "Cross-examine extracted OCR metadata with applicant records."
+            ]
+
+        return dimensions, defensible_status, recommended_steps
 
 risk_assessment_service = RiskAssessmentService()
