@@ -18,10 +18,22 @@ import {
   Sun,
   Moon,
   Laptop,
-  Monitor
+  Monitor,
+  Database,
+  Cloud,
+  CloudUpload,
+  Activity,
+  Layers,
+  RefreshCw
 } from 'lucide-react';
-import { getApiBase, getCustomApiUrl, setCustomApiUrl, isDemoModeActive } from '../../api';
+import { getApiBase, getCustomApiUrl, setCustomApiUrl, isDemoModeActive, getStoredCases, getStoredAuditChain } from '../../api';
 import { useTheme } from '../../context/ThemeContext';
+import {
+  testFirestorePing,
+  getFirestoreStats,
+  bulkSyncCasesToFirestore,
+  bulkSyncAuditChainToFirestore
+} from '../../firebase';
 
 interface SettingsViewProps {
   config: any;
@@ -57,6 +69,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [customUrl, setCustomUrl] = useState(getCustomApiUrl() || '');
   const [apiSaveMsg, setApiSaveMsg] = useState<string | null>(null);
   const { theme, actualTheme, setTheme } = useTheme();
+
+  // Cloud Firestore Synchronization State
+  const [firestorePing, setFirestorePing] = useState<{ tested: boolean; success: boolean; latencyMs?: number; error?: string } | null>(null);
+  const [firestoreSyncMsg, setFirestoreSyncMsg] = useState<string | null>(null);
+  const [firestoreLoading, setFirestoreLoading] = useState<boolean>(false);
+  const [cloudStats, setCloudStats] = useState<{ casesCount: number; auditCount: number; reportsCount: number; usersCount: number } | null>(null);
 
   const totalWeight = Number((weights.doc + weights.bio + weights.ctx + weights.meta).toFixed(2));
 
@@ -384,6 +402,173 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
               )}
             </div>
+          </div>
+        </GlassCard>
+
+        {/* Cloud Firestore Native & Data Sync */}
+        <GlassCard className="p-6 md:col-span-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/30">
+                <Database className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-text-primary">
+                    Cloud Firestore Native Database
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                    Live Project: trustx-ai
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-text-secondary mt-0.5">
+                  Synchronize cases, audit chains, and forensic reports with Google Cloud Firestore Native for multi-region durability and audit compliance.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={firestoreLoading}
+                onClick={async () => {
+                  setFirestoreLoading(true);
+                  const ping = await testFirestorePing();
+                  setFirestorePing({ tested: true, ...ping });
+                  setFirestoreLoading(false);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold hover:bg-amber-500/25 transition-all flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Activity className="w-3.5 h-3.5" />
+                <span>Test Ping</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={firestoreLoading}
+                onClick={async () => {
+                  setFirestoreLoading(true);
+                  const stats = await getFirestoreStats();
+                  if (stats.connected) {
+                    setCloudStats(stats);
+                    setFirestoreSyncMsg(`Fetched cloud counts: ${stats.casesCount} cases, ${stats.auditCount} audit blocks`);
+                  } else {
+                    setFirestoreSyncMsg(`Stats fetch note: ${stats.error || 'Check rules'}`);
+                  }
+                  setFirestoreLoading(false);
+                  setTimeout(() => setFirestoreSyncMsg(null), 5000);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-300 dark:hover:bg-slate-700 transition-all flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${firestoreLoading ? 'animate-spin' : ''}`} />
+                <span>Load Cloud Counts</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Firestore Connection Badge & Ping Latency */}
+          {firestorePing && (
+            <div className={`p-3 rounded-xl mb-4 border text-xs flex items-center justify-between ${
+              firestorePing.success
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+            }`}>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  {firestorePing.success
+                    ? `Firestore Ping Nominal • Round-trip latency: ${firestorePing.latencyMs}ms • Database: projects/trustx-ai/databases/(default)`
+                    : `Firestore Connection Alert: ${firestorePing.error}`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Cloud Collections Overview */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#06101F]/80 border border-slate-200 dark:border-glass-border">
+              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-text-muted block">
+                Collection: cases
+              </span>
+              <span className="text-lg font-black text-slate-900 dark:text-white mt-1 block">
+                {cloudStats ? cloudStats.casesCount : 'Active Sync'}
+              </span>
+              <span className="text-[10px] text-slate-500">Adjudications & XAI</span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#06101F]/80 border border-slate-200 dark:border-glass-border">
+              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-text-muted block">
+                Collection: audit_ledger
+              </span>
+              <span className="text-lg font-black text-slate-900 dark:text-white mt-1 block">
+                {cloudStats ? cloudStats.auditCount : 'Immutable'}
+              </span>
+              <span className="text-[10px] text-slate-500">SHA-256 Ledger Blocks</span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#06101F]/80 border border-slate-200 dark:border-glass-border">
+              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-text-muted block">
+                Collection: media_reports
+              </span>
+              <span className="text-lg font-black text-slate-900 dark:text-white mt-1 block">
+                {cloudStats ? cloudStats.reportsCount : 'Real-Time'}
+              </span>
+              <span className="text-[10px] text-slate-500">ELA & 2D-FFT Findings</span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#06101F]/80 border border-slate-200 dark:border-glass-border">
+              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-text-muted block">
+                Collection: users
+              </span>
+              <span className="text-lg font-black text-slate-900 dark:text-white mt-1 block">
+                {cloudStats ? cloudStats.usersCount : 'Role Enforced'}
+              </span>
+              <span className="text-[10px] text-slate-500">Officers & Analysts</span>
+            </div>
+          </div>
+
+          {/* Bulk Sync Actions */}
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200 dark:border-glass-border">
+            <button
+              type="button"
+              disabled={firestoreLoading}
+              onClick={async () => {
+                setFirestoreLoading(true);
+                const localCases = getStoredCases();
+                const res = await bulkSyncCasesToFirestore(localCases);
+                setFirestoreSyncMsg(`Successfully synchronized ${res.synced} case records to Cloud Firestore.`);
+                setFirestoreLoading(false);
+                setTimeout(() => setFirestoreSyncMsg(null), 5000);
+              }}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:brightness-110 text-white font-semibold text-xs flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              <CloudUpload className="w-4 h-4" />
+              <span>Push Local Cases to Cloud ({getStoredCases().length})</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={firestoreLoading}
+              onClick={async () => {
+                setFirestoreLoading(true);
+                const localChain = getStoredAuditChain();
+                const res = await bulkSyncAuditChainToFirestore(localChain);
+                setFirestoreSyncMsg(`Successfully mirrored ${res.synced} cryptographic audit blocks to Cloud Firestore.`);
+                setFirestoreLoading(false);
+                setTimeout(() => setFirestoreSyncMsg(null), 5000);
+              }}
+              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 font-semibold text-xs flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              <Layers className="w-4 h-4" />
+              <span>Push Audit Ledger to Cloud ({getStoredAuditChain().length} Blocks)</span>
+            </button>
+
+            {firestoreSyncMsg && (
+              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {firestoreSyncMsg}
+              </span>
+            )}
           </div>
         </GlassCard>
 

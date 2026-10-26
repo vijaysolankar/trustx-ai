@@ -24,6 +24,12 @@ import {
   INITIAL_MOCK_AUDIT_CHAIN,
   MOCK_SYNTHETIC_PERSONAS
 } from './mockData';
+import {
+  syncCaseToFirestore,
+  syncMediaReportToFirestore,
+  syncUserProfileToFirestore,
+  logAuditToFirestore
+} from './firebase';
 
 // Track runtime demo mode status
 let _isDemoMode = false;
@@ -190,7 +196,7 @@ async function requestJson<T>(
 
 // ==================== LOCAL STORAGE PERSISTENCE HELPERS FOR DEMO MODE ====================
 
-function getStoredCases(): CaseRecord[] {
+export function getStoredCases(): CaseRecord[] {
   if (typeof window === 'undefined') return INITIAL_MOCK_CASES;
   const stored = localStorage.getItem('trustx_demo_cases');
   if (stored) {
@@ -202,12 +208,12 @@ function getStoredCases(): CaseRecord[] {
   return INITIAL_MOCK_CASES;
 }
 
-function saveStoredCases(cases: CaseRecord[]) {
+export function saveStoredCases(cases: CaseRecord[]) {
   if (typeof window === 'undefined') return;
   localStorage.setItem('trustx_demo_cases', JSON.stringify(cases));
 }
 
-function getStoredAuditChain(): AuditBlock[] {
+export function getStoredAuditChain(): AuditBlock[] {
   if (typeof window === 'undefined') return INITIAL_MOCK_AUDIT_CHAIN;
   const stored = localStorage.getItem('trustx_demo_audit');
   if (stored) {
@@ -219,7 +225,7 @@ function getStoredAuditChain(): AuditBlock[] {
   return INITIAL_MOCK_AUDIT_CHAIN;
 }
 
-function saveStoredAuditChain(chain: AuditBlock[]) {
+export function saveStoredAuditChain(chain: AuditBlock[]) {
   if (typeof window === 'undefined') return;
   localStorage.setItem('trustx_demo_audit', JSON.stringify(chain));
 }
@@ -277,7 +283,7 @@ export async function loginUser(
   password: string,
   rememberMe: boolean = false
 ): Promise<TokenResponse> {
-  return requestJson<TokenResponse>(
+  const res = await requestJson<TokenResponse>(
     '/auth/login',
     {
       method: 'POST',
@@ -321,6 +327,12 @@ export async function loginUser(
       };
     }
   );
+
+  if (res?.user) {
+    syncUserProfileToFirestore(res.user).catch((e) => console.warn('[Firestore] Sync warning:', e));
+  }
+
+  return res;
 }
 
 export async function registerUser(payload: {
@@ -626,7 +638,7 @@ export async function submitCaseDecision(
   reviewerNotes: string,
   overrideReason?: string
 ): Promise<CaseRecord> {
-  return requestJson<CaseRecord>(
+  const res = await requestJson<CaseRecord>(
     `/cases/${caseId}/decision`,
     {
       method: 'POST',
@@ -685,6 +697,22 @@ export async function submitCaseDecision(
       return updatedCase;
     }
   );
+
+  if (res) {
+    syncCaseToFirestore(res).catch((e) => console.warn('[Firestore] Case sync warning:', e));
+    logAuditToFirestore({
+      event_type: 'CASE_DECISION_SUBMITTED',
+      case_id: caseId,
+      decision,
+      reviewer_id: reviewerId,
+      reviewer_notes: reviewerNotes,
+      override_reason: overrideReason,
+      timestamp: Date.now() / 1000,
+      iso_time: new Date().toISOString()
+    }).catch((e) => console.warn('[Firestore] Audit sync warning:', e));
+  }
+
+  return res;
 }
 
 export async function fetchAuditChain(): Promise<AuditBlock[]> {
@@ -1265,7 +1293,7 @@ export async function analyzeMedia(
   if (options?.document_number) formData.append('document_number', options.document_number);
   formData.append('consent_given', String(options?.consent_given ?? true));
 
-  return requestJson<{
+  const res = await requestJson<{
     success: boolean;
     status: 'COMPLETED' | 'QUEUED';
     media_type: string;
@@ -1287,6 +1315,12 @@ export async function analyzeMedia(
       );
     }
   );
+
+  if (res?.report) {
+    syncMediaReportToFirestore(res.report).catch((e) => console.warn('[Firestore] Media sync warning:', e));
+  }
+
+  return res;
 }
 
 export async function getMediaJob(jobId: string): Promise<{ job: MediaJobInfo; report: MediaAnalysisReport | null }> {
