@@ -37,7 +37,7 @@ export interface DocumentForensicsResult {
   compression_resave_detected: boolean;
   text_boundary_anomaly: boolean;
   findings: string[];
-  ela_heatmap_base64?: string;
+  ela_heatmap_base64?: string | null;
   confidence_score: number;
 }
 
@@ -84,22 +84,116 @@ export interface DigitalTrustAssessment {
   document_forensics: DocumentForensicsResult;
   biometric_verification: BiometricResult;
   contextual_risk: ContextualRiskResult;
+  identity_verification?: IdentityVerificationResult | null;
   audit_hash: string;
   disclaimer: string;
 }
 
+export type FieldMatchStatus = 'MATCH' | 'MISMATCH' | 'MISSING' | 'INCONCLUSIVE';
+
+export type FieldDiscrepancyType =
+  | 'NONE'
+  | 'EXACT_MATCH'
+  | 'NORMALIZED_EQUIVALENT'
+  | 'MINOR_TYPO_OR_TRANSLITERATION'
+  | 'CRITICAL_VALUE_MISMATCH'
+  | 'DATE_FORMAT_VARIATION'
+  | 'UNREADABLE_OR_OCCLUDED'
+  | 'PARTIAL_TOKEN_MATCH';
+
+export interface FieldVerificationItem {
+  field_name: string;
+  expected_value: string;
+  observed_value?: string | null;
+  normalized_expected?: string | null;
+  normalized_observed?: string | null;
+  match_status: FieldMatchStatus;
+  similarity_score: number;
+  discrepancy_type: FieldDiscrepancyType;
+  evidence_source: string;
+  explanation: string;
+  confidence: number;
+}
+
+export interface CrossDocumentContradiction {
+  field_name: string;
+  source_a: string;
+  value_a: string;
+  source_b: string;
+  value_b: string;
+  contradiction_severity: string;
+  detail: string;
+}
+
+export interface VerificationDimensions {
+  face_similarity_score: number;
+  face_match_verdict: string;
+  liveness_integrity_score: number;
+  liveness_verdict: string;
+  document_authenticity_score: number;
+  document_forensic_verdict: string;
+  cross_field_consistency_score: number;
+  consistency_verdict: string;
+  authoritative_attestation_present: boolean;
+  authoritative_attestation_status: string;
+}
+
+export interface IdentityVerificationResult {
+  verification_id: string;
+  dt_id?: string | null;
+  case_id: string;
+  timestamp: string;
+  consent_recorded: boolean;
+  consent_timestamp?: string | null;
+  dimensions: VerificationDimensions;
+  field_results: FieldVerificationItem[];
+  overall_field_match_rate: number;
+  total_fields_checked: number;
+  matched_fields_count: number;
+  mismatched_fields_count: number;
+  missing_fields_count: number;
+  inconclusive_fields_count: number;
+  contradictions: CrossDocumentContradiction[];
+  field_provenance: Record<string, string>;
+  image_quality: {
+    resolution: string;
+    megapixels: number;
+    sharpness_variance: number;
+    mean_luminance: number;
+    contrast_std: number;
+    quality_score: number;
+    quality_verdict: string;
+    quality_findings: string[];
+  };
+  risk_impact_score: number;
+  risk_findings: string[];
+  requires_human_review: boolean;
+  review_reasons: string[];
+  recommended_action: string;
+  limitations_disclaimer: string;
+  model_version: string;
+}
+
+export interface CrossFieldVerifyResponse {
+  success: boolean;
+  verification: IdentityVerificationResult;
+}
+
 export interface CaseRecord {
   case_id: string;
+  applicant_id?: string | null;
+  dt_id?: string | null;
   created_at: string;
   applicant_name: string;
   credential_type: string;
   status: ReviewAction;
   assessment: DigitalTrustAssessment;
-  reviewer_id?: string;
-  reviewer_notes?: string;
-  decision_timestamp?: string;
-  document_image_url?: string;
-  selfie_image_url?: string;
+  identity_verification?: IdentityVerificationResult | null;
+  reviewer_id?: string | null;
+  reviewer_notes?: string | null;
+  decision_timestamp?: string | null;
+  document_image_url?: string | null;
+  selfie_image_url?: string | null;
 }
 
 export interface AuditBlock {
@@ -133,10 +227,373 @@ export interface SyntheticPersona {
 
 export interface HealthInfo {
   status: string;
+  backend_healthy?: boolean;
+  is_connected?: boolean;
   app_name: string;
   version: string;
   environment: string;
   audit_blocks_count: number;
   total_cases_count: number;
+  total_documents_count?: number;
+  ocr_available?: boolean;
+  auth_available?: boolean;
+  persistence_status?: string;
+  ai_engines?: Record<
+    string,
+    {
+      status: string;
+      name?: string;
+      version?: string;
+      available?: boolean;
+      capabilities?: string[];
+      details?: string;
+    }
+  >;
   timestamp: string;
+}
+
+export interface DetectionModule {
+  id: string;
+  name: string;
+  category: string;
+  status: 'Online' | 'Experimental' | 'Standby' | 'Offline' | 'Not configured' | 'Unavailable';
+  latency: string;
+  accuracy: string;
+  description: string;
+  version: string;
+  engineName: string;
+  is_verified?: boolean;
+}
+
+export interface DashboardTrendPoint {
+  date: string;
+  trustScore: number;
+  verifiedCount: number;
+  anomalyCount: number;
+}
+
+export interface DashboardSummary {
+  total_cases: number;
+  pending_cases: number;
+  verified_cases: number;
+  flagged_cases: number;
+  average_trust_score: number;
+  trend_series: DashboardTrendPoint[];
+  modules: DetectionModule[];
+  audit_blocks_count: number;
+  is_audit_chain_valid: boolean;
+  app_version: string;
+  environment: string;
+}
+
+export interface DigiLockerSimulateResponse {
+  is_demo_mode: boolean;
+  disclaimer: string;
+  verification_status: string;
+  credential_type: string;
+  document_number: string;
+  authority: string;
+  signature_valid: boolean;
+  returned_fields: Record<string, any>;
+  audit_block_hash: string;
+  timestamp: string;
+}
+
+export interface AlertItem {
+  id: string;
+  type: 'critical' | 'warning' | 'info' | 'success';
+  title: string;
+  message: string;
+  timestamp: string;
+  caseId?: string;
+  read?: boolean;
+}
+
+export interface ReportItem {
+  id: string;
+  title: string;
+  period: string;
+  dateGenerated: string;
+  casesAnalyzed: number;
+  avgTrustScore: number;
+  complianceRate: number;
+  flaggedRate: number;
+  format: 'PDF' | 'JSON' | 'CSV';
+  fileSize: string;
+  audit_block_hash?: string;
+}
+
+export interface UserProfile {
+  name: string;
+  email: string;
+  role: 'Senior Trust Officer' | 'Forensic Investigator' | 'Compliance Auditor' | 'System Admin';
+  badgeId: string;
+  avatarUrl?: string;
+  department: string;
+  lastLogin: string;
+}
+
+export interface ToastMessage {
+  id: string;
+  type: 'success' | 'error' | 'warning' | 'info';
+  title: string;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  duration?: number;
+}
+
+// ==================== AUTHENTICATION TYPES ====================
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  badge_id: string;
+  department: string;
+  created_at: string;
+  is_active: boolean;
+  last_login?: string | null;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+  reset_token?: string | null;
+  delivery_method: string;
+}
+
+export interface ResetPasswordResponse {
+  message: string;
+  success: boolean;
+}
+
+// ==================== DOCUMENT FORENSICS & AUTHENTICITY TYPES ====================
+
+export type AuthenticityCategory =
+  | 'Verified by Trusted Source'
+  | 'No Significant Anomalies Detected'
+  | 'Potentially Manipulated'
+  | 'Potentially AI-Generated'
+  | 'Needs Human Review'
+  | 'Unable to Determine';
+
+export interface DocumentAnalysisFinding {
+  title: string;
+  severity: 'info' | 'warning' | 'critical' | 'success';
+  description: string;
+  evidence: string;
+}
+
+export interface DocumentAnalysisReport {
+  document_id: string;
+  dt_id?: string | null;
+  case_id: string;
+  filename: string;
+  file_type: string;
+  file_size_bytes: number;
+  category: AuthenticityCategory;
+  authenticity_score: number;
+  tamper_risk_score: number;
+  ai_generation_probability: number;
+  is_ai_generated_suspect: boolean;
+  is_tampered_suspect: boolean;
+  structure_findings: Record<string, any>;
+  image_forensics: {
+    ela_max_divergence?: number;
+    ela_mean_divergence?: number;
+    ela_anomaly_detected?: boolean;
+    noise_inconsistency_ratio?: number;
+    noise_risk_score?: number;
+    copy_move_cloning_detected?: boolean;
+    cloned_patches_count?: number;
+    ai_generation_probability?: number;
+    [key: string]: any;
+  };
+  ocr_findings: {
+    text?: string;
+    detected_fields?: {
+      dates?: string[];
+      aadhaar_number?: string;
+      pan_number?: string;
+      passport_number?: string;
+      [key: string]: any;
+    };
+    [key: string]: any;
+  };
+  source_verification: {
+    digital_signature_present?: boolean;
+    trusted_authority_matched?: boolean;
+    digilocker_compatible?: boolean;
+    [key: string]: any;
+  };
+  findings: DocumentAnalysisFinding[];
+  ela_heatmap_base64?: string | null;
+  preview_image_base64?: string | null;
+  recommended_action: string;
+  limitations_disclaimer: string;
+  model_version: string;
+  analyzed_at: string;
+}
+
+// ==================== MEDIA AUTHENTICITY & FORENSICS TYPES ====================
+
+export type MediaCategory =
+  | 'Likely Camera-Captured / Original'
+  | 'Likely AI-Generated / Synthetic'
+  | 'Potentially Human-Edited / Manipulated'
+  | 'Potentially AI-Edited / Hybrid'
+  | 'Inconclusive / Requires Manual Review';
+
+export type C2PAStatus = 'VALID' | 'INVALID' | 'NOT_FOUND' | 'UNSUPPORTED';
+
+export type MediaJobStatus = 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+
+export interface AIGenerationResult {
+  model_name: string;
+  model_version: string;
+  ai_generation_score: number;
+  verdict: 'LIKELY_SYNTHETIC' | 'LIKELY_ORGANIC' | 'AMBIGUOUS';
+  spectral_entropy: number;
+  high_freq_decay_rate: number;
+  checkerboard_artifact_score: number;
+  gan_grid_anomaly: number;
+  findings: string[];
+  calibration_info: Record<string, any>;
+  status: 'AVAILABLE' | 'UNAVAILABLE' | 'INCONCLUSIVE';
+}
+
+export interface ManipulationResult {
+  tamper_risk_score: number;
+  verdict: 'CLEAN' | 'POTENTIALLY_MANIPULATED' | 'LOCALIZED_EDITS_DETECTED';
+  ela_max_divergence: number;
+  ela_anomaly_detected: boolean;
+  noise_inconsistency_score: number;
+  splicing_detected: boolean;
+  copy_move_clones_detected: boolean;
+  cloned_regions_count: number;
+  findings: string[];
+  ela_heatmap_base64?: string | null;
+  heatmap_description: string;
+}
+
+export interface ProvenanceResult {
+  c2pa_status: C2PAStatus;
+  has_c2pa_manifest: boolean;
+  manifest_title?: string | null;
+  claim_generator?: string | null;
+  issuer?: string | null;
+  assertions: Array<Record<string, any>>;
+  ai_declarations: string[];
+  exif_metadata: Record<string, any>;
+  camera_make?: string | null;
+  camera_model?: string | null;
+  software?: string | null;
+  capture_timestamp?: string | null;
+  gps_coordinates_present: boolean;
+  sha256_hash: string;
+  md5_hash: string;
+  metadata_anomalies: string[];
+  findings: string[];
+}
+
+export interface VideoFrameSample {
+  frame_index: number;
+  timestamp_sec: number;
+  ai_generation_score: number;
+  tamper_score: number;
+  facial_boundary_blur?: number | null;
+  is_suspicious: boolean;
+  thumbnail_base64?: string | null;
+  reasons: string[];
+}
+
+export interface VideoForensicsResult {
+  is_video: boolean;
+  duration_seconds: number;
+  fps: number;
+  total_frames: number;
+  resolution: string;
+  codec: string;
+  has_audio: boolean;
+  audio_analysis?: Record<string, any> | null;
+  frames_sampled: number;
+  frames_analyzed: number;
+  suspicious_frame_count: number;
+  suspicious_intervals: Array<{
+    start_time: number;
+    end_time: number;
+    reasons: string[];
+  }>;
+  temporal_consistency_score: number;
+  findings: string[];
+  sampled_frames: VideoFrameSample[];
+}
+
+export interface IdentityCrossCheckResult {
+  applicant_name?: string | null;
+  credential_type?: string | null;
+  document_number?: string | null;
+  crosscheck_status: 'VERIFIED' | 'MISMATCH' | 'SUSPICIOUS' | 'NOT_APPLICABLE';
+  face_detected: boolean;
+  face_match_confidence?: number | null;
+  discrepancies: string[];
+  findings: string[];
+}
+
+export interface MediaAnalysisReport {
+  report_id: string;
+  dt_id: string;
+  filename: string;
+  media_type: 'image' | 'video';
+  file_format: string;
+  file_size_bytes: number;
+  primary_category: MediaCategory;
+  multi_category_flags: MediaCategory[];
+  trust_score: number;
+  risk_tier: RiskTier;
+  ai_detection: AIGenerationResult;
+  manipulation_detection: ManipulationResult;
+  provenance: ProvenanceResult;
+  video_forensics?: VideoForensicsResult | null;
+  identity_crosscheck?: IdentityCrossCheckResult | null;
+  summary_findings: string[];
+  limitations_disclaimer: string;
+  created_at: string;
+  review_status: 'PENDING' | 'CONFIRMED_GENUINE' | 'CONFIRMED_MANIPULATED' | 'FLAGGED_SUSPICIOUS' | 'DISMISSED';
+  review_notes?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  audit_block_index?: number | null;
+  audit_block_hash?: string | null;
+}
+
+export interface MediaJobInfo {
+  job_id: string;
+  status: MediaJobStatus;
+  progress_percent: number;
+  current_step: string;
+  error_message?: string | null;
+  report_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MediaReviewRequest {
+  review_action: 'CONFIRMED_GENUINE' | 'CONFIRMED_MANIPULATED' | 'FLAGGED_SUSPICIOUS' | 'DISMISSED';
+  reviewer_name: string;
+  notes: string;
+}
+
+export interface MediaReviewResponse {
+  success: boolean;
+  report_id: string;
+  review_status: string;
+  updated_report: MediaAnalysisReport;
 }

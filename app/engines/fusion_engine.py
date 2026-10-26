@@ -5,7 +5,7 @@ SHAP-style Waterfall Deductions, Multi-Dimensional Radar Metrics, and Ethical HI
 """
 
 import math
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any, List, Tuple, Optional
 from app.core.config import settings
 from app.models.schemas import (
     RiskTier,
@@ -14,7 +14,8 @@ from app.models.schemas import (
     DigitalTrustAssessment,
     DocumentForensicsResult,
     BiometricResult,
-    ContextualRiskResult
+    ContextualRiskResult,
+    IdentityVerificationResult
 )
 
 class TrustFusionEngine:
@@ -82,7 +83,9 @@ class TrustFusionEngine:
         meta_risk: float,
         ctx_risk: float,
         critical_penalty: float,
-        final_score: float
+        final_score: float,
+        identity_impact: float = 0.0,
+        identity_result: Optional[IdentityVerificationResult] = None
     ) -> List[XAIWaterfallItem]:
         """
         Generate feature contribution breakdown showing how each risk factor
@@ -155,6 +158,20 @@ class TrustFusionEngine:
                 description="Non-linear safety penalty for severe spoofing or synthetic identity ring detection."
             ))
 
+        # Identity Verification & Cross-Field Consistency Impact
+        if identity_impact != 0.0 and identity_result:
+            current = round(max(settings.MIN_PERMISSIBLE_TRUST_SCORE, min(settings.MAX_PERMISSIBLE_TRUST_SCORE, current + identity_impact)), 1)
+            items.append(XAIWaterfallItem(
+                factor_name="Cross-Field Data Consistency",
+                category="Identity Verification",
+                impact_value=round(identity_impact, 1),
+                cumulative_score=current,
+                description=(
+                    f"Attribute cross-check: {identity_result.matched_fields_count}/{identity_result.total_fields_checked} "
+                    f"fields verified ({identity_result.mismatched_fields_count} mismatches, {identity_result.inconclusive_fields_count} inconclusive)."
+                )
+            ))
+
         return items
 
     def generate_natural_language_explanation(
@@ -164,7 +181,8 @@ class TrustFusionEngine:
         doc: DocumentForensicsResult,
         bio: BiometricResult,
         ctx: ContextualRiskResult,
-        rec_action: str
+        rec_action: str,
+        identity_result: Optional[IdentityVerificationResult] = None
     ) -> str:
         """
         Generate academic viva-ready explanation synthesizing all forensic modalities.
@@ -184,6 +202,15 @@ class TrustFusionEngine:
         paragraphs.append(
             f"Modality synthesis indicates that the submitted credential document is {doc_finding}, while the biometric liveness inspection is {bio_finding}."
         )
+
+        # Cross-field consistency findings
+        if identity_result:
+            dims = identity_result.dimensions
+            paragraphs.append(
+                f"Identity Verification & Consistency: {dims.consistency_verdict} with {identity_result.matched_fields_count}/{identity_result.total_fields_checked} "
+                f"declared attributes confirmed against document OCR. Biometric match: {dims.face_match_verdict} ({dims.face_similarity_score:.1f}% confidence). "
+                f"Presentation liveness: {dims.liveness_verdict}. Trusted source attestation: {dims.authoritative_attestation_status}."
+            )
         
         # Specific forensic observations
         specific_points = []
@@ -215,10 +242,12 @@ class TrustFusionEngine:
         doc_result: DocumentForensicsResult,
         bio_result: BiometricResult,
         ctx_result: ContextualRiskResult,
-        audit_hash: str
+        audit_hash: str,
+        identity_result: Optional[IdentityVerificationResult] = None
     ) -> DigitalTrustAssessment:
         """
         Fuse multi-modal evidence into the final Digital Trust Assessment.
+        Integrates cross-field consistency without double-counting correlated signals.
         """
         doc_risk = doc_result.tamper_risk_score
         bio_risk = bio_result.liveness_risk_score
@@ -245,6 +274,21 @@ class TrustFusionEngine:
         
         # Raw Trust Score = 100 - Total Risk
         raw_score = 100.0 - total_weighted_risk
+
+        # Integrate Identity Verification & Cross-Field Consistency impact
+        identity_impact = 0.0
+        if identity_result:
+            # Rule: do not double-penalize if document forensics already flagged localized date tamper
+            # and date mismatch occurs on that same date field
+            has_doc_tamper = doc_result.tamper_risk_score > 60.0 or doc_result.ela_anomaly_detected
+            base_impact = identity_result.risk_impact_score
+            if has_doc_tamper and base_impact < -15.0:
+                # Moderate penalty overlap cap
+                identity_impact = max(-15.0, base_impact * 0.75)
+            else:
+                identity_impact = base_impact
+
+            raw_score += identity_impact
         
         # Clamp between academic minimum and maximum (never 100.0)
         trust_score = round(max(settings.MIN_PERMISSIBLE_TRUST_SCORE, min(settings.MAX_PERMISSIBLE_TRUST_SCORE, raw_score)), 1)
@@ -254,9 +298,16 @@ class TrustFusionEngine:
         
         # Risk tier & human review decision
         tier, rec_action, review_needed = self.determine_risk_tier(trust_score)
+
+        if identity_result and identity_result.requires_human_review:
+            review_needed = True
+            rec_action = f"{rec_action} Identity Review: {identity_result.recommended_action}."
         
         # XAI Waterfall
-        waterfall = self.generate_xai_waterfall(doc_risk, bio_risk, meta_risk, ctx_risk, critical_penalty, trust_score)
+        waterfall = self.generate_xai_waterfall(
+            doc_risk, bio_risk, meta_risk, ctx_risk, critical_penalty, trust_score,
+            identity_impact=identity_impact, identity_result=identity_result
+        )
         
         # XAI Radar Scores (0 to 100 scale where 100 is optimal trust)
         radar_scores = XAIRadarScores(
@@ -269,7 +320,8 @@ class TrustFusionEngine:
         
         # Natural language viva explanation
         explanation = self.generate_natural_language_explanation(
-            trust_score, tier, doc_result, bio_result, ctx_result, rec_action
+            trust_score, tier, doc_result, bio_result, ctx_result, rec_action,
+            identity_result=identity_result
         )
         
         return DigitalTrustAssessment(
@@ -286,6 +338,7 @@ class TrustFusionEngine:
             document_forensics=doc_result,
             biometric_verification=bio_result,
             contextual_risk=ctx_result,
+            identity_verification=identity_result,
             audit_hash=audit_hash
         )
 

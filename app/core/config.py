@@ -5,6 +5,7 @@ Academic B.Tech Final Year Project Prototype
 
 import os
 from pathlib import Path
+from typing import Optional
 from pydantic import BaseModel, Field
 
 # Base Directory Resolution
@@ -54,6 +55,15 @@ class Settings(BaseModel):
     # Max certainty limit: An AI model in trust assessment must never claim 100.0% certainty
     MAX_PERMISSIBLE_TRUST_SCORE: float = 98.5
     MIN_PERMISSIBLE_TRUST_SCORE: float = 5.0
+
+    # External Integrations Configuration
+    DIGILOCKER_CLIENT_ID: Optional[str] = os.getenv("DIGILOCKER_CLIENT_ID", None)
+    DIGILOCKER_CLIENT_SECRET: Optional[str] = os.getenv("DIGILOCKER_CLIENT_SECRET", None)
+    DIGILOCKER_API_ENDPOINT: Optional[str] = os.getenv("DIGILOCKER_API_ENDPOINT", None)
+
+    def is_digilocker_configured(self) -> bool:
+        """Check if production/sandbox DigiLocker API credentials are configured."""
+        return bool(self.DIGILOCKER_CLIENT_ID and self.DIGILOCKER_CLIENT_SECRET)
 
     def init_directories(self):
         """Ensure necessary runtime directories exist."""

@@ -79,6 +79,49 @@ class CaseStore:
             results.sort(key=lambda x: x.created_at, reverse=True)
             return results
 
+    def search_cases(
+        self,
+        query: str,
+        limit: int = 15
+    ) -> List[CaseRecord]:
+        """
+        Search cases across case_id, applicant_name, applicant_id,
+        and extracted document fields with case-insensitive token matching.
+        """
+        with self._lock:
+            raw = self._read_cases()
+            q = query.strip().lower()
+            if not q:
+                return []
+            results = []
+            for item in raw:
+                try:
+                    c = CaseRecord(**item)
+                    matched = False
+                    if q in c.case_id.lower():
+                        matched = True
+                    elif q in c.applicant_name.lower():
+                        matched = True
+                    elif c.applicant_id and q in c.applicant_id.lower():
+                        matched = True
+                    elif c.credential_type and q in c.credential_type.lower():
+                        matched = True
+                    else:
+                        # Inspect extracted OCR and document forensic fields
+                        extracted = getattr(c.assessment.document_forensics, "extracted_fields", None) or {}
+                        for val in extracted.values():
+                            if val and q in str(val).lower():
+                                matched = True
+                                break
+                    if matched:
+                        results.append(c)
+                        if len(results) >= limit:
+                            break
+                except Exception:
+                    continue
+            results.sort(key=lambda x: x.created_at, reverse=True)
+            return results
+
     def update_decision(
         self,
         case_id: str,

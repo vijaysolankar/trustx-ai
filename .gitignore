@@ -17,3 +17,7 @@ data/uploads/*
 
 # Environment
 .env
+
+# Firebase Cache
+.firebase/
+

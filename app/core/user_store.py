@@ -1,0 +1,312 @@
+"""
+TrustX AI - Persistent User Store & Authentication Security
+Handles user registration, bcrypt password hashing, JWT session token generation,
+password recovery tokens, and rate-limiting enforcement.
+"""
+
+import os
+import json
+import time
+import uuid
+import secrets
+import threading
+from typing import Optional, Dict, Any, List, Tuple
+from datetime import datetime, timedelta, timezone
+import jwt
+from passlib.context import CryptContext
+
+from app.core.config import settings
+
+# Password hashing context using standard bcrypt
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+# JWT configuration
+JWT_ALGORITHM = "HS256"
+# Ensure secret key is at least 32 bytes for HMAC-SHA256
+JWT_SECRET_KEY = (settings.SECRET_KEY * 2)[:64] if len(settings.SECRET_KEY) < 32 else settings.SECRET_KEY
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours standard
+REMEMBER_ME_EXPIRE_DAYS = 7  # 7 days extended session
+
+class RateLimiter:
+    """Thread-safe in-memory sliding-window rate limiter for sensitive endpoints."""
+    def __init__(self, max_attempts: int = 5, window_seconds: int = 300):
+        self.max_attempts = max_attempts
+        self.window_seconds = window_seconds
+        self.attempts: Dict[str, List[float]] = {}
+        self._lock = threading.Lock()
+
+    def is_rate_limited(self, key: str) -> Tuple[bool, int]:
+        now = time.time()
+        with self._lock:
+            if key not in self.attempts:
+                self.attempts[key] = []
+            
+            # Filter attempts within window
+            self.attempts[key] = [t for t in self.attempts[key] if now - t < self.window_seconds]
+            
+            if len(self.attempts[key]) >= self.max_attempts:
+                retry_after = int(self.window_seconds - (now - self.attempts[key][0]))
+                return True, max(1, retry_after)
+            
+            self.attempts[key].append(now)
+            return False, 0
+
+    def reset(self, key: str):
+        with self._lock:
+            if key in self.attempts:
+                del self.attempts[key]
+
+# Rate limiters for auth
+login_rate_limiter = RateLimiter(max_attempts=8, window_seconds=300)
+recovery_rate_limiter = RateLimiter(max_attempts=4, window_seconds=600)
+
+class UserStore:
+    def __init__(self, user_file=None, reset_file=None):
+        self.user_file = user_file or (settings.DATA_DIR / "users.json")
+        self.reset_file = reset_file or (settings.DATA_DIR / "reset_tokens.json")
+        self._lock = threading.Lock()
+        self._ensure_stores()
+        self._seed_default_user()
+
+    def _ensure_stores(self):
+        os.makedirs(os.path.dirname(self.user_file), exist_ok=True)
+        if not os.path.exists(self.user_file):
+            with open(self.user_file, "w", encoding="utf-8") as f:
+                json.dump([], f, indent=2)
+        if not os.path.exists(self.reset_file):
+            with open(self.reset_file, "w", encoding="utf-8") as f:
+                json.dump({}, f, indent=2)
+
+    def _read_users(self) -> List[Dict[str, Any]]:
+        self._ensure_stores()
+        try:
+            with open(self.user_file, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+
+    def _write_users(self, data: List[Dict[str, Any]]):
+        self._ensure_stores()
+        with open(self.user_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+
+    def _read_reset_tokens(self) -> Dict[str, Any]:
+        self._ensure_stores()
+        try:
+            with open(self.reset_file, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+    def _write_reset_tokens(self, data: Dict[str, Any]):
+        self._ensure_stores()
+        with open(self.reset_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+
+    def _seed_default_user(self):
+        """Seed primary demo officer account if not already present."""
+        users = self._read_users()
+        demo_email = "officer.chen@trustx.ai"
+        if not any(u.get("email") == demo_email for u in users):
+            demo_user = {
+                "id": "USR-ACHEN-9921",
+                "email": demo_email,
+                "password_hash": pwd_context.hash("TrustX@2026!"),
+                "full_name": "Dr. Aria Chen",
+                "role": "Senior Trust Officer",
+                "badge_id": "AUTH-9921",
+                "department": "Forensic Intelligence Division",
+                "is_active": True,
+                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
+                "last_login": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+            }
+            users.append(demo_user)
+            self._write_users(users)
+
+        valk_email = "analyst.valkyrie@trustx.ai"
+        if not any(u.get("email") == valk_email for u in users):
+            users = self._read_users()
+            valk_user = {
+                "id": "USR-BB458C34",
+                "email": valk_email,
+                "password_hash": pwd_context.hash("SecurePassword#2026"),
+                "full_name": "Valkyrie Security Specialist",
+                "role": "Forensics Specialist",
+                "badge_id": "AUTH-7454",
+                "department": "Digital Trust Forensic Unit",
+                "is_active": True,
+                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
+                "last_login": None
+            }
+            users.append(valk_user)
+            self._write_users(users)
+
+        admin_email = "admin@trustx.ai"
+        if not any(u.get("email") == admin_email for u in users):
+            users = self._read_users()
+            admin_user = {
+                "id": "USR-ADMIN-0001",
+                "email": admin_email,
+                "password_hash": pwd_context.hash("AdminRoot#2026!"),
+                "full_name": "System Administrator",
+                "role": "System Administrator",
+                "badge_id": "AUTH-0001",
+                "department": "Platform Administration",
+                "is_active": True,
+                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
+                "last_login": None
+            }
+            users.append(admin_user)
+            self._write_users(users)
+
+    # ----------------- Password Utilities -----------------
+
+    @staticmethod
+    def hash_password(password: str) -> str:
+        return pwd_context.hash(password)
+
+    @staticmethod
+    def verify_password(plain_password: str, hashed_password: str) -> bool:
+        return pwd_context.verify(plain_password, hashed_password)
+
+    # ----------------- JWT Token Utilities -----------------
+
+    @staticmethod
+    def create_access_token(user_id: str, email: str, role: str, remember_me: bool = False) -> str:
+        delta = timedelta(days=REMEMBER_ME_EXPIRE_DAYS) if remember_me else timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = datetime.now(timezone.utc) + delta
+        payload = {
+            "sub": user_id,
+            "email": email,
+            "role": role,
+            "exp": expire,
+            "iat": datetime.now(timezone.utc)
+        }
+        return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+    @staticmethod
+    def decode_token(token: str) -> Optional[Dict[str, Any]]:
+        try:
+            payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+            return payload
+        except (jwt.PyJWTError, Exception):
+            return None
+
+    # ----------------- User Management -----------------
+
+    def get_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            users = self._read_users()
+            for u in users:
+                if u.get("email", "").lower() == email.strip().lower():
+                    return u
+            return None
+
+    def get_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            users = self._read_users()
+            for u in users:
+                if u.get("id") == user_id:
+                    return u
+            return None
+
+    def create_user(
+        self,
+        email: str,
+        plain_password: str,
+        full_name: str,
+        role: str = "Senior Trust Officer"
+    ) -> Dict[str, Any]:
+        with self._lock:
+            users = self._read_users()
+            clean_email = email.strip().lower()
+            if any(u.get("email", "").lower() == clean_email for u in users):
+                raise ValueError("An account with this email address already exists.")
+
+            user_id = f"USR-{uuid.uuid4().hex[:8].upper()}"
+            badge_id = f"AUTH-{uuid.uuid4().hex[:4].upper()}"
+            new_user = {
+                "id": user_id,
+                "email": clean_email,
+                "password_hash": self.hash_password(plain_password),
+                "full_name": full_name.strip(),
+                "role": role,
+                "badge_id": badge_id,
+                "department": "Digital Trust Forensic Unit",
+                "is_active": True,
+                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
+                "last_login": None
+            }
+            users.append(new_user)
+            self._write_users(users)
+            return new_user
+
+    def update_last_login(self, user_id: str):
+        with self._lock:
+            users = self._read_users()
+            for u in users:
+                if u.get("id") == user_id:
+                    u["last_login"] = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+                    break
+            self._write_users(users)
+
+    # ----------------- Password Reset Flow -----------------
+
+    def create_password_reset_token(self, email: str) -> Optional[str]:
+        """Generate secure token with 15-minute expiry."""
+        user = self.get_by_email(email)
+        if not user:
+            return None
+
+        token = secrets.token_urlsafe(32)
+        expiry = time.time() + 900  # 15 minutes
+
+        with self._lock:
+            tokens = self._read_reset_tokens()
+            # Clean expired tokens
+            now = time.time()
+            tokens = {k: v for k, v in tokens.items() if v.get("expiry", 0) > now and not v.get("used", False)}
+            
+            tokens[token] = {
+                "email": user["email"],
+                "user_id": user["id"],
+                "expiry": expiry,
+                "used": False,
+                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+            }
+            self._write_reset_tokens(tokens)
+            return token
+
+    def verify_and_consume_reset_token(self, token: str, new_password: str) -> Tuple[bool, str]:
+        """Validate reset token and update password securely."""
+        with self._lock:
+            tokens = self._read_reset_tokens()
+            token_record = tokens.get(token)
+
+            if not token_record:
+                return False, "Invalid or unrecognized password reset token."
+
+            if token_record.get("used"):
+                return False, "This password reset token has already been consumed."
+
+            if time.time() > token_record.get("expiry", 0):
+                return False, "This password reset token has expired. Please request a new one."
+
+            user_id = token_record.get("user_id")
+            users = self._read_users()
+            user_idx = next((i for i, u in enumerate(users) if u.get("id") == user_id), None)
+
+            if user_idx is None:
+                return False, "Associated user account was not found."
+
+            # Update password hash
+            users[user_idx]["password_hash"] = self.hash_password(new_password)
+            self._write_users(users)
+
+            # Invalidate token
+            tokens[token]["used"] = True
+            self._write_reset_tokens(tokens)
+
+            return True, "Password has been successfully reset."
+
+user_store = UserStore()

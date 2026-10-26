@@ -117,3 +117,143 @@ def test_assess_multipart_upload():
     assert case["applicant_name"] == "Test Candidate"
     assert "digital_trust_score" in case["assessment"]
     assert case["assessment"]["digital_trust_score"] > 0
+
+def test_dashboard_summary_endpoint():
+    res = client.get("/api/dashboard")
+    assert res.status_code == 200
+    data = res.json()
+    assert "total_cases" in data
+    assert "verified_cases" in data
+    assert "flagged_cases" in data
+    assert "pending_cases" in data
+    assert "average_trust_score" in data
+    assert "trend_series" in data
+    assert len(data["trend_series"]) == 14
+    assert "modules" in data
+    assert len(data["modules"]) == 11
+    # Check that modules include Document Forensics, Face Match, DigiLocker, etc.
+    mod_ids = [m["id"] for m in data["modules"]]
+    assert "doc-forensics" in mod_ids
+    assert "face-match" in mod_ids
+    assert "digilocker" in mod_ids
+    assert "audit-ledger" in mod_ids
+    assert "xai" in mod_ids
+
+def test_digilocker_simulate_endpoint():
+    # 1. Test without consent (must fail with 400)
+    no_consent = {
+        "applicant_name": "Rajesh Kumar",
+        "credential_type": "Aadhaar Card (UIDAI)",
+        "document_number": "8899-1122-3344",
+        "consent_given": False,
+        "simulate_outcome": "success"
+    }
+    fail_res = client.post("/api/digilocker/simulate", json=no_consent)
+    assert fail_res.status_code == 400
+
+    # 2. Test authentic verification simulation
+    valid_req = {
+        "applicant_name": "Rajesh Kumar",
+        "credential_type": "Aadhaar Card (UIDAI)",
+        "document_number": "8899-1122-3344",
+        "consent_given": True,
+        "simulate_outcome": "success"
+    }
+    res = client.post("/api/digilocker/simulate", json=valid_req)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["is_demo_mode"] is True
+    assert "Development & Educational Simulation Sandbox" in data["disclaimer"]
+    assert data["verification_status"] == "GENUINE_ATTESTED"
+    assert data["signature_valid"] is True
+    assert len(data["audit_block_hash"]) == 64
+
+def test_config_update_endpoint():
+    update_payload = {
+        "weights": {
+            "document_forensics": 0.40,
+            "biometric_liveness": 0.30
+        },
+        "thresholds": {
+            "low_risk_fast_track": 88.0
+        }
+    }
+    res = client.post("/api/config", json=update_payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["weights"]["document_forensics"] == 0.40
+    assert data["thresholds"]["low_risk_fast_track"] == 88.0
+
+def test_reports_generate_endpoint():
+    req = {
+        "title": "Quarterly Regulatory Digital Trust Audit",
+        "report_type": "COMPLIANCE_AUDIT",
+        "period": "Last 30 Days",
+        "format": "JSON",
+        "status_filter": "ALL"
+    }
+    res = client.post("/api/reports/generate", json=req)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["title"] == req["title"]
+    assert "report_id" in data
+    assert "compliance_rate" in data
+    assert "cases" in data
+    assert "audit_block_hash" in data
+
+def test_attach_supplemental_evidence_endpoint():
+    # 1. Get an existing case
+    cases_res = client.get("/api/cases")
+    assert cases_res.status_code == 200
+    cases = cases_res.json()
+    assert len(cases) > 0
+    case_id = cases[0]["case_id"]
+
+    # 2. Attach evidence file
+    file_content = b"TrustX AI Supplemental Notarized Affidavit Specimen Content"
+    files = {
+        "evidence_file": ("affidavit.pdf", io.BytesIO(file_content), "application/pdf")
+    }
+    data = {
+        "evidence_type": "NOTARIZED_AFFIDAVIT",
+        "notes": "Verified against state notary database."
+    }
+
+    res = client.post(f"/api/cases/{case_id}/evidence", files=files, data=data)
+    assert res.status_code == 200
+    result = res.json()
+    assert result["case_id"] == case_id
+    assert "evidence_url" in result
+    assert "audit_block_hash" in result
+    assert len(result["audit_block_hash"]) == 64
+
+
+def test_case_search_endpoint():
+    # 1. Search for existing applicant / query
+    res = client.get("/api/cases/search?q=Aria")
+    assert res.status_code == 200
+    data = res.json()
+    assert isinstance(data, list)
+    for c in data:
+        assert "Aria".lower() in (
+            (c.get("applicant_name") or "") + (c.get("case_id") or "") + (c.get("applicant_id") or "")
+        ).lower()
+
+    # 2. Search with limit
+    res_limited = client.get("/api/cases/search?q=CASE&limit=2")
+    assert res_limited.status_code == 200
+    data_limited = res_limited.json()
+    assert len(data_limited) <= 2
+
+    # 3. Search with non-matching term
+    res_empty = client.get("/api/cases/search?q=NonExistentApplicantTermXYZ123")
+    assert res_empty.status_code == 200
+    assert res_empty.json() == []
+
+    # 4. Search with empty string returns empty list
+    res_blank = client.get("/api/cases/search?q=")
+    assert res_blank.status_code == 200
+    assert res_blank.json() == []
+
+
+

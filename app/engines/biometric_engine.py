@@ -166,10 +166,30 @@ class BiometricEngine:
     ) -> Dict[str, Any]:
         """
         Complete biometric match & passive liveness verification between document and selfie.
+        Strictly isolates facial similarity from presentation liveness.
+        Evaluates input quality to prevent blurred images from being misclassified as fraudulent.
         """
         # Crop normalized face representations
         doc_face = self.extract_face_crop(doc_image)
         selfie_face = self.extract_face_crop(selfie_image)
+
+        # 0. Image Quality & Focus Evaluation
+        doc_gray = np.array(doc_face.convert("L"), dtype=np.float32)
+        selfie_gray = np.array(selfie_face.convert("L"), dtype=np.float32)
+
+        gy_d, gx_d = np.gradient(doc_gray)
+        gyy_d, _ = np.gradient(gy_d)
+        _, gxx_d = np.gradient(gx_d)
+        doc_sharpness = float(np.var(gxx_d + gyy_d))
+
+        gy_s, gx_s = np.gradient(selfie_gray)
+        gyy_s, _ = np.gradient(gy_s)
+        _, gxx_s = np.gradient(gx_s)
+        selfie_sharpness = float(np.var(gxx_s + gyy_s))
+
+        is_doc_blurred = doc_sharpness < 25.0
+        is_selfie_blurred = selfie_sharpness < 25.0
+        is_poor_quality = is_doc_blurred or is_selfie_blurred
         
         # 1. Feature Extraction & Biometric Match
         doc_vec = self.extract_facial_feature_vector(doc_face)
@@ -178,7 +198,21 @@ class BiometricEngine:
         
         # Convert cosine similarity to calibrated confidence percentage
         # Threshold: > 0.75 is strong match, 0.5-0.75 moderate, < 0.5 poor
-        match_conf = float(np.clip((cos_sim - 0.20) / 0.75 * 100.0, 5.0, 97.5))
+        raw_match_conf = float(np.clip((cos_sim - 0.20) / 0.75 * 100.0, 5.0, 97.5))
+        
+        # If input is poor quality, do not let low similarity become a confirmed fraud penalty
+        if is_poor_quality and raw_match_conf < 55.0:
+            match_conf = 50.0  # Inconclusive neutral baseline
+            match_status = "INCONCLUSIVE"
+        elif raw_match_conf >= 75.0:
+            match_conf = raw_match_conf
+            match_status = "PASSED"
+        elif raw_match_conf >= 55.0:
+            match_conf = raw_match_conf
+            match_status = "INCONCLUSIVE"
+        else:
+            match_conf = raw_match_conf
+            match_status = "FAILED"
         
         # 2. Passive Liveness & Presentation Attack Detection on Selfie
         fft_ratio, peak_ratio, moire_flag = self.analyze_2d_fft_spectrum(selfie_face)
@@ -188,49 +222,73 @@ class BiometricEngine:
         # Determine Liveness Risk & Verdict
         findings = []
         liveness_risk_components = []
-        
+        checks_run = ["Facial Region Alignment", "Gradient Orientation Feature Matching", "2D FFT Power Spectrum Decay", "Specular Glare Analysis"]
+        checks_skipped = []
+
+        if is_poor_quality:
+            findings.append(f"Image quality advisory: Lower image sharpness detected (Doc variance: {doc_sharpness:.1f}, Selfie variance: {selfie_sharpness:.1f}). Result classified as Inconclusive to avoid false rejections.")
+
         if moire_flag or peak_ratio > 4.5:
             findings.append(f"Abnormal periodic spectral peak in 2D FFT (Peak ratio: {peak_ratio:.2f}σ), characteristic of screen replay moiré grid.")
             liveness_risk_components.append(75.0)
             verdict = "Potential Screen Replay Attack"
+            liveness_status = "FAILED"
         elif fft_ratio < 0.08:
             findings.append(f"Severe high-frequency texture attenuation in 2D FFT (Ratio: {fft_ratio:.4f}), typical of flat printed paper attack.")
             liveness_risk_components.append(65.0)
             verdict = "Potential Print Attack"
+            liveness_status = "FAILED"
         elif boundary_blur_score > 45.0:
             findings.append(f"Anomalous facial boundary softening detected (Index: {boundary_blur_score:.1f}), indicating potential GAN face-swap boundary blending.")
             liveness_risk_components.append(boundary_blur_score)
             verdict = "Potential Deepfake / Synthetic Splicing"
+            liveness_status = "FAILED"
+        elif is_poor_quality:
+            findings.append("Passive presentation analysis inconclusive due to input visual blur.")
+            liveness_risk_components.append(25.0)
+            verdict = "Inconclusive Presentation (Retake Recommended)"
+            liveness_status = "INCONCLUSIVE"
         else:
             findings.append(f"Natural continuous radial frequency distribution in 2D FFT (High/Mid Ratio: {fft_ratio:.3f}, Peak: {peak_ratio:.1f}σ).")
             verdict = "Likely Authentic Live Capture"
             liveness_risk_components.append(10.0)
+            liveness_status = "PASSED"
             
         if glare_score > 30.0:
             findings.append(f"Unnatural specular reflection & high-luminance clipping detected (Score: {glare_score:.1f}).")
             liveness_risk_components.append(glare_score)
             
-        if match_conf >= 75.0:
+        if match_status == "PASSED":
             findings.append(f"High facial geometry and gradient orientation consistency with document portrait (Cosine: {cos_sim:.3f}).")
-        elif match_conf >= 55.0:
-            findings.append(f"Moderate facial consistency with document portrait (Cosine: {cos_sim:.3f}). Potential age/lighting variation.")
+        elif match_status == "INCONCLUSIVE":
+            findings.append(f"Borderline / inconclusive facial consistency with document portrait (Cosine: {cos_sim:.3f}). Officer review recommended.")
         else:
-            findings.append(f"Low facial consistency between document avatar and selfie (Cosine: {cos_sim:.3f}). Identity mismatch risk.")
+            findings.append(f"Significant facial discrepancy between document avatar and selfie (Cosine: {cos_sim:.3f}). Identity mismatch risk.")
             
+        # Clear disclaimer distinguishing similarity from live interaction
+        findings.append("Biometric Governance: Still-image spectral screening detects presentation artifacts (screens/prints); active liveness requires interactive video stream.")
+
         # Calculate aggregate liveness risk score (0: clean, 100: confirmed attack)
         liveness_risk = float(np.clip(np.max(liveness_risk_components), 6.0, 98.0))
-        confidence = float(np.clip(84.0 + (5.0 if cos_sim > 0.6 else 0.0), 75.0, 95.0))
+        confidence = float(np.clip(84.0 + (5.0 if cos_sim > 0.6 else 0.0) - (15.0 if is_poor_quality else 0.0), 60.0, 95.0))
         
         return {
             "biometric_match_confidence": round(match_conf, 1),
+            "biometric_match_status": match_status,
             "liveness_risk_score": round(liveness_risk, 1),
             "passive_liveness_verdict": verdict,
+            "liveness_status": liveness_status,
             "frequency_spectrum_anomaly": round(peak_ratio, 2),
             "specular_glare_score": round(glare_score, 1),
             "facial_boundary_blur_score": round(boundary_blur_score, 1),
             "cosine_similarity": round(cos_sim, 3),
             "findings": findings,
-            "confidence_score": round(confidence, 1)
+            "confidence_score": round(confidence, 1),
+            "checks_run": checks_run,
+            "checks_skipped": checks_skipped,
+            "is_poor_quality": is_poor_quality,
+            "model_name": "TrustX-BiometricEngine-v4.2",
+            "model_version": "4.2.0"
         }
 
 biometric_engine = BiometricEngine()
