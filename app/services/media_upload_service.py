@@ -38,6 +38,7 @@ from app.services.identity_crosscheck_service import identity_crosscheck_service
 from app.services.risk_assessment_service import risk_assessment_service, LIMITATIONS_DISCLAIMER
 from app.services.audit_logging_service import audit_logging_service
 from app.services.document_intelligence_service import document_intelligence_service
+from app.services.gemini_ai_service import gemini_ai_service
 
 class MediaUploadService:
     def __init__(self):
@@ -50,7 +51,9 @@ class MediaUploadService:
         filename: str,
         applicant_name: Optional[str] = None,
         credential_type: Optional[str] = None,
-        document_number: Optional[str] = None
+        document_number: Optional[str] = None,
+        owner_uid: Optional[str] = None,
+        ocr_lang: str = "eng",
     ) -> MediaAnalysisReport:
         """Runs immediate end-to-end analysis on an image or document (PDF) asset."""
         # 1. Validation
@@ -85,7 +88,8 @@ class MediaUploadService:
             file_bytes=file_bytes,
             filename=filename,
             mime_type=mime_type,
-            exif_data=prov_res.exif_metadata
+            exif_data=prov_res.exif_metadata,
+            lang=ocr_lang or "eng",
         )
 
         # 4. AI & Manipulation Detection
@@ -132,6 +136,37 @@ class MediaUploadService:
             manip_res=manip_res
         )
 
+        # 4b. Gemini AI Structured Visual & Content Analysis (Backend-only key)
+        gemini_img_bytes = file_bytes if media_type == "image" else embedded_image_bytes
+        if not gemini_img_bytes and ocr_res.detected_fields.get("_page_previews"):
+            try:
+                first_b64 = str(ocr_res.detected_fields["_page_previews"][0])
+                raw_b64 = first_b64.split(",", 1)[1] if "," in first_b64 else first_b64
+                gemini_img_bytes = base64.b64decode(raw_b64)
+            except Exception:
+                gemini_img_bytes = None
+
+        if gemini_img_bytes:
+            gemini_analysis = gemini_ai_service.analyze_image(
+                image_bytes=gemini_img_bytes,
+                mime_type=mime_type if media_type == "image" else "image/jpeg",
+                ocr_text=ocr_res.extracted_text,
+                filename=filename,
+            )
+        else:
+            doc_summary_block = (ocr_res.detected_fields.get("_understanding") or {}).get("gemini_summary")
+            gemini_analysis = doc_summary_block or gemini_ai_service.summarize_ocr_document(
+                ocr_text=ocr_res.extracted_text,
+                extracted_fields={k: v for k, v in ocr_res.detected_fields.items() if not str(k).startswith("_")},
+                document_type=vis_cat,
+                filename=filename,
+            )
+
+        if isinstance(ai_res.calibration_info, dict):
+            ai_res.calibration_info["gemini_analysis"] = gemini_analysis
+        if isinstance(ocr_res.detected_fields, dict):
+            ocr_res.detected_fields["_gemini_analysis"] = gemini_analysis
+
         # 5. Risk Assessment Synthesis
         primary_cat, multi_flags, trust_score, risk_tier, summary_findings = risk_assessment_service.assess_risk(
             ai_res=ai_res,
@@ -165,7 +200,8 @@ class MediaUploadService:
             media_type=media_type,
             primary_category=primary_cat.value,
             trust_score=trust_score,
-            sha256_hash=prov_res.sha256_hash
+            sha256_hash=prov_res.sha256_hash,
+            owner_uid=owner_uid,
         )
 
         # 8. Build Report
@@ -197,7 +233,9 @@ class MediaUploadService:
             created_at=iso_now,
             review_status="PENDING",
             audit_block_index=block_idx,
-            audit_block_hash=block_hash
+            audit_block_hash=block_hash,
+            gemini_analysis=gemini_analysis,
+            owner_uid=owner_uid,
         )
 
         # Save report
@@ -212,7 +250,8 @@ class MediaUploadService:
         file_size: int,
         applicant_name: Optional[str] = None,
         credential_type: Optional[str] = None,
-        document_number: Optional[str] = None
+        document_number: Optional[str] = None,
+        owner_uid: Optional[str] = None,
     ):
         """Background thread worker for longer video analysis."""
         try:
@@ -224,6 +263,7 @@ class MediaUploadService:
                 "current_step": "Extracting audio and video streams...",
                 "error_message": None,
                 "report_id": None,
+                "owner_uid": owner_uid,
                 "created_at": iso_now,
                 "updated_at": iso_now
             })
@@ -241,6 +281,7 @@ class MediaUploadService:
                     "current_step": msg,
                     "error_message": None,
                     "report_id": None,
+                    "owner_uid": owner_uid,
                     "created_at": iso_now,
                     "updated_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
                 })
@@ -324,8 +365,32 @@ class MediaUploadService:
                 media_type="video",
                 primary_category=primary_cat.value,
                 trust_score=trust_score,
-                sha256_hash=prov_res.sha256_hash
+                sha256_hash=prov_res.sha256_hash,
+                owner_uid=owner_uid,
             )
+
+            video_gemini = video_res.gemini_analysis or {}
+            video_visible_text = str(video_gemini.get("visible_text") or "").strip()
+            video_ocr_res = None
+            if video_visible_text:
+                video_ocr_fields, _ = document_intelligence_service.extract_structured_fields(video_visible_text)
+                video_ocr_fields["_gemini_analysis"] = video_gemini
+                video_ocr_res = OCRResult(
+                    extracted_text=video_visible_text[:12000],
+                    character_count=len(video_visible_text),
+                    detected_fields=video_ocr_fields,
+                    text_blocks=[],
+                    language="eng",
+                    document_summary=str(video_gemini.get("video_summary") or ""),
+                    is_redacted=True,
+                    ocr_available=True,
+                    confidence_score=None,
+                )
+            elif isinstance(ai_res.calibration_info, dict):
+                ai_res.calibration_info["gemini_analysis"] = video_gemini
+
+            if isinstance(ai_res.calibration_info, dict):
+                ai_res.calibration_info["gemini_analysis"] = video_gemini
 
             report = MediaAnalysisReport(
                 report_id=report_id,
@@ -345,16 +410,19 @@ class MediaUploadService:
                 ai_detection=ai_res,
                 manipulation_detection=manip_res,
                 provenance=prov_res,
+                ocr_result=video_ocr_res,
                 video_forensics=video_res,
                 identity_crosscheck=ident_res,
                 forensic_dimensions=forensic_dims,
                 summary_findings=summary_findings,
                 recommended_next_steps=rec_steps,
+                gemini_analysis=video_gemini,
                 limitations_disclaimer=LIMITATIONS_DISCLAIMER,
                 created_at=done_iso,
                 review_status="PENDING",
                 audit_block_index=block_idx,
-                audit_block_hash=block_hash
+                audit_block_hash=block_hash,
+                owner_uid=owner_uid,
             )
 
             media_store.save_report(report.model_dump())
@@ -366,6 +434,7 @@ class MediaUploadService:
                 "current_step": "Video forensics complete. Verification report generated.",
                 "error_message": None,
                 "report_id": report_id,
+                "owner_uid": owner_uid,
                 "created_at": iso_now,
                 "updated_at": done_iso
             })
@@ -378,6 +447,7 @@ class MediaUploadService:
                 "current_step": "Failed during video analysis.",
                 "error_message": str(e),
                 "report_id": None,
+                "owner_uid": owner_uid,
                 "created_at": iso_now,
                 "updated_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
             })
@@ -394,7 +464,8 @@ class MediaUploadService:
         filename: str,
         applicant_name: Optional[str] = None,
         credential_type: Optional[str] = None,
-        document_number: Optional[str] = None
+        document_number: Optional[str] = None,
+        owner_uid: Optional[str] = None,
     ) -> MediaJobInfo:
         """Saves video to temporary storage and kicks off background analysis worker."""
         # Validate signature
@@ -423,6 +494,7 @@ class MediaUploadService:
             "current_step": "Queued for frame extraction and spectral inference...",
             "error_message": None,
             "report_id": None,
+            "owner_uid": owner_uid,
             "created_at": iso_now,
             "updated_at": iso_now
         }
@@ -431,7 +503,7 @@ class MediaUploadService:
         # Spawn worker thread
         t = threading.Thread(
             target=self._run_video_worker,
-            args=(job_id, save_path, filename, len(file_bytes), applicant_name, credential_type, document_number),
+            args=(job_id, save_path, filename, len(file_bytes), applicant_name, credential_type, document_number, owner_uid),
             daemon=True
         )
         t.start()

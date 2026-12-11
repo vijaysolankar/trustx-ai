@@ -56,9 +56,10 @@ class RateLimiter:
             if key in self.attempts:
                 del self.attempts[key]
 
-# Rate limiters for auth
+# Rate limiters for auth & analysis endpoints
 login_rate_limiter = RateLimiter(max_attempts=8, window_seconds=300)
 recovery_rate_limiter = RateLimiter(max_attempts=4, window_seconds=600)
+analysis_rate_limiter = RateLimiter(max_attempts=60, window_seconds=60)
 
 class UserStore:
     def __init__(self, user_file=None, reset_file=None):

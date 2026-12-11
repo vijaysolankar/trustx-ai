@@ -6,7 +6,6 @@ import {
   AlertCircle,
   Info,
   X,
-  ExternalLink,
   ChevronRight
 } from 'lucide-react';
 import { ToastMessage } from '../../types';
@@ -32,7 +31,7 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
     if (isPaused) return;
 
     startTimeRef.current = Date.now();
-    const interval = 30; // update progress every 30ms
+    const interval = 30;
 
     const timer = setInterval(() => {
       const elapsed = Date.now() - startTimeRef.current;
@@ -55,45 +54,41 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
 
   const config = {
     success: {
-      icon: <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />,
-      border: 'border-emerald-500/40 hover:border-emerald-400',
-      glow: 'shadow-[0_0_25px_rgba(24,214,160,0.2)]',
-      bg: 'bg-[#061622]/95',
-      badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-      progress: 'bg-emerald-400'
+      icon: <CheckCircle2 className="w-5 h-5 text-[var(--tx-cta)] shrink-0" />,
+      border: 'border-[var(--tx-border)] hover:border-[var(--tx-cta)]',
+      bg: 'bg-[var(--tx-surface)]',
+      badge: 'bg-[var(--tx-highlight)] text-[var(--tx-text)] border-[var(--tx-border)]',
+      progress: 'bg-[var(--tx-cta)]'
     },
     error: {
-      icon: <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />,
-      border: 'border-rose-500/40 hover:border-rose-400',
-      glow: 'shadow-[0_0_25px_rgba(255,85,118,0.2)]',
-      bg: 'bg-[#180812]/95',
-      badge: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
-      progress: 'bg-rose-400'
+      icon: <AlertCircle className="w-5 h-5 text-[var(--tx-cta)] shrink-0" />,
+      border: 'border-[var(--tx-cta)]',
+      bg: 'bg-[var(--tx-surface)]',
+      badge: 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border-[var(--tx-border)]',
+      progress: 'bg-[var(--tx-cta)]'
     },
     warning: {
-      icon: <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />,
-      border: 'border-amber-500/40 hover:border-amber-400',
-      glow: 'shadow-[0_0_25px_rgba(255,181,71,0.2)]',
-      bg: 'bg-[#1a1408]/95',
-      badge: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-      progress: 'bg-amber-400'
+      icon: <AlertTriangle className="w-5 h-5 text-[var(--tx-cta)] shrink-0" />,
+      border: 'border-[var(--tx-warning)]',
+      bg: 'bg-[var(--tx-surface)]',
+      badge: 'bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border-[var(--tx-border)]',
+      progress: 'bg-[var(--tx-warning)]'
     },
     info: {
-      icon: <Info className="w-5 h-5 text-[#21D4FD] shrink-0" />,
-      border: 'border-[#21D4FD]/40 hover:border-[#21D4FD]',
-      glow: 'shadow-[0_0_25px_rgba(33,212,253,0.2)]',
-      bg: 'bg-[#08182b]/95',
-      badge: 'bg-[#21D4FD]/20 text-[#21D4FD] border-[#21D4FD]/30',
-      progress: 'bg-[#21D4FD]'
+      icon: <Info className="w-5 h-5 text-[var(--tx-cta)] shrink-0" />,
+      border: 'border-[var(--tx-border)] hover:border-[var(--tx-cta)]',
+      bg: 'bg-[var(--tx-surface)]',
+      badge: 'bg-[var(--tx-highlight)] text-[var(--tx-text)] border-[var(--tx-border)]',
+      progress: 'bg-[var(--tx-cta)]'
     }
   }[toast.type];
 
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 12, scale: 0.95, filter: 'blur(2px)' }}
-      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-      exit={{ opacity: 0, scale: 0.9, y: -6, filter: 'blur(2px)' }}
+      initial={{ opacity: 0, y: 12, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9, y: -6 }}
       transition={{
         type: 'spring',
         stiffness: 420,
@@ -109,33 +104,29 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
       }}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className={`pointer-events-auto relative overflow-hidden rounded-2xl border backdrop-blur-2xl ${config.bg} ${config.border} ${config.glow} shadow-[0_16px_40px_rgba(0,0,0,0.6)] transition-all cursor-grab active:cursor-grabbing group`}
+      className={`pointer-events-auto relative overflow-hidden rounded-2xl border-2 ${config.bg} ${config.border} shadow-xl transition-all cursor-grab active:cursor-grabbing group`}
     >
-      {/* Top Ambient Glow Bar */}
-      <div className={`h-[2px] w-full ${config.progress} opacity-60`} />
+      <div className={`h-[3px] w-full ${config.progress}`} />
 
       <div className="p-3.5 sm:p-4 flex items-start gap-3">
-        {/* Type Icon with Ambient Ring */}
-        <div className="mt-0.5 p-1.5 rounded-xl bg-black/40 border border-white/10 shrink-0">
+        <div className="mt-0.5 p-1.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] shrink-0">
           {config.icon}
         </div>
 
-        {/* Content Body */}
         <div className="flex-1 min-w-0 pr-1">
           <div className="flex items-center gap-2 mb-0.5">
-            <h4 className="text-xs sm:text-sm font-bold text-white tracking-tight leading-tight truncate">
+            <h4 className="text-xs sm:text-sm font-bold text-[var(--tx-text)] tracking-tight leading-tight truncate">
               {toast.title}
             </h4>
-            <span className={`text-[9px] uppercase font-mono font-bold px-1.5 py-0.2 rounded border ${config.badge}`}>
+            <span className={`text-[9px] uppercase font-mono font-bold px-1.5 py-0.5 rounded border ${config.badge}`}>
               {toast.type}
             </span>
           </div>
 
-          <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed break-words">
+          <p className="text-[11px] sm:text-xs text-[var(--tx-text)] leading-relaxed break-words">
             {toast.message}
           </p>
 
-          {/* Optional Action Button */}
           {toast.actionLabel && toast.onAction && (
             <button
               onClick={(e) => {
@@ -143,7 +134,7 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
                 toast.onAction!();
                 onDismiss(toast.id);
               }}
-              className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#21D4FD] hover:text-white text-[11px] font-semibold border border-white/15 transition-all shadow-sm"
+              className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--tx-cta)] text-[var(--tx-cta-text)] text-[11px] font-bold border border-[var(--tx-border)] transition-all shadow-sm"
             >
               <span>{toast.actionLabel}</span>
               <ChevronRight className="w-3 h-3" />
@@ -151,18 +142,16 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onDismiss }) => {
           )}
         </div>
 
-        {/* Dismiss Button */}
         <button
           onClick={() => onDismiss(toast.id)}
-          className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors shrink-0"
+          className="text-[var(--tx-text)] hover:bg-[var(--tx-highlight)] p-1 rounded-lg transition-colors shrink-0"
           aria-label="Dismiss notification"
         >
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Dynamic Animated Progress Countdown Line */}
-      <div className="h-[2px] w-full bg-black/40 overflow-hidden">
+      <div className="h-[2px] w-full bg-[var(--tx-bg)] overflow-hidden">
         <motion.div
           className={`h-full ${config.progress}`}
           style={{ width: `${progress}%` }}
@@ -178,7 +167,7 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="fixed z-50 bottom-28 md:bottom-6 right-3 sm:right-6 left-3 sm:left-auto max-w-sm w-full pointer-events-none flex flex-col gap-2.5"
+      className="toast-container fixed z-[70] bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-3 sm:right-6 left-3 sm:left-auto max-w-sm w-auto sm:w-full pointer-events-none flex flex-col gap-2.5"
     >
       <AnimatePresence mode="popLayout">
         {toasts.slice(-4).map((toast) => (

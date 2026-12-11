@@ -176,10 +176,26 @@ describe('TrustX AI — React Hook Order Regression Suite', () => {
       );
     });
 
+    const emailInput = container.querySelector('#login-email') as HTMLInputElement;
+    const passwordInput = container.querySelector('#login-password') as HTMLInputElement;
     const submitBtn = container.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(emailInput).not.toBeNull();
+    expect(passwordInput).not.toBeNull();
     expect(submitBtn).not.toBeNull();
 
+    const setInputValue = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
     // Trigger Login transition (State transition that previously triggered error #310)
+    await act(async () => {
+      setInputValue(emailInput, 'reviewer@example.org');
+      setInputValue(passwordInput, 'SecureTestPass#99');
+    });
+
     await act(async () => {
       submitBtn.click();
       await new Promise((r) => setTimeout(r, 60));

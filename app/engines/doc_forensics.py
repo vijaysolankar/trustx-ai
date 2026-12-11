@@ -49,9 +49,11 @@ class DocumentForensicsEngine:
             return True, "image/jpeg", "JPEG Image"
         elif file_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
             return True, "image/png", "PNG Image"
-        elif ext in [".pdf", ".jpg", ".jpeg", ".png"]:
+        elif len(file_bytes) >= 12 and file_bytes[:4] == b"RIFF" and file_bytes[8:12] == b"WEBP":
+            return True, "image/webp", "WebP Image"
+        elif ext in [".pdf", ".jpg", ".jpeg", ".png", ".webp"]:
             return False, "unknown", f"File signature does not match declared extension {ext}."
-        return False, "unsupported", f"Unsupported file format '{ext}'. Supported: PDF, JPG, JPEG, PNG."
+        return False, "unsupported", f"Unsupported file format '{ext}'. Supported: PDF, JPG, JPEG, PNG, WEBP."
 
     # ----------------- PDF Structure & Metadata Analysis -----------------
 
@@ -359,39 +361,37 @@ class DocumentForensicsEngine:
     # ----------------- OCR & Field Consistency Inspection -----------------
 
     def extract_ocr_and_validate_fields(self, image: Image.Image) -> Tuple[Dict[str, Any], List[DocumentAnalysisFinding]]:
-        """Extract text with Tesseract and validate standard credential field formats and chronology."""
-        import shutil
+        """Extract text via multi-engine OCR pipeline and validate standard credential field formats and chronology."""
+        from app.services.ocr_pipeline_service import ocr_pipeline_service
+
         findings = []
-        tesseract_bin = shutil.which("tesseract")
-        is_available = bool(HAS_TESSERACT and tesseract_bin)
+        ocr_res = ocr_pipeline_service.extract_text_from_image(image, lang="eng")
+        is_available = bool(ocr_res.get("ocr_available"))
+        text = str(ocr_res.get("text") or "").strip()
+
         ocr_data: Dict[str, Any] = {
-            "text": "",
-            "character_count": 0,
+            "text": text,
+            "character_count": len(text),
+            "confidence_score": ocr_res.get("confidence"),
+            "engine_used": ocr_res.get("engine_used", "RapidOCR"),
             "detected_fields": {},
             "inconsistencies": [],
             "ocr_available": is_available,
-            "ocr_status": "AVAILABLE" if is_available else "UNAVAILABLE"
+            "ocr_status": "AVAILABLE" if is_available else "UNAVAILABLE",
         }
 
-        if not is_available:
+        if not is_available and not text:
             findings.append(DocumentAnalysisFinding(
                 title="OCR Service Unavailable",
                 severity="warning",
-                description="Tesseract OCR binary is not accessible on system PATH. Visual text extraction is unavailable.",
-                evidence=f"HAS_TESSERACT={HAS_TESSERACT}, tesseract_bin={tesseract_bin}"
+                description="No OCR engine is currently available on this host. Visual text extraction could not run.",
+                evidence=f"status={ocr_pipeline_service.get_status()}"
             ))
             return ocr_data, findings
 
         try:
-            # Perform OCR on grayscale contrast-enhanced document
-            enh = ImageEnhance.Contrast(image.convert("L")).enhance(1.6)
-            text = pytesseract.image_to_string(enh, timeout=8)
-            ocr_data["text"] = text.strip()
-            ocr_data["character_count"] = len(text.strip())
-
-            # Detect standard credential field patterns
-            # 1. Dates: DD/MM/YYYY, YYYY-MM-DD
-            date_matches = re.findall(r"\b(\d{2}[\/\-\.]\d{2}[\/\-\.]\d{4}|\d{4}[\/\-\.]\d{2}[\/\-\.]\d{2})\b", text)
+            # 1. Dates: DD/MM/YYYY, YYYY-MM-DD (allows optional merged label prefix like DOB1994-08-14)
+            date_matches = re.findall(r"(?:\b|(?<=DOB)|(?<=dob)|(?<=[A-Za-z]))(\d{2}[\/\-\.]\d{2}[\/\-\.]\d{4}|\d{4}[\/\-\.]\d{2}[\/\-\.]\d{2})\b", text)
             if date_matches:
                 ocr_data["detected_fields"]["dates"] = date_matches
                 findings.append(DocumentAnalysisFinding(
@@ -402,17 +402,14 @@ class DocumentForensicsEngine:
                 ))
 
             # 2. National ID / Credential patterns
-            # Indian Aadhaar (12 digits)
             aadhaar_matches = re.findall(r"\b\d{4}\s\d{4}\s\d{4}\b", text)
             if aadhaar_matches:
                 ocr_data["detected_fields"]["aadhaar_number"] = aadhaar_matches[0]
 
-            # PAN Card (5 letters, 4 numbers, 1 letter)
             pan_matches = re.findall(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b", text)
             if pan_matches:
                 ocr_data["detected_fields"]["pan_number"] = pan_matches[0]
 
-            # Passport format
             passport_matches = re.findall(r"\b[A-Z][0-9]{7,8}\b", text)
             if passport_matches:
                 ocr_data["detected_fields"]["passport_number"] = passport_matches[0]
@@ -602,12 +599,17 @@ class DocumentForensicsEngine:
         filename: str,
         case_id: Optional[str] = None,
         document_id: Optional[str] = None,
-        doc_id: Optional[str] = None
+        doc_id: Optional[str] = None,
+        ocr_lang: str = "eng",
+        client_ocr_override: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
         Execute complete multi-modal document authenticity and forensic verification pipeline.
-        Produces structured explainable findings and categorized result verdict.
+        Keeps OCR text extraction & AI document understanding strictly separate from
+        document authenticity scoring so OCR success never implies authenticity.
         """
+        from app.services.document_intelligence_service import document_intelligence_service
+
         timestamp_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
         active_doc_id = document_id or doc_id or f"DOC-{int(time.time())}-{os.urandom(3).hex().upper()}"
         active_case_id = case_id or f"CASE-{active_doc_id}"
@@ -752,9 +754,71 @@ class DocumentForensicsEngine:
         ai_prob, is_ai_suspect, ai_findings = self.detect_ai_generation_indicators(target_image)
         all_findings.extend(ai_findings)
 
-        # 6. OCR & Field Consistency
-        ocr_data, ocr_findings = self.extract_ocr_and_validate_fields(target_image)
-        all_findings.extend(ocr_findings)
+        # 6. Independent OCR, Multi-Page PDF Text Extraction & AI Document Understanding
+        ocr_res, vis_cat, vis_conf, doc_summary = document_intelligence_service.process_document(
+            file_bytes=file_bytes,
+            filename=filename,
+            mime_type=mime_type,
+            lang=ocr_lang
+        )
+
+        # If server OCR binary is unavailable and client browser OCR extracted text, enrich understanding
+        extracted_text = ocr_res.extracted_text
+        confidence_score = ocr_res.confidence_score
+        page_results = ocr_res.detected_fields.get("_page_results", [])
+        if (not extracted_text.strip()) and client_ocr_override and isinstance(client_ocr_override, dict):
+            override_text = str(client_ocr_override.get("text") or "").strip()
+            if override_text:
+                extracted_text = override_text[:12000]
+                confidence_score = client_ocr_override.get("confidence", confidence_score)
+                if isinstance(client_ocr_override.get("page_results"), list):
+                    page_results = client_ocr_override["page_results"]
+
+        redacted_fields, _ = document_intelligence_service.extract_structured_fields(extracted_text)
+        understanding = document_intelligence_service.generate_document_understanding(
+            extracted_text=extracted_text,
+            visual_category=vis_cat,
+            detected_fields=redacted_fields,
+            ocr_confidence=confidence_score,
+            page_results=page_results,
+            img_pil=None if mime_type == "application/pdf" else target_image,
+            file_format=os.path.splitext(filename)[1].lower(),
+            filename=filename,
+            text_blocks=ocr_res.text_blocks,
+        )
+
+        ocr_data: Dict[str, Any] = {
+            "text": extracted_text,
+            "character_count": len(extracted_text),
+            "detected_fields": redacted_fields,
+            "page_results": page_results,
+            "page_previews": ocr_res.detected_fields.get("_page_previews", []),
+            "ocr_engine": ocr_res.detected_fields.get("_ocr_engine", "RapidOCR"),
+            "confidence_score": confidence_score,
+            "language": ocr_lang,
+            "document_summary": doc_summary,
+            "visual_category": vis_cat,
+            "visual_category_confidence": vis_conf,
+            "inconsistencies": [],
+            "ocr_available": bool(ocr_res.ocr_available or extracted_text),
+            "ocr_status": "AVAILABLE" if (ocr_res.ocr_available or extracted_text) else "UNAVAILABLE",
+            "is_redacted": True,
+        }
+
+        if not ocr_data["ocr_available"]:
+            all_findings.append(DocumentAnalysisFinding(
+                title="OCR Engine Unavailable",
+                severity="info",
+                description="Server OCR engine unavailable; use integrated browser Tesseract.js / PDF.js OCR extraction.",
+                evidence="No backend OCR engine returned active status"
+            ))
+        elif extracted_text:
+            all_findings.append(DocumentAnalysisFinding(
+                title="OCR & Text Extraction Completed (Non-Authenticating)",
+                severity="info",
+                description=f"Extracted {len(extracted_text)} characters across {max(1, len(page_results))} page(s). OCR reading does not validate document authenticity.",
+                evidence=f"Type: {understanding.get('document_type', 'General Document')}"
+            ))
 
         # 7. Aggregate Tamper & Authenticity Scores
         # Tamper risk aggregation
@@ -821,6 +885,7 @@ class DocumentForensicsEngine:
             "structure_findings": structure_data,
             "image_forensics": image_forensics_summary,
             "ocr_findings": ocr_data,
+            "document_understanding": understanding,
             "source_verification": source_verification_summary,
             "findings": [f.model_dump() for f in all_findings],
             "ela_heatmap_base64": ela_b64,

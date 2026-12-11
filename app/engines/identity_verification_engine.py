@@ -444,16 +444,16 @@ class IdentityVerificationEngine:
             if len(dates) > 1:
                 extracted["expiry_date"] = dates[1]
         else:
-            # Fallback regex for DOB pattern (handles OCR variations like Doe / DOB / Birth / D.O.B)
-            dob_match = re.search(r"(?:dob|birth|born|doe|d\.o\.b)[:\s]+([0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4})", text, re.IGNORECASE)
+            # Fallback regex for DOB pattern (handles OCR variations like DOB1994-08-14, Doe / DOB / Birth / D.O.B)
+            dob_match = re.search(r"(?:dob|birth|born|doe|d\.o\.b)[:\s\-]*([0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4})", text, re.IGNORECASE)
             if dob_match:
                 extracted["dob"] = dob_match.group(1)
             else:
-                any_date = re.search(r"\b(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\b", text)
+                any_date = re.search(r"(?:\b|(?<=[A-Za-z]))(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\b", text)
                 if any_date:
                     extracted["dob"] = any_date.group(1)
 
-        # 2. Document Number
+        # 2. Document Number (handles same-line AND next-line RapidOCR outputs)
         if detected.get("aadhaar_number"):
             extracted["id_number"] = detected["aadhaar_number"]
         elif detected.get("pan_number"):
@@ -461,30 +461,45 @@ class IdentityVerificationEngine:
         elif detected.get("passport_number"):
             extracted["id_number"] = detected["passport_number"]
         else:
-            # Look for explicit ID prefix e.g. "ID No: LUM-5519203-B" or OCR noise "IDNa LuM-6519203-8"
-            id_prefix_match = re.search(r"(?:id\s*n[o0a]|id\s*num(?:ber)?|doc\s*n[o0a]|card\s*n[o0a]|no)[:\s]+([A-Za-z0-9\-]{5,25})", text, re.IGNORECASE)
-            if id_prefix_match:
+            id_prefix_match = re.search(
+                r"(?:id\s*n[o0a]|id\s*num(?:ber)?|doc(?:ument)?\s*n[o0a]\.?[^\n\r]{0,20}|card\s*n[o0a]|identifiant)\s*(?:[:\-]|\r?\n)+\s*([A-Za-z0-9\-]{5,25})",
+                text,
+                re.IGNORECASE,
+            )
+            if id_prefix_match and not any(w in id_prefix_match.group(1).upper() for w in ("IDENTIFIANT", "DOCUMENT", "NUMBER")):
                 extracted["id_number"] = id_prefix_match.group(1).strip()
             else:
                 id_match = re.search(r"\b([A-Za-z]{2,4}[-\s]?[0-9]{5,12}[-\s]?[A-Za-z0-9]?)\b", text)
                 if id_match:
                     extracted["id_number"] = id_match.group(1).strip()
 
-        # 3. Name Extraction
-        # Look for "Name: ...", "Surname: ...", etc. without spilling across newlines
-        name_match = re.search(r"(?:name|given names?|full name)[:\s]+([A-Za-z\t \.\-]{2,40})", text, re.IGNORECASE)
+        # 3. Name Extraction (handles same-line, next-line labels like FULL NAME/NOM COMPLET\nELENA VANCE, and MRZ fallback)
+        name_match = re.search(r"(?:name|given names?|full name(?:\s*/\s*nom\s*complet)?)\s*[:\-]+\s*([A-Za-z\t \.\-]{2,45})", text, re.IGNORECASE)
+        if not name_match:
+            name_match = re.search(
+                r"(?:full name(?:\s*/\s*nom\s*complet)?|given names?|applicant name)\s*(?:\r?\n)+\s*([A-Za-z][A-Za-z \.\-]{2,45})",
+                text,
+                re.IGNORECASE,
+            )
         if name_match:
-            candidate = name_match.group(1).strip()
-            candidate = candidate.split("\n")[0].strip()
+            candidate = name_match.group(1).split("\n")[0].strip()
+            # If RapidOCR joined FIRSTLAST with MRZ below (e.g. ELENAVANCE + LUM<ELENA<<VANCE), recover spaced form
+            if " " not in candidate and "<" in text:
+                mrz_m = re.search(r"[A-Z]{2,3}<([A-Z]+)<<([A-Z]+)", text)
+                if mrz_m and f"{mrz_m.group(1)}{mrz_m.group(2)}".lower() == candidate.lower():
+                    candidate = f"{mrz_m.group(1).title()} {mrz_m.group(2).title()}"
             extracted["name"] = candidate
         else:
-            lines = [l.strip() for l in text.split("\n") if len(l.strip()) > 3]
-            for l in lines:
-                # Discard headings and numbers
-                if not re.search(r"(republic|identity|card|driver|license|national|government|department|authority|citizen|ministry)", l, re.I):
-                    if re.match(r"^[A-Za-z\s\.\-]{4,35}$", l):
-                        extracted["name"] = l
-                        break
+            mrz_m = re.search(r"[A-Z]{2,3}<([A-Z]+)<<([A-Z]+)", text)
+            if mrz_m:
+                extracted["name"] = f"{mrz_m.group(1).title()} {mrz_m.group(2).title()}"
+            else:
+                lines = [l.strip() for l in text.split("\n") if len(l.strip()) > 3]
+                for l in lines:
+                    if not re.search(r"(republic|identity|card|driver|license|national|government|department|authority|citizen|ministry|full name|document|birth)", l, re.I):
+                        if re.match(r"^[A-Za-z\s\.\-]{4,35}$", l):
+                            extracted["name"] = l
+                            break
 
         # 4. Gender
         gender_match = re.search(r"\b(?:gender|sex)[:\s]*([MF]|MALE|FEMALE)\b", text, re.IGNORECASE)
@@ -901,8 +916,8 @@ class IdentityVerificationEngine:
 
         if ocr_raw.get("ocr_available") is False:
             requires_review = True
-            review_reasons.append("Tesseract OCR engine is unavailable on the server; visual credential text could not be parsed.")
-            risk_findings.append("OCR engine unavailable; manual document inspection required.")
+            review_reasons.append("Server OCR engines could not extract readable text from this credential; manual document inspection required.")
+            risk_findings.append("OCR extraction unavailable for this asset; manual document inspection required.")
             risk_impact -= 10.0
 
         if img_quality["quality_verdict"] == "POOR_QUALITY_UNRELIABLE":

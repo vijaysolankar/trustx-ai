@@ -15,8 +15,14 @@ frontend/dist/
 data/uploads/*
 !data/uploads/.gitkeep
 
-# Environment
+# Environment & Secrets
 .env
+.env.*
+!.env.example
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+*.pem
+*.key
 
 # Firebase Cache
 .firebase/

@@ -8,12 +8,7 @@ import {
   ShieldAlert,
   RefreshCw,
   CheckCircle2,
-  Lock,
-  ArrowRight,
-  Hash,
-  Clock,
-  Layers,
-  ChevronRight
+  Clock
 } from 'lucide-react';
 
 export const AuditChainViewer: React.FC = () => {
@@ -63,59 +58,58 @@ export const AuditChainViewer: React.FC = () => {
   const getEventBadge = (eventType: string) => {
     switch (eventType) {
       case 'GENESIS':
-        return 'bg-purple-500/20 text-purple-300 border-purple-500/30';
+        return 'bg-[var(--tx-highlight)] text-[var(--tx-text)] border-[var(--tx-border)]';
       case 'ASSESSMENT_PRODUCED':
-        return 'bg-primary/20 text-[#21D4FD] border-[#21D4FD]/30';
+        return 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border-[var(--tx-border)]';
       case 'OFFICER_REVIEW_DECISION':
-        return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
+        return 'bg-[var(--tx-highlight)] text-[var(--tx-text)] border-[var(--tx-border)]';
       case 'SYNTHETIC_BENCHMARK_EVALUATION':
-        return 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30';
+        return 'tx-badge-warning';
       default:
-        return 'bg-slate-800 text-slate-300 border-slate-700';
+        return 'bg-[var(--tx-bg)] text-[var(--tx-text)] border-[var(--tx-border)]';
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
       <GlassCard variant="glow-blue" className="p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-primary via-[#21D4FD] to-emerald-400 p-0.5 shadow-lg">
-              <div className="w-full h-full rounded-[14px] bg-[#06101F] flex items-center justify-center">
-                <Database className="w-6 h-6 text-[#21D4FD]" />
-              </div>
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] flex items-center justify-center shrink-0">
+              <Database className="w-6 h-6" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-extrabold text-white tracking-tight">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-extrabold text-[var(--tx-text)] tracking-tight">
                   Cryptographic Audit Ledger
                 </h2>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
                   {blocks.length} Blocks Sealed
                 </span>
               </div>
-              <p className="text-xs text-text-secondary mt-1 max-w-xl leading-relaxed">
+              <p className="text-xs text-[var(--tx-muted)] mt-1 max-w-xl leading-relaxed">
                 Immutable SHA-256 hash-chained block records ensuring non-repudiation and algorithmic
                 transparency across all automated forensic assessments and human review officer decisions.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             <button
+              type="button"
               onClick={loadChain}
               disabled={loading}
-              className="px-3.5 py-2 rounded-xl glass-card text-xs font-semibold text-text-secondary hover:text-white flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-primary' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[var(--tx-cta)]' : ''}`} />
               <span>Refresh</span>
             </button>
 
             <button
+              type="button"
               onClick={handleVerify}
               disabled={verifying}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-[#21D4FD] text-slate-950 font-extrabold text-xs shadow-md hover:brightness-110 flex items-center gap-2 disabled:opacity-50 transition-all"
+              className="px-4 py-2 rounded-xl tx-btn-primary text-xs shadow-md flex items-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>{verifying ? 'Verifying Hashes...' : 'Verify Ledger Integrity'}</span>
@@ -123,19 +117,18 @@ export const AuditChainViewer: React.FC = () => {
           </div>
         </div>
 
-        {/* Verification Result Banner */}
         {verificationResult && (
           <div
-            className={`mt-4 p-4 rounded-xl border text-xs flex items-center gap-3 ${
+            className={`mt-4 p-4 rounded-xl border-2 text-xs flex items-center gap-3 ${
               verificationResult.is_valid
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                ? 'bg-[var(--tx-highlight)] border-[var(--tx-border)] text-[var(--tx-text)]'
+                : 'bg-[var(--tx-bg)] border-[var(--tx-cta)] text-[var(--tx-text)]'
             }`}
           >
             {verificationResult.is_valid ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-5 h-5 text-[var(--tx-cta)] shrink-0" />
             ) : (
-              <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
+              <ShieldAlert className="w-5 h-5 text-[var(--tx-cta)] shrink-0" />
             )}
             <div>
               <div className="font-bold text-sm">
@@ -143,79 +136,74 @@ export const AuditChainViewer: React.FC = () => {
                   ? 'Cryptographic Ledger Integrity Confirmed'
                   : 'Ledger Verification Warning'}
               </div>
-              <p className="mt-0.5 opacity-90">{verificationResult.message}</p>
+              <p className="mt-0.5">{verificationResult.message}</p>
             </div>
           </div>
         )}
       </GlassCard>
 
-      {/* Block Explorer Timeline */}
       <div className="space-y-4">
         {loading ? (
           <GlassCard className="p-12 text-center">
-            <RefreshCw className="w-8 h-8 text-primary animate-spin mx-auto mb-2" />
-            <p className="text-xs text-text-secondary">Loading cryptographic block headers...</p>
+            <RefreshCw className="w-8 h-8 text-[var(--tx-cta)] animate-spin mx-auto mb-2" />
+            <p className="text-xs text-[var(--tx-muted)]">Loading cryptographic block headers...</p>
           </GlassCard>
         ) : blocks.length === 0 ? (
-          <GlassCard className="p-8 text-center text-xs text-text-secondary">
+          <GlassCard className="p-8 text-center text-xs text-[var(--tx-muted)]">
             No audit blocks found in ledger.
           </GlassCard>
         ) : (
           blocks.map((block) => (
-            <GlassCard key={block.index} className="p-5 md:p-6 transition-all hover:border-[#21D4FD]/40">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-glass-border">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-[#06101F] border border-glass-border flex items-center justify-center font-mono font-bold text-xs text-[#21D4FD]">
+            <GlassCard key={block.index} className="p-5 md:p-6 transition-all hover:border-[var(--tx-cta)]">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[var(--tx-border)]">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] flex items-center justify-center font-mono font-bold text-xs text-[var(--tx-cta)] shrink-0">
                     #{block.index}
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${getEventBadge(block.event_type)}`}>
-                        {block.event_type}
-                      </span>
-                      <code className="text-xs font-mono font-semibold text-text-primary">
-                        {block.case_id}
-                      </code>
-                    </div>
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${getEventBadge(block.event_type)}`}>
+                      {block.event_type}
+                    </span>
+                    <code className="text-xs font-mono font-bold text-[var(--tx-text)] break-all">
+                      {block.case_id}
+                    </code>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-[11px] text-text-secondary">
-                  <Clock className="w-3.5 h-3.5 text-slate-500" />
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--tx-muted)] shrink-0">
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
                   <span>{block.iso_time}</span>
                   <span>•</span>
                   <span className="font-mono">Nonce: {block.nonce}</span>
                 </div>
               </div>
 
-              {/* Hashes and Verification Linkage */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 text-xs font-mono">
-                <div className="p-3 rounded-xl bg-[#06101F]/70 border border-glass-border">
-                  <span className="text-[10px] text-text-secondary block mb-1">
+                <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                  <span className="text-[10px] text-[var(--tx-muted)] block mb-1">
                     Current Block Hash (SHA-256)
                   </span>
-                  <span className="text-emerald-400 break-all text-[11px]">{block.block_hash}</span>
+                  <span className="text-[var(--tx-cta)] font-bold break-all text-[11px]">{block.block_hash}</span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#06101F]/70 border border-glass-border">
-                  <span className="text-[10px] text-text-secondary block mb-1">
+                <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                  <span className="text-[10px] text-[var(--tx-muted)] block mb-1">
                     Previous Chained Hash
                   </span>
-                  <span className="text-cyan-300 break-all text-[11px]">{block.previous_hash}</span>
+                  <span className="text-[var(--tx-text)] break-all text-[11px]">{block.previous_hash}</span>
                 </div>
               </div>
 
-              {/* Block Details Payload */}
               {block.details && Object.keys(block.details).length > 0 && (
-                <div className="mt-3 p-3 rounded-xl bg-[#06101F]/40 border border-glass-border/40 text-xs text-text-secondary">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                    Event Metadata & Parameters
+                <div className="mt-3 p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-xs text-[var(--tx-muted)]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--tx-text)] block mb-1">
+                    Event Metadata &amp; Parameters
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                     {Object.entries(block.details).map(([k, v]) => (
-                      <div key={k} className="truncate">
-                        <span className="text-text-secondary">{k}: </span>
-                        <strong className="text-text-primary font-mono">{String(v)}</strong>
+                      <div key={k} className="min-w-0 truncate">
+                        <span>{k}: </span>
+                        <strong className="text-[var(--tx-text)] font-mono">{String(v)}</strong>
                       </div>
                     ))}
                   </div>

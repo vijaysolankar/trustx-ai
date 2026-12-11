@@ -384,6 +384,79 @@ export type AuthenticityCategory =
   | 'Needs Human Review'
   | 'Unable to Determine';
 
+export interface OcrLowConfidenceToken {
+  text: string;
+  confidence: number;
+  pageNumber?: number;
+}
+
+export interface OcrPageResult {
+  pageNumber: number;
+  method: 'native_pdf_text' | 'ocr' | 'failed';
+  status: 'completed' | 'empty' | 'failed';
+  text: string;
+  characterCount: number;
+  confidence: number | null;
+  previewUrl?: string | null;
+  lowConfidenceTokens?: OcrLowConfidenceToken[];
+  error?: string | null;
+}
+
+export interface OcrExtractionResult {
+  fileKind: 'image' | 'pdf';
+  mimeType: string;
+  language: string;
+  fullText: string;
+  characterCount: number;
+  wordCount: number;
+  confidence: number | null;
+  totalPages: number;
+  pages: OcrPageResult[];
+  lowConfidenceTokens: OcrLowConfidenceToken[];
+  isHandwritingSuspected: boolean;
+  hasLowConfidenceWarning: boolean;
+  warnings: string[];
+  previewUrls: string[];
+  engineName: string;
+}
+
+export interface ExtractedFieldItem {
+  key: string;
+  label: string;
+  value: string;
+  category?: string;
+}
+
+export interface ImageVisualUnderstanding {
+  visualType: string;
+  confidence: number;
+  description: string;
+  visualElements: string[];
+  textPresent: boolean;
+}
+
+export interface DocumentSummaryData {
+  documentType: string;
+  detectedInformation: ExtractedFieldItem[];
+  contentOverview: string;
+  importantInformation: string[];
+  isUncertain: boolean;
+  uncertaintyNotes: string[];
+}
+
+export interface DocumentUnderstandingResult {
+  documentType:
+    | 'Identity Document'
+    | 'Educational Document'
+    | 'Certificate'
+    | 'Invoice / Receipt'
+    | 'General Document';
+  extractedFields: ExtractedFieldItem[];
+  summary: DocumentSummaryData;
+  imageUnderstanding: ImageVisualUnderstanding | null;
+  authenticityNote: string;
+}
+
 export interface DocumentAnalysisFinding {
   title: string;
   severity: 'info' | 'warning' | 'critical' | 'success';
@@ -418,6 +491,10 @@ export interface DocumentAnalysisReport {
   };
   ocr_findings: {
     text?: string;
+    character_count?: number;
+    confidence_score?: number | null;
+    language?: string;
+    page_results?: any[];
     detected_fields?: {
       dates?: string[];
       aadhaar_number?: string;
@@ -427,6 +504,7 @@ export interface DocumentAnalysisReport {
     };
     [key: string]: any;
   };
+  document_understanding?: Record<string, any> | null;
   source_verification: {
     digital_signature_present?: boolean;
     trusted_authority_matched?: boolean;
@@ -514,6 +592,51 @@ export interface VideoFrameSample {
   reasons: string[];
 }
 
+export interface GeminiAuthenticityAssessment {
+  observed_evidence: string[];
+  possible_manipulation_indicators: string[];
+  ai_generated_assessment: string;
+  uncertain_or_inconclusive_findings: string[];
+}
+
+export interface GeminiAnalysisResult {
+  gemini_available: boolean;
+  status: string;
+  model: string;
+  analysis_type?: string;
+  objects_and_content?: string[];
+  description?: string;
+  visible_text?: string;
+  document_type?: string;
+  extracted_entities?: {
+    names?: string[];
+    dates?: string[];
+    numbers?: string[];
+    important_info?: string[];
+  };
+  video_summary?: string;
+  scenes_and_objects?: string[];
+  timestamp_observations?: Array<{
+    timestamp_sec: number;
+    observation: string;
+    visible_text?: string;
+    inconsistency_flag?: boolean;
+  }>;
+  document_overview?: string;
+  main_information?: string;
+  important_names?: string[];
+  dates?: string[];
+  numbers?: string[];
+  key_points?: string[];
+  missing_or_unreadable_information?: string[];
+  ai_summary?: string;
+  facts_vs_interpretation_note?: string;
+  visual_inconsistencies?: string[];
+  editing_indicators?: string[];
+  authenticity_assessment?: GeminiAuthenticityAssessment;
+  limitations_disclaimer?: string;
+}
+
 export interface VideoForensicsResult {
   is_video: boolean;
   duration_seconds: number;
@@ -534,6 +657,7 @@ export interface VideoForensicsResult {
   temporal_consistency_score: number;
   findings: string[];
   sampled_frames: VideoFrameSample[];
+  gemini_analysis?: GeminiAnalysisResult | null;
 }
 
 export interface IdentityCrossCheckResult {
@@ -556,7 +680,7 @@ export interface OCRTextBlock {
 export interface OCRResult {
   extracted_text: string;
   character_count: number;
-  detected_fields: Record<string, string>;
+  detected_fields: Record<string, any>;
   text_blocks: OCRTextBlock[];
   language: string;
   document_summary: string;
@@ -597,6 +721,7 @@ export interface MediaAnalysisReport {
   identity_crosscheck?: IdentityCrossCheckResult | null;
   summary_findings: string[];
   recommended_next_steps?: string[];
+  gemini_analysis?: GeminiAnalysisResult | null;
   limitations_disclaimer: string;
   created_at: string;
   review_status: 'PENDING' | 'CONFIRMED_GENUINE' | 'CONFIRMED_MANIPULATED' | 'FLAGGED_SUSPICIOUS' | 'DISMISSED';
@@ -605,6 +730,7 @@ export interface MediaAnalysisReport {
   reviewed_at?: string | null;
   audit_block_index?: number | null;
   audit_block_hash?: string | null;
+  owner_uid?: string | null;
 }
 
 export interface MediaJobInfo {

@@ -1,6 +1,86 @@
 import React from 'react';
-import { RiskTier, ReviewAction } from '../../types';
-import { ShieldCheck, ShieldAlert, AlertTriangle, Clock, CheckCircle2, XCircle, ArrowUpRight } from 'lucide-react';
+import { CaseRecord, RiskTier, ReviewAction } from '../../types';
+import { ShieldAlert, AlertTriangle, Clock, CheckCircle2, FileWarning } from 'lucide-react';
+
+export type CaseQueueStatus =
+  | 'CONSISTENT_LOW_RISK'
+  | 'FLAGGED_REVIEW_REQUIRED'
+  | 'INCOMPLETE_REVIEW_REQUIRED';
+
+export function getCaseQueueStatus(c: CaseRecord): CaseQueueStatus {
+  const idVer = c.identity_verification;
+  if (
+    c.status === 'REQUEST_ADDITIONAL_EVIDENCE' ||
+    !c.assessment ||
+    (idVer && (idVer.missing_fields_count > 0 || idVer.inconclusive_fields_count > 0))
+  ) {
+    return 'INCOMPLETE_REVIEW_REQUIRED';
+  }
+
+  const tier = c.assessment?.risk_tier as string | undefined;
+  const isLowTier = tier === 'LOW_RISK_FAST_TRACK' || tier === 'LOW_RISK_CLEAR';
+
+  if (
+    c.status === 'REJECTED' ||
+    c.status === 'ESCALATED' ||
+    c.assessment?.human_review_required ||
+    tier === 'HIGH_RISK_FLAG' ||
+    tier === 'CRITICAL_ANOMALY' ||
+    tier === 'MODERATE_RISK_REVIEW' ||
+    (idVer && (idVer.mismatched_fields_count > 0 || (idVer.contradictions?.length ?? 0) > 0)) ||
+    (c.status === 'PENDING' && !isLowTier)
+  ) {
+    return 'FLAGGED_REVIEW_REQUIRED';
+  }
+
+  return 'CONSISTENT_LOW_RISK';
+}
+
+interface CaseQueueStatusPillProps {
+  status: CaseQueueStatus;
+  size?: 'sm' | 'md';
+}
+
+export const CaseQueueStatusPill: React.FC<CaseQueueStatusPillProps> = ({
+  status,
+  size = 'sm'
+}) => {
+  const sizeClasses = size === 'sm' ? 'text-[10px] px-2.5 py-0.5 gap-1' : 'text-xs px-3 py-1 gap-1.5';
+
+  switch (status) {
+    case 'CONSISTENT_LOW_RISK':
+      return (
+        <span
+          data-status-pill="CONSISTENT_LOW_RISK"
+          className={`inline-flex items-center font-extrabold font-mono rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] whitespace-nowrap ${sizeClasses}`}
+        >
+          <CheckCircle2 className="w-3 h-3 shrink-0" />
+          <span>CONSISTENT_LOW_RISK</span>
+        </span>
+      );
+    case 'INCOMPLETE_REVIEW_REQUIRED':
+      return (
+        <span
+          data-status-pill="INCOMPLETE_REVIEW_REQUIRED"
+          className={`inline-flex items-center font-extrabold font-mono rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] whitespace-nowrap ${sizeClasses}`}
+        >
+          <FileWarning className="w-3 h-3 shrink-0" />
+          <span>INCOMPLETE_REVIEW_REQUIRED</span>
+        </span>
+      );
+    case 'FLAGGED_REVIEW_REQUIRED':
+    default:
+      return (
+        <span
+          data-status-pill="FLAGGED_REVIEW_REQUIRED"
+          className={`inline-flex items-center font-extrabold font-mono rounded-full bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] whitespace-nowrap ${sizeClasses}`}
+        >
+          <AlertTriangle className="w-3 h-3 shrink-0" />
+          <span>FLAGGED_REVIEW_REQUIRED</span>
+        </span>
+      );
+  }
+};
 
 interface TierBadgeProps {
   tier: RiskTier;
@@ -18,29 +98,29 @@ export const TierBadge: React.FC<TierBadgeProps> = ({ tier, size = 'md', showIco
   switch (tier) {
     case 'LOW_RISK_FAST_TRACK':
       return (
-        <span className={`inline-flex items-center font-semibold rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 ${sizeClasses}`}>
-          {showIcon && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />}
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          {showIcon && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
           Low Risk (Fast Track)
         </span>
       );
     case 'MODERATE_RISK_REVIEW':
       return (
-        <span className={`inline-flex items-center font-semibold rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 ${sizeClasses}`}>
-          {showIcon && <Clock className="w-3.5 h-3.5 text-cyan-300" />}
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          {showIcon && <Clock className="w-3.5 h-3.5 shrink-0" />}
           Moderate Risk (Review)
         </span>
       );
     case 'HIGH_RISK_FLAG':
       return (
-        <span className={`inline-flex items-center font-semibold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 ${sizeClasses}`}>
-          {showIcon && <AlertTriangle className="w-3.5 h-3.5 text-amber-300" />}
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          {showIcon && <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
           High Risk (Flag)
         </span>
       );
     case 'CRITICAL_ANOMALY':
       return (
-        <span className={`inline-flex items-center font-semibold rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 ${sizeClasses}`}>
-          {showIcon && <ShieldAlert className="w-3.5 h-3.5 text-rose-300" />}
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          {showIcon && <ShieldAlert className="w-3.5 h-3.5 shrink-0" />}
           Critical Anomaly
         </span>
       );
@@ -60,36 +140,36 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md' })
   switch (status) {
     case 'APPROVED':
       return (
-        <span className={`inline-flex items-center font-medium rounded-full bg-emerald-950/70 text-emerald-300 border border-emerald-500/30 ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse" />
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta)] mr-1.5 shrink-0" />
           Approved
         </span>
       );
     case 'REJECTED':
       return (
-        <span className={`inline-flex items-center font-medium rounded-full bg-rose-950/70 text-rose-300 border border-rose-500/30 ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-rose-400 mr-1.5" />
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta-text)] mr-1.5 shrink-0" />
           Rejected
         </span>
       );
     case 'ESCALATED':
       return (
-        <span className={`inline-flex items-center font-medium rounded-full bg-amber-950/70 text-amber-300 border border-amber-500/30 ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5" />
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-warning-text)] mr-1.5 shrink-0" />
           Escalated
         </span>
       );
     case 'REQUEST_ADDITIONAL_EVIDENCE':
       return (
-        <span className={`inline-flex items-center font-medium rounded-full bg-purple-950/70 text-purple-300 border border-purple-500/30 ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-purple-400 mr-1.5" />
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-warning-text)] mr-1.5 shrink-0" />
           Evidence Req.
         </span>
       );
     default:
       return (
-        <span className={`inline-flex items-center font-medium rounded-full bg-slate-800/80 text-slate-300 border border-slate-700 ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 animate-ping" />
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-bg)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta)] mr-1.5 animate-pulse shrink-0" />
           Pending Review
         </span>
       );
@@ -104,37 +184,37 @@ export const ModuleStatusBadge: React.FC<ModuleStatusBadgeProps> = ({ status }) 
   switch (status) {
     case 'Online':
       return (
-        <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 shadow-[0_0_8px_#18D6A0]" />
+        <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta)] mr-1.5" />
           Online
         </span>
       );
     case 'Experimental':
       return (
-        <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">
-          <span className="w-1.5 h-1.5 rounded-full bg-purple-400 mr-1.5 shadow-[0_0_8px_#7965FF]" />
+        <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--tx-surface)] text-[var(--tx-text)] border border-[var(--tx-border)]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta)] mr-1.5" />
           Experimental
         </span>
       );
     case 'Standby':
       return (
-        <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 mr-1.5" />
+        <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--tx-bg)] text-[var(--tx-text)] border border-[var(--tx-border)]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-warning)] mr-1.5" />
           Standby
         </span>
       );
     case 'Not configured':
     case 'Unavailable':
       return (
-        <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5" />
-          Not configured
+        <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full tx-badge-warning">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-warning-text)] mr-1.5" />
+          UNAVAILABLE
         </span>
       );
     default:
       return (
-        <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-700/30 text-slate-400 border border-slate-700/50">
-          <span className="w-1.5 h-1.5 rounded-full bg-slate-500 mr-1.5" />
+        <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--tx-bg)] text-[var(--tx-muted)] border border-[var(--tx-border)]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-muted)] mr-1.5" />
           Offline
         </span>
       );

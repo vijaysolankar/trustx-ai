@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import { GlassCard } from '../ui/GlassCard';
 import { Users, CheckCircle2, ShieldAlert, Clock, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 
@@ -24,43 +25,45 @@ export const MetricCard: React.FC<MetricCardProps> = ({
 }) => {
   const config = {
     total: {
-      icon: <Users className="w-5 h-5 text-[#21D4FD]" />,
-      iconBg: 'bg-[#1687FF]/20 border border-[#1687FF]/40',
-      valueColor: 'text-text-primary',
-      accentGlow: 'hover:border-primary/50'
+      icon: <Users className="w-5 h-5" />,
+      iconBg: 'bg-[var(--tx-bg)] text-[var(--tx-cta)] border border-[var(--tx-border)]',
+      valueColor: 'text-[var(--tx-text)]'
     },
     verified: {
-      icon: <CheckCircle2 className="w-5 h-5 text-emerald-400" />,
-      iconBg: 'bg-emerald-500/20 border border-emerald-500/40',
-      valueColor: 'text-emerald-400',
-      accentGlow: 'hover:border-emerald-500/50'
+      icon: <CheckCircle2 className="w-5 h-5" />,
+      iconBg: 'bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]',
+      valueColor: 'text-[var(--tx-text)]'
     },
     flagged: {
-      icon: <ShieldAlert className="w-5 h-5 text-rose-400" />,
-      iconBg: 'bg-rose-500/20 border border-rose-500/40',
-      valueColor: 'text-rose-400',
-      accentGlow: 'hover:border-rose-500/50'
+      icon: <ShieldAlert className="w-5 h-5" />,
+      iconBg: 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)]',
+      valueColor: 'text-[var(--tx-cta)]'
     },
     pending: {
-      icon: <Clock className="w-5 h-5 text-amber-400" />,
-      iconBg: 'bg-amber-500/20 border border-amber-500/40',
-      valueColor: 'text-amber-400',
-      accentGlow: 'hover:border-amber-500/50'
+      icon: <Clock className="w-5 h-5" />,
+      iconBg: 'bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)]',
+      valueColor: 'text-[var(--tx-text)]'
     }
   }[type];
 
   return (
-    <GlassCard
-      variant="interactive"
-      onClick={onClick}
-      className={`p-4 md:p-5 flex flex-col justify-between ${config.accentGlow}`}
+    <motion.div
+      whileHover={{ y: -2, scale: 1.01 }}
+      whileTap={{ scale: 0.99 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+      className="h-full"
     >
-      <div className="flex items-start justify-between">
-        <div>
-          <span className="text-xs font-semibold text-text-secondary tracking-wide uppercase">
+      <GlassCard
+        variant="interactive"
+        onClick={onClick}
+        className="p-4 md:p-5 h-full flex flex-col justify-between"
+      >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <span className="text-xs font-bold text-[var(--tx-muted)] tracking-wide uppercase block truncate">
             {title}
           </span>
-          <div className={`text-2xl md:text-3xl font-extrabold mt-1.5 ${config.valueColor} tracking-tight`}>
+          <div className={`text-2xl md:text-3xl font-extrabold mt-1.5 ${config.valueColor} tracking-tight truncate`}>
             {value}
           </div>
         </div>
@@ -70,13 +73,13 @@ export const MetricCard: React.FC<MetricCardProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-glass-border/40 text-xs">
-        <span className="text-text-secondary text-[11px] truncate">{subtitle}</span>
+      <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-[var(--tx-border)] text-xs">
+        <span className="text-[var(--tx-muted)] text-[11px] min-w-0 truncate">{subtitle}</span>
 
         {trend && (
           <span
-            className={`flex items-center gap-0.5 text-[11px] font-semibold ${
-              trend.isPositive ? 'text-emerald-400' : 'text-rose-400'
+            className={`flex items-center gap-0.5 text-[11px] font-bold shrink-0 whitespace-nowrap ${
+              trend.isPositive ? 'text-[var(--tx-text)]' : 'text-[var(--tx-cta)]'
             }`}
           >
             {trend.isPositive ? (
@@ -88,6 +91,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
           </span>
         )}
       </div>
-    </GlassCard>
+      </GlassCard>
+    </motion.div>
   );
 };

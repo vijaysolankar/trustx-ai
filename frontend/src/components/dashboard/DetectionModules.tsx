@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { GlassCard } from '../ui/GlassCard';
 import { ModuleStatusBadge } from '../ui/StatusBadge';
 import {
@@ -11,8 +11,7 @@ import {
   Activity,
   Award,
   Zap,
-  CheckCircle2,
-  AlertCircle
+  CheckCircle2
 } from 'lucide-react';
 import { DetectionModule } from '../../types';
 
@@ -22,8 +21,6 @@ interface DetectionModulesProps {
 }
 
 export const DetectionModules: React.FC<DetectionModulesProps> = ({ modules: initialModules, onModuleClick }) => {
-  const [selectedModule, setSelectedModule] = useState<DetectionModule | null>(null);
-
   const defaultModules: DetectionModule[] = [
     {
       id: 'doc-forensics',
@@ -162,87 +159,83 @@ export const DetectionModules: React.FC<DetectionModulesProps> = ({ modules: ini
   const modules = initialModules && initialModules.length > 0 ? initialModules : defaultModules;
 
   const getModuleIcon = (id: string) => {
+    const cls = 'w-4 h-4 text-[var(--tx-cta)]';
     switch (id) {
       case 'doc-forensics':
-        return <FileSearch className="w-4 h-4 text-[#21D4FD]" />;
-      case 'face-match':
-        return <ScanFace className="w-4 h-4 text-primary" />;
-      case 'liveness':
-        return <Eye className="w-4 h-4 text-emerald-400" />;
       case 'doc-ocr':
-        return <FileSearch className="w-4 h-4 text-cyan-300" />;
+        return <FileSearch className={cls} />;
+      case 'face-match':
+        return <ScanFace className={cls} />;
+      case 'liveness':
+        return <Eye className={cls} />;
       case 'image-analysis':
-        return <ImageIcon className="w-4 h-4 text-purple-400" />;
+        return <ImageIcon className={cls} />;
       case 'deepfake':
-        return <ShieldAlert className="w-4 h-4 text-rose-400" />;
+        return <ShieldAlert className={cls} />;
       case 'voice':
-        return <Mic className="w-4 h-4 text-purple-300" />;
+        return <Mic className={cls} />;
       case 'behavior':
-        return <Activity className="w-4 h-4 text-amber-400" />;
-      case 'xai':
-        return <Zap className="w-4 h-4 text-[#21D4FD]" />;
+        return <Activity className={cls} />;
       case 'audit-ledger':
-        return <CheckCircle2 className="w-4 h-4 text-emerald-400" />;
+        return <CheckCircle2 className={cls} />;
       case 'digilocker':
-        return <Award className="w-4 h-4 text-amber-300" />;
+        return <Award className={cls} />;
       default:
-        return <Zap className="w-4 h-4 text-primary" />;
+        return <Zap className={cls} />;
     }
   };
 
   return (
     <GlassCard className="p-5 md:p-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-text-primary">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-bold text-[var(--tx-text)]">
               Active Detection Modules
             </h3>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap">
               {modules.filter((m) => m.status === 'Online').length}/{modules.length} Operational
             </span>
           </div>
-          <p className="text-[11px] text-text-secondary mt-0.5">
+          <p className="text-[11px] text-[var(--tx-muted)] mt-0.5">
             Transparent operational telemetry for multi-modal forensic inspection engines
           </p>
         </div>
 
-        <span className="text-[11px] text-text-secondary">
-          Mean Latency: <strong className="text-emerald-400">224ms</strong>
+        <span className="text-[11px] text-[var(--tx-muted)] shrink-0">
+          Mean Latency: <strong className="text-[var(--tx-text)]">224ms</strong>
         </span>
       </div>
 
-      {/* Modules Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {modules.map((mod) => (
           <div
             key={mod.id}
             onClick={() => onModuleClick && onModuleClick(mod)}
-            className="p-3.5 rounded-xl bg-[#06101F]/60 border border-glass-border hover:border-[#21D4FD]/40 hover:bg-glass-hover/40 transition-all duration-200 cursor-pointer flex flex-col justify-between group"
+            className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] hover:bg-[var(--tx-highlight)] transition-all duration-200 cursor-pointer flex flex-col justify-between group"
           >
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <div className="w-7 h-7 rounded-lg bg-[#0A1930] flex items-center justify-center border border-glass-border group-hover:scale-105 transition-transform">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="w-7 h-7 rounded-lg bg-[var(--tx-surface)] flex items-center justify-center border border-[var(--tx-border)] shrink-0 group-hover:scale-105 transition-transform">
                   {getModuleIcon(mod.id)}
                 </div>
                 <ModuleStatusBadge status={mod.status} />
               </div>
 
-              <h4 className="text-xs font-bold text-text-primary group-hover:text-[#21D4FD] transition-colors leading-tight">
+              <h4 className="text-xs font-bold text-[var(--tx-text)] leading-tight">
                 {mod.name}
               </h4>
-              <p className="text-[10px] text-text-secondary mt-1 line-clamp-2 leading-relaxed">
+              <p className="text-[10px] text-[var(--tx-muted)] mt-1 line-clamp-2 leading-relaxed">
                 {mod.description}
               </p>
             </div>
 
-            <div className="mt-3 pt-2.5 border-t border-glass-border/40 flex items-center justify-between text-[10px]">
-              <span className="text-text-secondary">
-                Latency: <strong className="text-text-primary">{mod.latency}</strong>
+            <div className="mt-3 pt-2.5 border-t border-[var(--tx-border)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px]">
+              <span className="text-[var(--tx-muted)] shrink-0">
+                Latency: <strong className="text-[var(--tx-text)]">{mod.latency}</strong>
               </span>
-              <span className="text-text-secondary">
-                Acc: <strong className="text-emerald-400">{mod.accuracy}</strong>
+              <span className="text-[var(--tx-muted)] truncate min-w-0">
+                Acc: <strong className="text-[var(--tx-text)]">{mod.accuracy}</strong>
               </span>
             </div>
           </div>

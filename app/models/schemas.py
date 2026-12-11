@@ -232,6 +232,7 @@ class CaseRecord(BaseModel):
     decision_timestamp: Optional[str] = None
     document_image_url: Optional[str] = None
     selfie_image_url: Optional[str] = None
+    owner_uid: Optional[str] = None
 
 class AuditBlock(BaseModel):
     index: int
@@ -401,6 +402,7 @@ class DocumentAnalysisResponse(BaseModel):
     structure_findings: Dict[str, Any]
     image_forensics: Dict[str, Any]
     ocr_findings: Dict[str, Any]
+    document_understanding: Optional[Dict[str, Any]] = None
     source_verification: Dict[str, Any]
     findings: List[DocumentAnalysisFinding]
     ela_heatmap_base64: Optional[str] = None
@@ -409,6 +411,7 @@ class DocumentAnalysisResponse(BaseModel):
     limitations_disclaimer: str
     model_version: str
     analyzed_at: str
+    owner_uid: Optional[str] = None
 
 class CrossFieldVerifyRequest(BaseModel):
     applicant_name: str
@@ -518,6 +521,7 @@ class VideoForensicsResult(BaseModel):
     temporal_consistency_score: float = Field(..., ge=0.0, le=100.0, description="Inter-frame motion & spectral continuity score")
     findings: List[str] = Field(default_factory=list, description="Video forensics observations")
     sampled_frames: List[VideoFrameSample] = Field(default_factory=list, description="Sampled frame metrics and markers")
+    gemini_analysis: Optional[Dict[str, Any]] = Field(default=None, description="Gemini multimodal video analysis")
 
 class IdentityCrossCheckResult(BaseModel):
     applicant_name: Optional[str] = None
@@ -576,6 +580,7 @@ class MediaAnalysisReport(BaseModel):
     identity_crosscheck: Optional[IdentityCrossCheckResult] = None
     summary_findings: List[str] = Field(default_factory=list)
     recommended_next_steps: List[str] = Field(default_factory=list)
+    gemini_analysis: Optional[Dict[str, Any]] = Field(default=None, description="Gemini AI structured image/video/document analysis")
     limitations_disclaimer: str = Field(
         default="Notice: Media authenticity assessments are probabilistic and multi-factor. Never treat forensic scores as 100% conclusive or label an entity fraudulent solely based on automated model inference. Manual officer review is required for escalated cases."
     )
@@ -586,6 +591,7 @@ class MediaAnalysisReport(BaseModel):
     reviewed_at: Optional[str] = None
     audit_block_index: Optional[int] = None
     audit_block_hash: Optional[str] = None
+    owner_uid: Optional[str] = Field(default=None, description="Authenticated Firebase UID or officer ID owning this report")
 
 class MediaJobInfo(BaseModel):
     job_id: str
@@ -594,6 +600,7 @@ class MediaJobInfo(BaseModel):
     current_step: str = Field(default="Initialized")
     error_message: Optional[str] = None
     report_id: Optional[str] = None
+    owner_uid: Optional[str] = None
     created_at: str
     updated_at: str
 

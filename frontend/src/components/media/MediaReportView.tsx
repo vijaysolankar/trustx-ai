@@ -1,45 +1,42 @@
 import React, { useState, useEffect } from 'react';
 import {
-  ShieldCheck,
-  ShieldAlert,
-  AlertTriangle,
-  FileCheck,
   FileDown,
   Layers,
   Cpu,
   Fingerprint,
   Video,
-  Clock,
-  Sparkles,
-  Info,
   CheckCircle2,
-  XCircle,
-  Hash,
   Database,
   ArrowLeft,
   UserCheck,
-  Share2,
   Eye,
-  SlidersHorizontal,
   ChevronDown,
   ChevronUp,
   FileText,
   Scan,
-  Lock
+  Lock,
+  Sparkles,
+  Copy,
+  RefreshCw,
+  AlertTriangle
 } from 'lucide-react';
-import { MediaAnalysisReport, MediaCategory } from '../../types';
+import { MediaAnalysisReport, GeminiAnalysisResult } from '../../types';
 import { getMediaReportPdfUrl, reviewMediaReport, getCustomApiUrl } from '../../api';
 
 interface MediaReportViewProps {
   report: MediaAnalysisReport;
+  officerName?: string;
   onBack?: () => void;
+  onReprocess?: () => void;
   onUpdated?: (updated: MediaAnalysisReport) => void;
   onNotify?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const MediaReportView: React.FC<MediaReportViewProps> = ({
   report: initialReport,
+  officerName,
   onBack,
+  onReprocess,
   onUpdated,
   onNotify
 }) => {
@@ -53,16 +50,56 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
   const [reviewAction, setReviewAction] = useState<
     'CONFIRMED_GENUINE' | 'CONFIRMED_MANIPULATED' | 'FLAGGED_SUSPICIOUS' | 'DISMISSED'
   >('CONFIRMED_GENUINE');
-  const [reviewerName, setReviewerName] = useState('Officer Aria Chen');
+  const [reviewerName, setReviewerName] = useState(officerName || 'TrustX Reviewer');
   const [reviewNotes, setReviewNotes] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
-  const [expandedSection, setExpandedSection] = useState<'ai' | 'manip' | 'prov' | 'video' | 'summary' | 'ocr' | null>('ai');
+  const [expandedSection, setExpandedSection] = useState<'gemini' | 'ai' | 'manip' | 'prov' | 'video' | 'summary' | 'ocr' | null>('gemini');
+
+  const geminiAnalysis: GeminiAnalysisResult | null =
+    report.gemini_analysis ||
+    report.ai_detection?.calibration_info?.gemini_analysis ||
+    (report.ocr_result?.detected_fields?._gemini_analysis as GeminiAnalysisResult | undefined) ||
+    report.video_forensics?.gemini_analysis ||
+    null;
+
+  const understanding = report.ocr_result?.detected_fields?._understanding as Record<string, any> | undefined;
+  const pagePreviews: string[] = Array.isArray(report.ocr_result?.detected_fields?._page_previews)
+    ? report.ocr_result!.detected_fields._page_previews
+    : [];
+  const pageResults: Array<Record<string, any>> = Array.isArray(report.ocr_result?.detected_fields?._page_results)
+    ? report.ocr_result!.detected_fields._page_results
+    : [];
+  const ocrEngineUsed: string =
+    String(report.ocr_result?.detected_fields?._ocr_engine || '').trim() ||
+    (report.ocr_result?.ocr_available ? 'OCR Engine Active' : 'Text Layer / Fallback');
+
+  const copyTextToClipboard = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify?.('success', 'Copied', `${label} copied to clipboard.`);
+    } catch {
+      onNotify?.('warning', 'Copy Notice', 'Clipboard permission unavailable in this browser context.');
+    }
+  };
+
+  const handleDownloadJsonReport = () => {
+    try {
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `TrustX_Analysis_${report.report_id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      handleDownloadPdf();
+    }
+  };
 
   const {
     report_id,
     dt_id,
     filename,
-    media_type,
     file_format,
     file_size_bytes,
     primary_category,
@@ -73,7 +110,6 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
     manipulation_detection,
     provenance,
     video_forensics,
-    identity_crosscheck,
     summary_findings,
     limitations_disclaimer,
     created_at,
@@ -116,75 +152,92 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
     }
   };
 
-  // Color theme based on primary category
-  const isSynthetic = primary_category.includes('AI-Generated') || primary_category.includes('Synthetic');
   const isManipulated = primary_category.includes('Manipulated') || primary_category.includes('Edited');
   const isCamera = primary_category.includes('Camera-Captured') || primary_category.includes('Original');
 
-  const categoryColorClass = isSynthetic
-    ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
-    : isManipulated
-    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+  const categoryColorClass = isManipulated
+    ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border-[var(--tx-border)]'
     : isCamera
-    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-    : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+    ? 'bg-[var(--tx-highlight)] text-[var(--tx-text)] border-[var(--tx-border)]'
+    : 'tx-badge-warning';
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
       {/* Top Navigation & Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           {onBack && (
             <button
+              type="button"
               onClick={onBack}
-              className="p-2 rounded-xl glass-card text-text-secondary hover:text-white hover:border-[#21D4FD]/50 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+              className="p-2 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shrink-0"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 shrink-0" />
               Back
             </button>
           )}
 
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-bold text-[#21D4FD] bg-cyan-500/10 px-2.5 py-1 rounded-lg border border-cyan-500/30">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs font-bold text-[var(--tx-text)] bg-[var(--tx-highlight)] px-2.5 py-1 rounded-lg border border-[var(--tx-border)] shrink-0">
                 {dt_id}
               </span>
-              <span className="text-xs text-text-secondary font-mono">
+              <span className="text-xs text-[var(--tx-muted)] font-mono truncate">
                 {report_id}
               </span>
             </div>
-            <p className="text-xs text-text-secondary mt-1">
-              Asset: <span className="text-white font-semibold">{filename}</span> ({(file_size_bytes / 1024).toFixed(0)} KB • {file_format}) • {created_at}
+            <p className="text-xs text-[var(--tx-muted)] mt-1 break-words">
+              Asset: <span className="text-[var(--tx-text)] font-bold break-all">{filename}</span> ({(file_size_bytes / 1024).toFixed(0)} KB • {file_format}) • {created_at}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+          {onReprocess && (
+            <button
+              type="button"
+              onClick={onReprocess}
+              className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] transition-colors text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4 text-[var(--tx-cta)] shrink-0" />
+              Reprocess
+            </button>
+          )}
+
           <button
-            onClick={handleDownloadPdf}
-            className="px-3.5 py-2 rounded-xl glass-card text-white hover:border-[#21D4FD]/50 transition-colors text-xs font-bold flex items-center gap-1.5 shadow-md"
+            type="button"
+            onClick={handleDownloadJsonReport}
+            className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] transition-colors text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
-            <FileDown className="w-4 h-4 text-[#21D4FD]" />
-            Download Signed PDF
+            <FileDown className="w-4 h-4 text-[var(--tx-cta)] shrink-0" />
+            Download Report
           </button>
 
           <button
-            onClick={() => setIsReviewModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1687FF] to-[#21D4FD] text-slate-950 font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-lg"
+            type="button"
+            onClick={handleDownloadPdf}
+            className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] transition-colors text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
-            <UserCheck className="w-4 h-4" />
+            <FileDown className="w-4 h-4 text-[var(--tx-cta)] shrink-0" />
+            PDF
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsReviewModalOpen(true)}
+            className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl tx-btn-primary text-xs flex items-center gap-1.5 shadow-md cursor-pointer"
+          >
+            <UserCheck className="w-4 h-4 shrink-0" />
             Adjudicate Report
           </button>
         </div>
       </div>
 
       {/* Primary Verdict & Trust Score Hero */}
-      <div className="glass-panel p-6 rounded-2xl border border-glass-border shadow-glass">
+      <div className="glass-panel p-6 rounded-2xl border border-[var(--tx-border)] shadow-glass">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-          
-          {/* Trust Score Gauge */}
-          <div className="md:col-span-4 flex flex-col items-center justify-center p-4 rounded-xl bg-slate-900/60 border border-glass-border text-center">
-            <span className="text-[10px] uppercase font-bold text-text-secondary tracking-widest mb-1">
+          <div className="md:col-span-4 flex flex-col items-center justify-center p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-center">
+            <span className="text-[10px] uppercase font-bold text-[var(--tx-muted)] tracking-widest mb-1">
               Digital Trust Score
             </span>
             <div className="relative w-28 h-28 flex items-center justify-center">
@@ -193,7 +246,8 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                   cx="50"
                   cy="50"
                   r="42"
-                  stroke="rgba(255,255,255,0.08)"
+                  stroke="var(--tx-border)"
+                  strokeOpacity="0.25"
                   strokeWidth="8"
                   fill="transparent"
                 />
@@ -201,7 +255,7 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                   cx="50"
                   cy="50"
                   r="42"
-                  stroke={trust_score >= 75 ? '#10b981' : trust_score >= 50 ? '#f59e0b' : '#ef4444'}
+                  stroke={trust_score >= 75 ? 'var(--tx-highlight)' : trust_score >= 50 ? 'var(--tx-warning)' : 'var(--tx-cta)'}
                   strokeWidth="8"
                   strokeDasharray={`${(trust_score / 100) * 264} 264`}
                   strokeLinecap="round"
@@ -210,26 +264,25 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-3xl font-extrabold text-white tracking-tight">{trust_score}</span>
-                <span className="text-[10px] text-text-secondary font-semibold">/ 100</span>
+                <span className="text-3xl font-extrabold text-[var(--tx-text)] tracking-tight">{trust_score}</span>
+                <span className="text-[10px] text-[var(--tx-muted)] font-semibold">/ 100</span>
               </div>
             </div>
 
-            <span className={`mt-3 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+            <span className={`mt-3 px-2.5 py-1 rounded-full text-[10px] font-bold border border-[var(--tx-border)] ${
               risk_tier === 'LOW_RISK_FAST_TRACK'
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                ? 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
                 : risk_tier === 'MODERATE_RISK_REVIEW'
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-                : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                ? 'tx-badge-warning'
+                : 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
             }`}>
               {risk_tier.replace(/_/g, ' ')}
             </span>
           </div>
 
-          {/* Primary Category Banner & Multi-flags */}
           <div className="md:col-span-8 space-y-4">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary block mb-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--tx-muted)] block mb-1">
                 Primary Authenticity Determination
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -237,15 +290,14 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                   {primary_category}
                 </span>
 
-                <span className="px-2.5 py-1 rounded-lg text-xs font-semibold glass-card text-text-secondary border border-glass-border">
-                  Status: <strong className="text-white">{review_status}</strong>
+                <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--tx-bg)] text-[var(--tx-muted)] border border-[var(--tx-border)]">
+                  Status: <strong className="text-[var(--tx-text)]">{review_status}</strong>
                 </span>
               </div>
             </div>
 
-            {/* Non-Exclusive Multi-Category Flags */}
             <div>
-              <span className="text-[10px] font-semibold text-text-secondary block mb-1.5">
+              <span className="text-[10px] font-semibold text-[var(--tx-muted)] block mb-1.5">
                 Multi-Label Classification Flags (Non-Mutually Exclusive):
               </span>
               <div className="flex flex-wrap gap-2">
@@ -253,21 +305,20 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                   multi_category_flags.map((flag, idx) => (
                     <span
                       key={idx}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700/80 flex items-center gap-1.5"
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--tx-bg)] text-[var(--tx-text)] border border-[var(--tx-border)] flex items-center gap-1.5"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#21D4FD]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta)]" />
                       {flag}
                     </span>
                   ))
                 ) : (
-                  <span className="text-xs text-text-secondary italic">None declared</span>
+                  <span className="text-xs text-[var(--tx-muted)] italic">None declared</span>
                 )}
               </div>
             </div>
 
-            {/* Reviewer note if present */}
             {review_notes && (
-              <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-xs text-cyan-200">
+              <div className="p-3 rounded-xl bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs text-[var(--tx-text)]">
                 <span className="font-bold block mb-0.5">Officer Adjudication Note ({reviewed_by || 'Officer'}):</span>
                 {review_notes}
               </div>
@@ -276,16 +327,191 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
         </div>
       </div>
 
-      {/* 5 FORENSIC DIMENSIONS & DEFENSIBLE STATUS */}
-      <div className="glass-panel p-5 rounded-2xl border border-glass-border shadow-glass space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-glass-border/40 pb-3">
+      {/* GEMINI AI MULTIMODAL & CONTENT INTELLIGENCE */}
+      {geminiAnalysis && (
+        <div
+          data-testid="gemini-analysis-panel"
+          className="glass-panel rounded-2xl border border-[var(--tx-border)] overflow-hidden shadow-glass"
+        >
+          <div
+            onClick={() => setExpandedSection(expandedSection === 'gemini' ? null : 'gemini')}
+            className="p-5 flex items-center justify-between cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-cta)]">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[var(--tx-text)] flex flex-wrap items-center gap-2">
+                  Gemini AI Media &amp; Content Analysis
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] font-mono">
+                    {geminiAnalysis.gemini_available ? geminiAnalysis.model || 'Gemini AI Active' : 'Grounded Local Fallback'}
+                  </span>
+                </h3>
+                <p className="text-xs text-[var(--tx-muted)] mt-0.5">
+                  AI content summary, extracted entities, timestamped visual observations, and honest authenticity indicators.
+                </p>
+              </div>
+            </div>
+            {expandedSection === 'gemini' ? (
+              <ChevronUp className="w-5 h-5 text-[var(--tx-muted)]" />
+            ) : (
+              <ChevronDown className="w-5 h-5 text-[var(--tx-muted)]" />
+            )}
+          </div>
+
+          {expandedSection === 'gemini' && (
+            <div className="p-5 pt-0 border-t border-[var(--tx-border)] space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-4">
+                {(geminiAnalysis.description || geminiAnalysis.video_summary || geminiAnalysis.document_overview) && (
+                  <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-1.5">
+                    <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider block">
+                      AI Content Overview
+                    </span>
+                    <p className="text-xs text-[var(--tx-text)] leading-relaxed">
+                      {geminiAnalysis.video_summary || geminiAnalysis.description || geminiAnalysis.document_overview}
+                    </p>
+                    {geminiAnalysis.ai_summary && geminiAnalysis.ai_summary !== geminiAnalysis.document_overview && (
+                      <p className="text-[11px] text-[var(--tx-muted)] leading-relaxed border-t border-[var(--tx-border)] pt-1.5">
+                        {geminiAnalysis.ai_summary}
+                      </p>
+                    )}
+                    {geminiAnalysis.facts_vs_interpretation_note && (
+                      <p className="text-[10px] italic text-[var(--tx-muted)]">
+                        {geminiAnalysis.facts_vs_interpretation_note}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {((geminiAnalysis.objects_and_content && geminiAnalysis.objects_and_content.length > 0) ||
+                  (geminiAnalysis.scenes_and_objects && geminiAnalysis.scenes_and_objects.length > 0) ||
+                  (geminiAnalysis.key_points && geminiAnalysis.key_points.length > 0)) && (
+                  <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-2">
+                    <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider block">
+                      Detected Objects, Scenes &amp; Key Points
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        ...(geminiAnalysis.objects_and_content || []),
+                        ...(geminiAnalysis.scenes_and_objects || [])
+                      ]
+                        .slice(0, 12)
+                        .map((item, idx) => (
+                          <span
+                            key={idx}
+                            className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--tx-surface)] border border-[var(--tx-border)] text-[var(--tx-text)]"
+                          >
+                            {item}
+                          </span>
+                        ))}
+                    </div>
+                    {geminiAnalysis.key_points && geminiAnalysis.key_points.length > 0 && (
+                      <ul className="list-disc list-inside text-xs text-[var(--tx-text)] space-y-0.5">
+                        {geminiAnalysis.key_points.slice(0, 6).map((kp, i) => (
+                          <li key={i}>{kp}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {geminiAnalysis.timestamp_observations && geminiAnalysis.timestamp_observations.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-2">
+                  <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider block">
+                    Timestamped Video Observations
+                  </span>
+                  <div className="space-y-1.5">
+                    {geminiAnalysis.timestamp_observations.map((obs, idx) => (
+                      <div
+                        key={idx}
+                        className="text-xs flex flex-wrap items-start gap-2 p-2 rounded-lg bg-[var(--tx-surface)] border border-[var(--tx-border)]"
+                      >
+                        <span className="font-mono font-bold text-[var(--tx-cta)] shrink-0">
+                          {Number(obs.timestamp_sec || 0).toFixed(1)}s
+                        </span>
+                        <span className="text-[var(--tx-text)] flex-1 min-w-0">{obs.observation}</span>
+                        {obs.visible_text && (
+                          <span className="text-[10px] font-mono text-[var(--tx-muted)] block w-full">
+                            Text: {obs.visible_text}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {geminiAnalysis.authenticity_assessment && (
+                <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
+                  <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    Qualitative Authenticity Assessment (Non-Conclusive Evidence Breakdown)
+                  </span>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="p-2.5 rounded-lg bg-[var(--tx-surface)] border border-[var(--tx-border)]">
+                      <span className="font-bold text-[var(--tx-text)] block mb-1">Observed Evidence</span>
+                      <ul className="list-disc list-inside text-[11px] text-[var(--tx-muted)] space-y-0.5">
+                        {(geminiAnalysis.authenticity_assessment.observed_evidence || []).map((item, i) => (
+                          <li key={i}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-[var(--tx-surface)] border border-[var(--tx-border)]">
+                      <span className="font-bold text-[var(--tx-text)] block mb-1">Possible Manipulation Indicators</span>
+                      {geminiAnalysis.authenticity_assessment.possible_manipulation_indicators?.length ? (
+                        <ul className="list-disc list-inside text-[11px] text-[var(--tx-muted)] space-y-0.5">
+                          {geminiAnalysis.authenticity_assessment.possible_manipulation_indicators.map((item, i) => (
+                            <li key={i}>{item}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-[11px] text-[var(--tx-muted)]">No specific manipulation artifacts highlighted visually.</p>
+                      )}
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-[var(--tx-surface)] border border-[var(--tx-border)]">
+                      <span className="font-bold text-[var(--tx-text)] block mb-1">AI-Generated Assessment</span>
+                      <p className="text-[11px] text-[var(--tx-muted)]">
+                        {geminiAnalysis.authenticity_assessment.ai_generated_assessment}
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-[var(--tx-surface)] border border-[var(--tx-border)]">
+                      <span className="font-bold text-[var(--tx-text)] block mb-1">Uncertain / Inconclusive Findings</span>
+                      <ul className="list-disc list-inside text-[11px] text-[var(--tx-muted)] space-y-0.5">
+                        {(geminiAnalysis.authenticity_assessment.uncertain_or_inconclusive_findings || []).map((item, i) => (
+                          <li key={i}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  {geminiAnalysis.limitations_disclaimer && (
+                    <p className="text-[10px] italic text-[var(--tx-muted)] border-t border-[var(--tx-border)] pt-2">
+                      {geminiAnalysis.limitations_disclaimer}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 5 FORENSIC DIMENSIONS */}
+      <div className="glass-panel p-5 rounded-2xl border border-[var(--tx-border)] shadow-glass space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--tx-border)] pb-3">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary block">
-              Multi-Factor Forensic Synthesis & Content Understanding
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--tx-muted)] block">
+              Multi-Factor Forensic Synthesis &amp; Content Understanding
             </span>
             <div className="flex flex-wrap items-center gap-2 mt-1">
-              <span className="px-3 py-1 rounded-lg text-xs font-bold bg-cyan-500/10 text-[#21D4FD] border border-cyan-500/30 flex items-center gap-1.5">
-                <Scan className="w-3.5 h-3.5" />
+              <span className="px-3 py-1 rounded-lg text-xs font-bold bg-[var(--tx-bg)] text-[var(--tx-text)] border border-[var(--tx-border)] flex items-center gap-1.5">
+                <Scan className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
                 {report.visual_category || 'Category uncertain'}
                 {report.visual_category_confidence && (
                   <span className="text-[10px] opacity-80">
@@ -293,59 +519,58 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                   </span>
                 )}
               </span>
-              <span className={`px-3 py-1 rounded-lg text-xs font-bold border ${
+              <span className={`px-3 py-1 rounded-lg text-xs font-bold border border-[var(--tx-border)] ${
                 (report.defensible_status || '').includes('anomalies detected') && !(report.defensible_status || '').includes('No')
-                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-                  : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                  ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                  : 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
               }`}>
                 {report.defensible_status || 'No significant anomalies detected'}
               </span>
             </div>
           </div>
           {report.analysis_id && (
-            <span className="text-[10px] font-mono text-text-secondary">
-              Analysis ID: <strong className="text-[#21D4FD]">{report.analysis_id}</strong>
+            <span className="text-[10px] font-mono text-[var(--tx-muted)]">
+              Analysis ID: <strong className="text-[var(--tx-cta)]">{report.analysis_id}</strong>
             </span>
           )}
         </div>
 
-        {/* 5 Distinct Required Forensic Dimensions */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          <div className="p-3.5 rounded-xl bg-slate-900/60 border border-glass-border space-y-1">
-            <span className="text-[10px] uppercase font-bold text-[#21D4FD] tracking-wider block">
+          <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider block">
               1. Content Understanding
             </span>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-[var(--tx-text)] leading-relaxed">
               {report.forensic_dimensions?.content_understanding ||
                 `Asset visual classification: ${report.visual_category || 'Document'}.`}
             </p>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-900/60 border border-glass-border space-y-1">
-            <span className="text-[10px] uppercase font-bold text-cyan-400 tracking-wider block">
+          <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider block">
               2. Forensic Integrity
             </span>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-[var(--tx-text)] leading-relaxed">
               {report.forensic_dimensions?.forensic_integrity ||
                 'Error Level Analysis (ELA) and noise variance evaluated across full frame.'}
             </p>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-900/60 border border-glass-border space-y-1">
-            <span className="text-[10px] uppercase font-bold text-purple-400 tracking-wider block">
+          <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider block">
               3. AI-Generation Assessment
             </span>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-[var(--tx-text)] leading-relaxed">
               {report.forensic_dimensions?.ai_generation_assessment ||
                 'Multi-spectral 2D-FFT radial harmonic decay analysis completed.'}
             </p>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-900/60 border border-glass-border space-y-1">
-            <span className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider block">
+          <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider block">
               4. Source Verification
             </span>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-[var(--tx-text)] leading-relaxed">
               {report.forensic_dimensions?.source_verification ||
                 (provenance.has_c2pa_manifest
                   ? 'Cryptographic C2PA provenance manifest verified.'
@@ -353,22 +578,21 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
             </p>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-900/60 border border-glass-border space-y-1 md:col-span-2 lg:col-span-2">
-            <span className="text-[10px] uppercase font-bold text-amber-400 tracking-wider block">
+          <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-1 md:col-span-2 lg:col-span-2">
+            <span className="text-[10px] uppercase font-bold text-[var(--tx-cta)] tracking-wider block">
               5. Review Decision
             </span>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-[var(--tx-text)] leading-relaxed">
               {report.forensic_dimensions?.review_decision ||
                 'Automated baseline assessment completed; review guidelines applied.'}
             </p>
           </div>
         </div>
 
-        {/* Recommended Next Steps */}
         {report.recommended_next_steps && report.recommended_next_steps.length > 0 && (
-          <div className="p-3 rounded-xl bg-cyan-500/5 border border-cyan-500/20 text-xs">
-            <span className="font-bold text-[#21D4FD] block mb-1">Recommended Next Steps:</span>
-            <ul className="list-disc list-inside space-y-0.5 text-slate-300 text-[11px]">
+          <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-xs">
+            <span className="font-bold text-[var(--tx-cta)] block mb-1">Recommended Next Steps:</span>
+            <ul className="list-disc list-inside space-y-0.5 text-[var(--tx-text)] text-[11px]">
               {report.recommended_next_steps.map((step, idx) => (
                 <li key={idx}>{step}</li>
               ))}
@@ -379,77 +603,193 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
 
       {/* DOCUMENT INTELLIGENCE & OCR EXTRACTION */}
       {report.ocr_result && (
-        <div className="glass-panel rounded-2xl border border-glass-border overflow-hidden shadow-glass">
+        <div className="glass-panel rounded-2xl border border-[var(--tx-border)] overflow-hidden shadow-glass">
           <div
             onClick={() => setExpandedSection(expandedSection === 'ocr' ? null : 'ocr')}
-            className="p-5 flex items-center justify-between cursor-pointer hover:bg-slate-900/40 transition-colors"
+            className="p-5 flex items-center justify-between cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
           >
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-400">
+              <div className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-cta)]">
                 <FileText className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  Document Intelligence & OCR Text Layer
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                    {report.ocr_result.ocr_available ? 'OCR Engine Active' : 'Native Text Fallback'}
+                <h3 className="text-sm font-bold text-[var(--tx-text)] flex flex-wrap items-center gap-2">
+                  Document Intelligence &amp; OCR Text Layer
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
+                    {ocrEngineUsed}
                   </span>
                 </h3>
-                <p className="text-xs text-text-secondary">
-                  Local OCR extraction, structured field parsing, and privacy redaction.
+                <p className="text-xs text-[var(--tx-muted)]">
+                  Multi-engine OCR extraction, structured field parsing, page-wise PDF results, and privacy masking.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-mono text-blue-300">
-                {report.ocr_result.character_count} chars • {Object.keys(report.ocr_result.detected_fields || {}).length} fields
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <span className="text-xs font-mono font-bold text-[var(--tx-text)]">
+                {report.ocr_result.character_count} chars •{' '}
+                {Object.keys(report.ocr_result.detected_fields || {}).filter((k) => !k.startsWith('_')).length} fields
+                {report.ocr_result.confidence_score != null && (
+                  <> • {Number(report.ocr_result.confidence_score).toFixed(1)}% OCR conf</>
+                )}
               </span>
-              {expandedSection === 'ocr' ? <ChevronUp className="w-5 h-5 text-text-secondary" /> : <ChevronDown className="w-5 h-5 text-text-secondary" />}
+              {expandedSection === 'ocr' ? <ChevronUp className="w-5 h-5 text-[var(--tx-muted)]" /> : <ChevronDown className="w-5 h-5 text-[var(--tx-muted)]" />}
             </div>
           </div>
 
           {expandedSection === 'ocr' && (
-            <div className="p-5 pt-0 border-t border-glass-border/50 space-y-4">
-              {/* Document Summary */}
-              {report.ocr_result.document_summary && (
-                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-200 mt-4">
-                  <span className="font-bold block mb-1">Document Summary:</span>
-                  {report.ocr_result.document_summary}
+            <div className="p-5 pt-0 border-t border-[var(--tx-border)] space-y-4">
+              {report.ocr_result.confidence_score != null && (
+                <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] flex flex-wrap items-center justify-between gap-2 mt-4">
+                  <div className="text-xs text-[var(--tx-text)] font-bold">
+                    OCR Recognition Confidence ({report.ocr_result.language || 'eng'})
+                  </div>
+                  <div className="flex items-center gap-2.5 min-w-[160px]">
+                    <div className="w-28 h-2 rounded-full bg-[var(--tx-surface)] border border-[var(--tx-border)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[var(--tx-cta)]"
+                        style={{ width: `${Math.min(100, Math.max(0, Number(report.ocr_result.confidence_score)))}%` }}
+                      />
+                    </div>
+                    <span className="text-xs font-mono font-extrabold text-[var(--tx-text)]">
+                      {Number(report.ocr_result.confidence_score).toFixed(1)}%
+                    </span>
+                  </div>
                 </div>
               )}
 
-              {/* Structured Fields with Privacy Redaction */}
-              {report.ocr_result.detected_fields && Object.keys(report.ocr_result.detected_fields).length > 0 && (
-                <div className="space-y-2">
-                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                    Structured Fields Extracted (Sensitive Identifiers Redacted)
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                    {Object.entries(report.ocr_result.detected_fields).map(([k, v]) => (
-                      <div key={k} className="p-2.5 rounded-xl bg-slate-900/60 border border-glass-border">
-                        <span className="text-[10px] uppercase font-bold text-text-secondary block">
-                          {k.replace(/_/g, ' ')}
-                        </span>
-                        <span className="text-xs font-mono font-semibold text-white mt-0.5 block truncate" title={v}>
-                          {v}
-                        </span>
-                      </div>
+              {pagePreviews.length > 0 && (
+                <div className="space-y-1.5 pt-2">
+                  <span className="text-xs font-bold text-[var(--tx-text)] block">Rendered Page Previews:</span>
+                  <div className="flex gap-2 overflow-x-auto pb-2">
+                    {pagePreviews.map((src, idx) => (
+                      <img
+                        key={idx}
+                        src={src}
+                        alt={`Page ${idx + 1}`}
+                        className="h-32 w-auto rounded-lg border border-[var(--tx-border)] shrink-0 object-contain bg-white"
+                      />
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Extracted Text Snippet */}
+              {pageResults.length > 0 && (
+                <div className="space-y-2 pt-2" data-testid="media-report-page-results">
+                  <span className="text-xs font-bold text-[var(--tx-text)] block">
+                    Page-Wise PDF Extraction Results ({pageResults.length} {pageResults.length === 1 ? 'Page' : 'Pages'}):
+                  </span>
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    {pageResults.map((pg, idx) => {
+                      const pNum = pg.page_number ?? pg.pageNumber ?? idx + 1;
+                      const pMethod = pg.method === 'native_pdf_text' ? 'Native PDF Text' : pg.method === 'ocr' ? 'OCR' : (pg.method || 'Extracted');
+                      const pConf = pg.confidence;
+                      const pChars = pg.character_count ?? pg.characterCount ?? (pg.text ? String(pg.text).length : 0);
+                      return (
+                        <div key={pNum} className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-xs space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-[var(--tx-text)]">
+                              Page {pNum} <span className="text-[10px] font-mono text-[var(--tx-cta)]">({pMethod})</span>
+                            </span>
+                            <span className="text-[10px] font-mono text-[var(--tx-muted)]">
+                              {pChars} chars{pConf != null ? ` • ${Number(pConf).toFixed(1)}% conf` : ''} • {pg.status || 'completed'}
+                            </span>
+                          </div>
+                          {pg.text && (
+                            <p className="text-[11px] font-mono text-[var(--tx-muted)] whitespace-pre-wrap line-clamp-3">
+                              {String(pg.text).slice(0, 400)}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {report.ocr_result.document_summary && (
+                <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-xs text-[var(--tx-text)] mt-4">
+                  <span className="font-bold block mb-1">OCR Factual Summary:</span>
+                  {report.ocr_result.document_summary}
+                </div>
+              )}
+
+              {understanding?.extracted_fields && Array.isArray(understanding.extracted_fields) && understanding.extracted_fields.length > 0 ? (
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-[var(--tx-text)] flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
+                    Structured Fields Extracted (Sensitive Identifiers Masked • Source Provenance Retained)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                    {understanding.extracted_fields.map((item: any, idx: number) => (
+                      <div key={item.key || idx} className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] uppercase font-bold text-[var(--tx-muted)] block">
+                            {item.label || String(item.key || '').replace(/_/g, ' ')}
+                          </span>
+                          {item.confidence != null && (
+                            <span className="text-[9px] font-mono text-[var(--tx-cta)]">
+                              {Number(item.confidence).toFixed(0)}% conf
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs font-mono font-bold text-[var(--tx-text)] block truncate" title={String(item.value)}>
+                          {String(item.value)}
+                        </span>
+                        {item.source_text && (
+                          <span className="text-[9px] text-[var(--tx-muted)] block truncate" title={String(item.source_text)}>
+                            Source: {String(item.source_text)}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : report.ocr_result.detected_fields &&
+                Object.entries(report.ocr_result.detected_fields).filter(([k]) => !k.startsWith('_')).length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-[var(--tx-text)] flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
+                    Structured Fields Extracted (Sensitive Identifiers Redacted)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                    {Object.entries(report.ocr_result.detected_fields)
+                      .filter(([k]) => !k.startsWith('_'))
+                      .map(([k, v]) => {
+                        const formatted = Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v);
+                        return (
+                          <div key={k} className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                            <span className="text-[10px] uppercase font-bold text-[var(--tx-muted)] block">
+                              {k.replace(/_/g, ' ')}
+                            </span>
+                            <span className="text-xs font-mono font-bold text-[var(--tx-text)] mt-0.5 block truncate" title={formatted}>
+                              {formatted}
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
               {report.ocr_result.extracted_text && (
                 <div className="space-y-1.5">
-                  <span className="text-xs font-bold text-text-secondary block">
-                    Extracted Text Layer Preview (First 1,000 characters):
-                  </span>
-                  <pre className="p-3 rounded-xl bg-slate-950/80 border border-glass-border text-[11px] font-mono text-slate-300 max-h-48 overflow-y-auto whitespace-pre-wrap">
-                    {report.ocr_result.extracted_text.slice(0, 1000)}
-                    {report.ocr_result.extracted_text.length > 1000 ? '...' : ''}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[var(--tx-muted)] block">
+                      Extracted Text Layer Preview ({report.ocr_result.extracted_text.length} chars):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyTextToClipboard(report.ocr_result!.extracted_text, 'OCR extracted text')}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[11px] font-bold text-[var(--tx-text)] flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3 text-[var(--tx-cta)]" />
+                      Copy Text
+                    </button>
+                  </div>
+                  <pre className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[11px] font-mono text-[var(--tx-text)] max-h-48 overflow-y-auto whitespace-pre-wrap">
+                    {report.ocr_result.extracted_text.slice(0, 4000)}
+                    {report.ocr_result.extracted_text.length > 4000 ? '...' : ''}
                   </pre>
                 </div>
               )}
@@ -458,93 +798,89 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
         </div>
       )}
 
-      {/* INDEPENDENT CHECK 1: AI-GENERATED MEDIA DETECTION */}
-      <div className="glass-panel rounded-2xl border border-glass-border overflow-hidden shadow-glass">
+      {/* AI-GENERATED MEDIA DETECTION */}
+      <div className="glass-panel rounded-2xl border border-[var(--tx-border)] overflow-hidden shadow-glass">
         <div
           onClick={() => setExpandedSection(expandedSection === 'ai' ? null : 'ai')}
-          className="p-5 flex items-center justify-between cursor-pointer hover:bg-slate-900/40 transition-colors"
+          className="p-5 flex items-center justify-between cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
         >
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-400">
+            <div className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-cta)]">
               <Cpu className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-white">AI-Generated Synthetic Media Detection</h3>
-                <span className="text-[10px] font-mono text-purple-400 bg-purple-500/15 px-2 py-0.5 rounded-md border border-purple-500/30">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-bold text-[var(--tx-text)]">AI-Generated Synthetic Media Detection</h3>
+                <span className="text-[10px] font-mono font-bold text-[var(--tx-text)] bg-[var(--tx-bg)] px-2 py-0.5 rounded-md border border-[var(--tx-border)]">
                   {ai_detection.model_name}
                 </span>
               </div>
-              <p className="text-xs text-text-secondary mt-0.5">
+              <p className="text-xs text-[var(--tx-muted)] mt-0.5">
                 2D-FFT azimuthal power decay and convolutional upsampling harmonic lattice analysis.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-              ai_detection.verdict === 'LIKELY_SYNTHETIC'
-                ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                : ai_detection.verdict === 'LIKELY_ORGANIC'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+            <span className={`text-xs font-bold px-2.5 py-1 rounded-full border border-[var(--tx-border)] ${
+              ai_detection.verdict === 'LIKELY_ORGANIC'
+                ? 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
+                : 'tx-badge-warning'
             }`}>
               {ai_detection.verdict} ({ai_detection.ai_generation_score}%)
             </span>
-            {expandedSection === 'ai' ? <ChevronUp className="w-5 h-5 text-text-secondary" /> : <ChevronDown className="w-5 h-5 text-text-secondary" />}
+            {expandedSection === 'ai' ? <ChevronUp className="w-5 h-5 text-[var(--tx-muted)]" /> : <ChevronDown className="w-5 h-5 text-[var(--tx-muted)]" />}
           </div>
         </div>
 
         {expandedSection === 'ai' && (
-          <div className="p-5 pt-0 border-t border-glass-border/50 space-y-4">
+          <div className="p-5 pt-0 border-t border-[var(--tx-border)] space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                <span className="text-[10px] text-text-secondary block">Spectral Decay Rate (α)</span>
-                <span className="text-base font-extrabold text-white mt-1 block">
+              <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                <span className="text-[10px] text-[var(--tx-muted)] block">Spectral Decay Rate (α)</span>
+                <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                   {ai_detection.high_freq_decay_rate}
                 </span>
-                <span className="text-[9px] text-text-secondary">Expected ~ 2.0 (1/f^α)</span>
+                <span className="text-[9px] text-[var(--tx-muted)]">Expected ~ 2.0 (1/f^α)</span>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                <span className="text-[10px] text-text-secondary block">Spectral Entropy</span>
-                <span className="text-base font-extrabold text-white mt-1 block">
+              <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                <span className="text-[10px] text-[var(--tx-muted)] block">Spectral Entropy</span>
+                <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                   {ai_detection.spectral_entropy}
                 </span>
-                <span className="text-[9px] text-text-secondary">Fourier domain diversity</span>
+                <span className="text-[9px] text-[var(--tx-muted)]">Fourier domain diversity</span>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                <span className="text-[10px] text-text-secondary block">Checkerboard Harmonic</span>
-                <span className="text-base font-extrabold text-white mt-1 block">
+              <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                <span className="text-[10px] text-[var(--tx-muted)] block">Checkerboard Harmonic</span>
+                <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                   {ai_detection.checkerboard_artifact_score}
                 </span>
-                <span className="text-[9px] text-text-secondary">Transposed conv artifacts</span>
+                <span className="text-[9px] text-[var(--tx-muted)]">Transposed conv artifacts</span>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                <span className="text-[10px] text-text-secondary block">GAN Grid Anomaly</span>
-                <span className="text-base font-extrabold text-white mt-1 block">
+              <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                <span className="text-[10px] text-[var(--tx-muted)] block">GAN Grid Anomaly</span>
+                <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                   {ai_detection.gan_grid_anomaly}
                 </span>
-                <span className="text-[9px] text-text-secondary">Latent lattice spacing</span>
+                <span className="text-[9px] text-[var(--tx-muted)]">Latent lattice spacing</span>
               </div>
             </div>
 
-            {/* Findings */}
             <div className="space-y-1.5">
-              <span className="text-xs font-bold text-white block">Forensic Observations:</span>
+              <span className="text-xs font-bold text-[var(--tx-text)] block">Forensic Observations:</span>
               {ai_detection.findings.map((f, i) => (
-                <div key={i} className="text-xs text-text-secondary flex items-start gap-2">
-                  <span className="text-purple-400 mt-0.5">•</span>
+                <div key={i} className="text-xs text-[var(--tx-text)] flex items-start gap-2">
+                  <span className="text-[var(--tx-cta)] font-bold mt-0.5">•</span>
                   <span>{f}</span>
                 </div>
               ))}
             </div>
 
-            {/* Model Provenance & Calibration Metadata */}
-            <div className="p-3 rounded-xl bg-slate-900/40 border border-glass-border text-[11px] text-text-secondary space-y-1">
-              <span className="font-bold text-slate-300 block">Model Calibration Metadata:</span>
+            <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[11px] text-[var(--tx-muted)] space-y-1">
+              <span className="font-bold text-[var(--tx-text)] block">Model Calibration Metadata:</span>
               <p>Architecture: {ai_detection.calibration_info?.model_architecture || 'Hybrid 2D-FFT Multi-Spectral Forensic Classifier'}</p>
               <p>Provenance: {ai_detection.calibration_info?.provenance || 'Frank et al. (ICML 2020) & Durall et al. (CVPR 2020)'}</p>
               <p>Calibrated Threshold: ≥ {ai_detection.calibration_info?.calibrated_threshold || 65.0}% (Target FPR: &lt; 4.5%)</p>
@@ -553,65 +889,63 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
         )}
       </div>
 
-      {/* INDEPENDENT CHECK 2: IMAGE MANIPULATION & ELA HEATMAP */}
-      <div className="glass-panel rounded-2xl border border-glass-border overflow-hidden shadow-glass">
+      {/* IMAGE MANIPULATION & ELA HEATMAP */}
+      <div className="glass-panel rounded-2xl border border-[var(--tx-border)] overflow-hidden shadow-glass">
         <div
           onClick={() => setExpandedSection(expandedSection === 'manip' ? null : 'manip')}
-          className="p-5 flex items-center justify-between cursor-pointer hover:bg-slate-900/40 transition-colors"
+          className="p-5 flex items-center justify-between cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
         >
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-[#21D4FD]">
+            <div className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-cta)]">
               <Layers className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-white">Image Manipulation & Splicing Forensics</h3>
-                <span className="text-[10px] font-mono text-[#21D4FD] bg-cyan-500/15 px-2 py-0.5 rounded-md border border-cyan-500/30">
-                  ELA & Noise
+                <h3 className="text-sm font-bold text-[var(--tx-text)]">Image Manipulation &amp; Splicing Forensics</h3>
+                <span className="text-[10px] font-mono font-bold text-[var(--tx-text)] bg-[var(--tx-bg)] px-2 py-0.5 rounded-md border border-[var(--tx-border)]">
+                  ELA &amp; Noise
                 </span>
               </div>
-              <p className="text-xs text-text-secondary mt-0.5">
+              <p className="text-xs text-[var(--tx-muted)] mt-0.5">
                 Error Level Analysis (ELA) compression discrepancy, sensor noise variance, and copy-move cloning.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+            <span className={`text-xs font-bold px-2.5 py-1 rounded-full border border-[var(--tx-border)] ${
               manipulation_detection.tamper_risk_score >= 60
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
                 : manipulation_detection.tamper_risk_score >= 40
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                ? 'tx-badge-warning'
+                : 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
             }`}>
               {manipulation_detection.verdict} ({manipulation_detection.tamper_risk_score}%)
             </span>
-            {expandedSection === 'manip' ? <ChevronUp className="w-5 h-5 text-text-secondary" /> : <ChevronDown className="w-5 h-5 text-text-secondary" />}
+            {expandedSection === 'manip' ? <ChevronUp className="w-5 h-5 text-[var(--tx-muted)]" /> : <ChevronDown className="w-5 h-5 text-[var(--tx-muted)]" />}
           </div>
         </div>
 
         {expandedSection === 'manip' && (
-          <div className="p-5 pt-0 border-t border-glass-border/50 space-y-4">
-            
-            {/* ELA Heatmap Viewer */}
+          <div className="p-5 pt-0 border-t border-[var(--tx-border)] space-y-4">
             {manipulation_detection.ela_heatmap_base64 && (
               <div className="space-y-3 pt-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-xs font-bold text-white block">
+                    <span className="text-xs font-bold text-[var(--tx-text)] block">
                       Error Level Analysis (ELA) Compression Heatmap
                     </span>
-                    <span className="text-[10px] text-text-secondary">
+                    <span className="text-[10px] text-[var(--tx-muted)]">
                       Color-mapped re-quantization difference: hotter areas indicate anomalous compression rates.
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5 p-1 rounded-xl glass-card border border-glass-border">
+                  <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
                     <button
                       type="button"
                       onClick={() => setViewMode('ela')}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        viewMode === 'ela' ? 'bg-[#21D4FD] text-slate-950 font-bold' : 'text-text-secondary hover:text-white'
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        viewMode === 'ela' ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]' : 'text-[var(--tx-text)] hover:bg-[var(--tx-highlight)]'
                       }`}
                     >
                       Heatmap
@@ -619,8 +953,8 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setViewMode('original')}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        viewMode === 'original' ? 'bg-[#21D4FD] text-slate-950 font-bold' : 'text-text-secondary hover:text-white'
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        viewMode === 'original' ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]' : 'text-[var(--tx-text)] hover:bg-[var(--tx-highlight)]'
                       }`}
                     >
                       Asset
@@ -628,7 +962,7 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                   </div>
                 </div>
 
-                <div className="relative rounded-xl overflow-hidden border border-glass-border bg-black/60 flex items-center justify-center min-h-[240px] max-h-[420px]">
+                <div className="relative rounded-xl overflow-hidden border border-[var(--tx-border)] bg-[var(--tx-bg)] flex items-center justify-center min-h-[240px] max-h-[420px]">
                   {viewMode === 'ela' ? (
                     <img
                       src={manipulation_detection.ela_heatmap_base64}
@@ -636,61 +970,58 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
                       className="max-h-[400px] w-auto object-contain rounded-lg"
                     />
                   ) : (
-                    <div className="p-8 text-center text-xs text-text-secondary">
-                      <Eye className="w-6 h-6 mx-auto mb-2 text-text-secondary" />
+                    <div className="p-8 text-center text-xs text-[var(--tx-muted)]">
+                      <Eye className="w-6 h-6 mx-auto mb-2" />
                       Asset display preview mode
                     </div>
                   )}
                 </div>
 
-                {/* Mandatory Disclaimer Label */}
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200/90 leading-relaxed">
+                <div className="p-3 rounded-xl tx-badge-warning text-[11px] leading-relaxed font-medium">
                   <span className="font-bold">Algorithmic Visualization Disclaimer:</span> {manipulation_detection.heatmap_description}
                 </div>
               </div>
             )}
 
-            {/* Metrics Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                <span className="text-[10px] text-text-secondary block">Max ELA Divergence</span>
-                <span className="text-base font-extrabold text-white mt-1 block">
+              <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                <span className="text-[10px] text-[var(--tx-muted)] block">Max ELA Divergence</span>
+                <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                   {manipulation_detection.ela_max_divergence}
                 </span>
-                <span className="text-[9px] text-text-secondary">Baseline clean &lt; 38.0</span>
+                <span className="text-[9px] text-[var(--tx-muted)]">Baseline clean &lt; 38.0</span>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                <span className="text-[10px] text-text-secondary block">Noise Inconsistency</span>
-                <span className="text-base font-extrabold text-white mt-1 block">
+              <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                <span className="text-[10px] text-[var(--tx-muted)] block">Noise Inconsistency</span>
+                <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                   {manipulation_detection.noise_inconsistency_score}
                 </span>
-                <span className="text-[9px] text-text-secondary">Block Laplacian CV %</span>
+                <span className="text-[9px] text-[var(--tx-muted)]">Block Laplacian CV %</span>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                <span className="text-[10px] text-text-secondary block">Copy-Move Clones</span>
-                <span className="text-base font-extrabold text-white mt-1 block">
+              <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                <span className="text-[10px] text-[var(--tx-muted)] block">Copy-Move Clones</span>
+                <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                   {manipulation_detection.copy_move_clones_detected ? 'DETECTED' : 'CLEAN'}
                 </span>
-                <span className="text-[9px] text-text-secondary">{manipulation_detection.cloned_regions_count} cluster matches</span>
+                <span className="text-[9px] text-[var(--tx-muted)]">{manipulation_detection.cloned_regions_count} cluster matches</span>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                <span className="text-[10px] text-text-secondary block">Splicing / Inpainting</span>
-                <span className="text-base font-extrabold text-white mt-1 block">
+              <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                <span className="text-[10px] text-[var(--tx-muted)] block">Splicing / Inpainting</span>
+                <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                   {manipulation_detection.splicing_detected ? 'SUSPECT' : 'NEGATIVE'}
                 </span>
-                <span className="text-[9px] text-text-secondary">Boundary gradient continuity</span>
+                <span className="text-[9px] text-[var(--tx-muted)]">Boundary gradient continuity</span>
               </div>
             </div>
 
-            {/* Observations */}
             <div className="space-y-1.5">
-              <span className="text-xs font-bold text-white block">Manipulation Observations:</span>
+              <span className="text-xs font-bold text-[var(--tx-text)] block">Manipulation Observations:</span>
               {manipulation_detection.findings.map((f, i) => (
-                <div key={i} className="text-xs text-text-secondary flex items-start gap-2">
-                  <span className="text-[#21D4FD] mt-0.5">•</span>
+                <div key={i} className="text-xs text-[var(--tx-text)] flex items-start gap-2">
+                  <span className="text-[var(--tx-cta)] font-bold mt-0.5">•</span>
                   <span>{f}</span>
                 </div>
               ))}
@@ -699,85 +1030,80 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
         )}
       </div>
 
-      {/* INDEPENDENT CHECK 3: PROVENANCE & C2PA CONTENT CREDENTIALS */}
-      <div className="glass-panel rounded-2xl border border-glass-border overflow-hidden shadow-glass">
+      {/* PROVENANCE & C2PA */}
+      <div className="glass-panel rounded-2xl border border-[var(--tx-border)] overflow-hidden shadow-glass">
         <div
           onClick={() => setExpandedSection(expandedSection === 'prov' ? null : 'prov')}
-          className="p-5 flex items-center justify-between cursor-pointer hover:bg-slate-900/40 transition-colors"
+          className="p-5 flex items-center justify-between cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
         >
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+            <div className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-cta)]">
               <Fingerprint className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-white">Provenance & Content Credentials (C2PA)</h3>
-                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-md border ${
+                <h3 className="text-sm font-bold text-[var(--tx-text)]">Provenance &amp; Content Credentials (C2PA)</h3>
+                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border border-[var(--tx-border)] ${
                   provenance.c2pa_status === 'VALID'
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                    ? 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
                     : provenance.c2pa_status === 'INVALID'
-                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                    ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                    : 'tx-badge-warning'
                 }`}>
                   {provenance.c2pa_status}
                 </span>
               </div>
-              <p className="text-xs text-text-secondary mt-0.5">
+              <p className="text-xs text-[var(--tx-muted)] mt-0.5">
                 C2PA JUMBF cryptographic manifest verification, EXIF hardware tags, and SHA-256 asset digest.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            {expandedSection === 'prov' ? <ChevronUp className="w-5 h-5 text-text-secondary" /> : <ChevronDown className="w-5 h-5 text-text-secondary" />}
+            {expandedSection === 'prov' ? <ChevronUp className="w-5 h-5 text-[var(--tx-muted)]" /> : <ChevronDown className="w-5 h-5 text-[var(--tx-muted)]" />}
           </div>
         </div>
 
         {expandedSection === 'prov' && (
-          <div className="p-5 pt-0 border-t border-glass-border/50 space-y-4">
+          <div className="p-5 pt-0 border-t border-[var(--tx-border)] space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4">
-              
-              {/* C2PA Details */}
-              <div className="p-4 rounded-xl bg-slate-900/60 border border-glass-border space-y-2">
-                <span className="text-xs font-bold text-white block">C2PA Manifest Status</span>
-                <div className="space-y-1 text-xs text-text-secondary">
-                  <p>Manifest Found: <strong className="text-white">{provenance.has_c2pa_manifest ? 'Yes' : 'No'}</strong></p>
-                  <p>Claim Generator: <strong className="text-white">{provenance.claim_generator || 'None'}</strong></p>
-                  <p>Title / Label: <strong className="text-white">{provenance.manifest_title || 'N/A'}</strong></p>
-                  <p>Signing Issuer: <strong className="text-white">{provenance.issuer || 'N/A'}</strong></p>
+              <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-2">
+                <span className="text-xs font-bold text-[var(--tx-text)] block">C2PA Manifest Status</span>
+                <div className="space-y-1 text-xs text-[var(--tx-muted)]">
+                  <p>Manifest Found: <strong className="text-[var(--tx-text)]">{provenance.has_c2pa_manifest ? 'Yes' : 'No'}</strong></p>
+                  <p>Claim Generator: <strong className="text-[var(--tx-text)]">{provenance.claim_generator || 'None'}</strong></p>
+                  <p>Title / Label: <strong className="text-[var(--tx-text)]">{provenance.manifest_title || 'N/A'}</strong></p>
+                  <p>Signing Issuer: <strong className="text-[var(--tx-text)]">{provenance.issuer || 'N/A'}</strong></p>
                 </div>
               </div>
 
-              {/* EXIF Details */}
-              <div className="p-4 rounded-xl bg-slate-900/60 border border-glass-border space-y-2">
-                <span className="text-xs font-bold text-white block">EXIF Hardware & Software</span>
-                <div className="space-y-1 text-xs text-text-secondary">
-                  <p>Camera Make: <strong className="text-white">{provenance.camera_make || 'None'}</strong></p>
-                  <p>Camera Model: <strong className="text-white">{provenance.camera_model || 'None'}</strong></p>
-                  <p>Software Tag: <strong className="text-white">{provenance.software || 'None recorded'}</strong></p>
-                  <p>Capture Date: <strong className="text-white">{provenance.capture_timestamp || 'N/A'}</strong></p>
+              <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-2">
+                <span className="text-xs font-bold text-[var(--tx-text)] block">EXIF Hardware &amp; Software</span>
+                <div className="space-y-1 text-xs text-[var(--tx-muted)]">
+                  <p>Camera Make: <strong className="text-[var(--tx-text)]">{provenance.camera_make || 'None'}</strong></p>
+                  <p>Camera Model: <strong className="text-[var(--tx-text)]">{provenance.camera_model || 'None'}</strong></p>
+                  <p>Software Tag: <strong className="text-[var(--tx-text)]">{provenance.software || 'None recorded'}</strong></p>
+                  <p>Capture Date: <strong className="text-[var(--tx-text)]">{provenance.capture_timestamp || 'N/A'}</strong></p>
                 </div>
               </div>
             </div>
 
-            {/* Cryptographic Digests */}
-            <div className="p-3 rounded-xl bg-slate-900/40 border border-glass-border space-y-1 font-mono text-[11px]">
-              <div className="flex items-center justify-between text-text-secondary">
+            <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-1 font-mono text-[11px]">
+              <div className="flex items-center justify-between text-[var(--tx-muted)] gap-2">
                 <span>SHA-256 Digest:</span>
-                <span className="text-white">{provenance.sha256_hash}</span>
+                <span className="text-[var(--tx-text)] truncate">{provenance.sha256_hash}</span>
               </div>
-              <div className="flex items-center justify-between text-text-secondary">
+              <div className="flex items-center justify-between text-[var(--tx-muted)] gap-2">
                 <span>MD5 Digest:</span>
-                <span className="text-white">{provenance.md5_hash}</span>
+                <span className="text-[var(--tx-text)] truncate">{provenance.md5_hash}</span>
               </div>
             </div>
 
-            {/* Provenance Observations */}
             <div className="space-y-1.5">
-              <span className="text-xs font-bold text-white block">Provenance Observations:</span>
+              <span className="text-xs font-bold text-[var(--tx-text)] block">Provenance Observations:</span>
               {provenance.findings.map((f, i) => (
-                <div key={i} className="text-xs text-text-secondary flex items-start gap-2">
-                  <span className="text-emerald-400 mt-0.5">•</span>
+                <div key={i} className="text-xs text-[var(--tx-text)] flex items-start gap-2">
+                  <span className="text-[var(--tx-cta)] font-bold mt-0.5">•</span>
                   <span>{f}</span>
                 </div>
               ))}
@@ -786,108 +1112,108 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
         )}
       </div>
 
-      {/* INDEPENDENT CHECK 4: VIDEO FORENSICS (IF VIDEO) */}
+      {/* VIDEO FORENSICS */}
       {video_forensics && (
-        <div className="glass-panel rounded-2xl border border-glass-border overflow-hidden shadow-glass">
+        <div className="glass-panel rounded-2xl border border-[var(--tx-border)] overflow-hidden shadow-glass">
           <div
             onClick={() => setExpandedSection(expandedSection === 'video' ? null : 'video')}
-            className="p-5 flex items-center justify-between cursor-pointer hover:bg-slate-900/40 transition-colors"
+            className="p-5 flex items-center justify-between cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
           >
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-[#21D4FD]">
+              <div className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-cta)]">
                 <Video className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-white">Video Stream & Temporal Continuity Analysis</h3>
-                  <span className="text-[10px] font-mono text-cyan-400 bg-cyan-500/15 px-2 py-0.5 rounded-md border border-cyan-500/30">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-[var(--tx-text)]">Video Stream &amp; Temporal Continuity Analysis</h3>
+                  <span className="text-[10px] font-mono font-bold text-[var(--tx-text)] bg-[var(--tx-bg)] px-2 py-0.5 rounded-md border border-[var(--tx-border)]">
                     {video_forensics.resolution} • {video_forensics.duration_seconds}s
                   </span>
                 </div>
-                <p className="text-xs text-text-secondary mt-0.5">
+                <p className="text-xs text-[var(--tx-muted)] mt-0.5">
                   Inter-frame motion residuals, uniform frame sampling, and suspicious interval clustering.
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="text-xs font-bold text-[#21D4FD]">
+              <span className="text-xs font-bold text-[var(--tx-cta)]">
                 {video_forensics.temporal_consistency_score}/100 Continuity
               </span>
-              {expandedSection === 'video' ? <ChevronUp className="w-5 h-5 text-text-secondary" /> : <ChevronDown className="w-5 h-5 text-text-secondary" />}
+              {expandedSection === 'video' ? <ChevronUp className="w-5 h-5 text-[var(--tx-muted)]" /> : <ChevronDown className="w-5 h-5 text-[var(--tx-muted)]" />}
             </div>
           </div>
 
           {expandedSection === 'video' && (
-            <div className="p-5 pt-0 border-t border-glass-border/50 space-y-4">
+            <div className="p-5 pt-0 border-t border-[var(--tx-border)] space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
-                <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                  <span className="text-[10px] text-text-secondary block">Frames Sampled</span>
-                  <span className="text-base font-extrabold text-white mt-1 block">
+                <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                  <span className="text-[10px] text-[var(--tx-muted)] block">Frames Sampled</span>
+                  <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                     {video_forensics.frames_sampled}
                   </span>
-                  <span className="text-[9px] text-text-secondary">Across {video_forensics.duration_seconds}s</span>
+                  <span className="text-[9px] text-[var(--tx-muted)]">Across {video_forensics.duration_seconds}s</span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                  <span className="text-[10px] text-text-secondary block">Suspicious Frames</span>
-                  <span className="text-base font-extrabold text-white mt-1 block">
+                <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                  <span className="text-[10px] text-[var(--tx-muted)] block">Suspicious Frames</span>
+                  <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                     {video_forensics.suspicious_frame_count}
                   </span>
-                  <span className="text-[9px] text-text-secondary">Triggered anomaly thresholds</span>
+                  <span className="text-[9px] text-[var(--tx-muted)]">Triggered anomaly thresholds</span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                  <span className="text-[10px] text-text-secondary block">Stream Codec & FPS</span>
-                  <span className="text-base font-extrabold text-white mt-1 block">
+                <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                  <span className="text-[10px] text-[var(--tx-muted)] block">Stream Codec &amp; FPS</span>
+                  <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                     {video_forensics.codec} @ {video_forensics.fps}
                   </span>
-                  <span className="text-[9px] text-text-secondary">Audio: {video_forensics.has_audio ? 'Present' : 'None'}</span>
+                  <span className="text-[9px] text-[var(--tx-muted)]">Audio: {video_forensics.has_audio ? 'Present' : 'None'}</span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-900/60 border border-glass-border">
-                  <span className="text-[10px] text-text-secondary block">Temporal Consistency</span>
-                  <span className="text-base font-extrabold text-white mt-1 block">
+                <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                  <span className="text-[10px] text-[var(--tx-muted)] block">Temporal Consistency</span>
+                  <span className="text-base font-extrabold text-[var(--tx-text)] mt-1 block">
                     {video_forensics.temporal_consistency_score}%
                   </span>
-                  <span className="text-[9px] text-text-secondary">Motion vector stability</span>
+                  <span className="text-[9px] text-[var(--tx-muted)]">Motion vector stability</span>
                 </div>
               </div>
 
-              {/* Suspicious Intervals List */}
               {video_forensics.suspicious_intervals && video_forensics.suspicious_intervals.length > 0 && (
-                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
-                  <span className="text-xs font-bold text-amber-300 block">Flagged Suspicious Time Intervals:</span>
+                <div className="p-4 rounded-xl tx-badge-warning space-y-2">
+                  <span className="text-xs font-bold block">Flagged Suspicious Time Intervals:</span>
                   {video_forensics.suspicious_intervals.map((iv, i) => (
-                    <div key={i} className="text-xs text-amber-200 flex items-center justify-between">
-                      <span className="font-mono font-semibold">{iv.start_time.toFixed(1)}s - {iv.end_time.toFixed(1)}s</span>
-                      <span className="text-text-secondary">{iv.reasons?.join(', ')}</span>
+                    <div key={i} className="text-xs flex items-center justify-between">
+                      <span className="font-mono font-bold">{iv.start_time.toFixed(1)}s - {iv.end_time.toFixed(1)}s</span>
+                      <span>{iv.reasons?.join(', ')}</span>
                     </div>
                   ))}
                 </div>
               )}
 
-              {/* Sampled Frames Timeline */}
               {video_forensics.sampled_frames && video_forensics.sampled_frames.length > 0 && (
                 <div className="space-y-2">
-                  <span className="text-xs font-bold text-white block">Timeline Frame Samples:</span>
-                  <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
+                  <span className="text-xs font-bold text-[var(--tx-text)] block">Timeline Frame Samples:</span>
+                  <div className="flex gap-2 overflow-x-auto pb-2">
                     {video_forensics.sampled_frames.map((s, idx) => (
                       <div
                         key={idx}
                         className={`shrink-0 w-28 p-2 rounded-xl border text-center ${
-                          s.is_suspicious ? 'border-rose-500/50 bg-rose-500/10' : 'border-glass-border bg-slate-900/60'
+                          s.is_suspicious
+                            ? 'border-[var(--tx-cta)] bg-[var(--tx-bg)]'
+                            : 'border-[var(--tx-border)] bg-[var(--tx-bg)]'
                         }`}
                       >
                         {s.thumbnail_base64 ? (
                           <img src={s.thumbnail_base64} alt={`Frame ${s.frame_index}`} className="w-full h-14 object-cover rounded-md mb-1" />
                         ) : (
-                          <div className="w-full h-14 bg-slate-800 rounded-md mb-1 flex items-center justify-center text-[10px] text-text-secondary">
+                          <div className="w-full h-14 bg-[var(--tx-surface)] rounded-md mb-1 flex items-center justify-center text-[10px] text-[var(--tx-muted)]">
                             Frame #{s.frame_index}
                           </div>
                         )}
-                        <span className="font-mono text-[10px] font-bold text-white block">{s.timestamp_sec}s</span>
-                        <span className={`text-[9px] font-semibold block ${s.is_suspicious ? 'text-rose-400' : 'text-emerald-400'}`}>
+                        <span className="font-mono text-[10px] font-bold text-[var(--tx-text)] block">{s.timestamp_sec}s</span>
+                        <span className={`text-[9px] font-bold block ${s.is_suspicious ? 'text-[var(--tx-cta)]' : 'text-[var(--tx-text)]'}`}>
                           {s.is_suspicious ? 'Suspicious' : 'Clean'}
                         </span>
                       </div>
@@ -901,72 +1227,78 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
       )}
 
       {/* SUMMARY FINDINGS & BLOCKCHAIN AUDIT SEAL */}
-      <div className="glass-panel p-6 rounded-2xl border border-glass-border space-y-4">
+      <div className="glass-panel p-6 rounded-2xl border border-[var(--tx-border)] space-y-4">
         <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-2 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            Executive Summary & Findings
+          <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--tx-text)] mb-2 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[var(--tx-cta)]" />
+            Executive Summary &amp; Findings
           </h4>
           <div className="space-y-1.5">
             {summary_findings && summary_findings.map((f, i) => (
-              <div key={i} className="text-xs text-text-secondary flex items-start gap-2">
-                <span className="text-[#21D4FD] mt-0.5">•</span>
+              <div key={i} className="text-xs text-[var(--tx-text)] flex items-start gap-2">
+                <span className="text-[var(--tx-cta)] font-bold mt-0.5">•</span>
                 <span>{f}</span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Cryptographic Ledger Seal */}
-        <div className="p-4 rounded-xl bg-slate-900/80 border border-glass-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-[#21D4FD]">
+            <div className="p-2.5 rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] text-[var(--tx-cta)]">
               <Database className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-xs font-bold text-white block">Cryptographic Audit Chain Ledger Seal</span>
-              <p className="text-[11px] text-text-secondary font-mono">
+              <span className="text-xs font-bold text-[var(--tx-text)] block">Cryptographic Audit Chain Ledger Seal</span>
+              <p className="text-[11px] text-[var(--tx-muted)] font-mono">
                 Block #{audit_block_index ?? 0} • Hash: {audit_block_hash ? `${audit_block_hash.slice(0, 24)}...` : 'Pending'}
               </p>
             </div>
           </div>
-          <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+          <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
             Immutable Sealed
           </span>
         </div>
 
-        {/* Ethical Limitations Disclaimer */}
-        <p className="text-[10px] text-text-secondary italic leading-relaxed pt-2 border-t border-glass-border/40">
+        <p className="text-[10px] text-[var(--tx-muted)] italic leading-relaxed pt-2 border-t border-[var(--tx-border)]">
           {limitations_disclaimer}
         </p>
       </div>
 
       {/* OFFICER ADJUDICATION MODAL */}
       {isReviewModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="glass-panel p-6 rounded-2xl border border-glass-border max-w-lg w-full space-y-4 shadow-2xl bg-[#0A1930]/95">
-            <div className="flex items-center justify-between pb-3 border-b border-glass-border">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-[#21D4FD]" />
-                Trust Officer Adjudication Decision
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Trust Officer Adjudication Decision"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-md flex items-center justify-center p-4 overflow-hidden"
+        >
+          <div className="glass-panel rounded-2xl border-2 border-[var(--tx-border)] max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[var(--tx-border)] shrink-0">
+              <h3 className="text-sm font-bold text-[var(--tx-text)] flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-[var(--tx-cta)] shrink-0" />
+                <span>Trust Officer Adjudication Decision</span>
               </h3>
               <button
+                type="button"
                 onClick={() => setIsReviewModalOpen(false)}
-                className="text-text-secondary hover:text-white text-xs font-bold"
+                className="p-1.5 rounded-lg text-[var(--tx-text)] hover:bg-[var(--tx-highlight)] text-xs font-bold cursor-pointer"
+                aria-label="Close adjudication modal"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-3">
               <div>
-                <label className="text-xs font-semibold text-text-secondary block mb-1">
+                <label htmlFor="review-action-select" className="text-xs font-bold text-[var(--tx-text)] block mb-1">
                   Determination Action
                 </label>
                 <select
+                  id="review-action-select"
                   value={reviewAction}
                   onChange={(e: any) => setReviewAction(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-glass-border text-xs text-white focus:outline-none focus:border-[#21D4FD]"
+                  className="w-full px-3 py-2 rounded-xl glass-input text-xs focus:outline-none cursor-pointer"
                 >
                   <option value="CONFIRMED_GENUINE">Confirm Genuine Camera Capture (Pass)</option>
                   <option value="CONFIRMED_MANIPULATED">Confirm Manipulation / Tampering (Reject)</option>
@@ -976,42 +1308,46 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-text-secondary block mb-1">
+                <label htmlFor="review-officer-name" className="text-xs font-bold text-[var(--tx-text)] block mb-1">
                   Officer Name / Identifier
                 </label>
                 <input
+                  id="review-officer-name"
                   type="text"
                   value={reviewerName}
                   onChange={(e) => setReviewerName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-glass-border text-xs text-white focus:outline-none focus:border-[#21D4FD]"
+                  className="w-full px-3 py-2 rounded-xl glass-input text-xs focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-text-secondary block mb-1">
-                  Adjudication Notes & Rationale
+                <label htmlFor="review-notes-area" className="text-xs font-bold text-[var(--tx-text)] block mb-1">
+                  Adjudication Notes &amp; Rationale
                 </label>
                 <textarea
+                  id="review-notes-area"
                   rows={3}
                   value={reviewNotes}
                   onChange={(e) => setReviewNotes(e.target.value)}
                   placeholder="State evidence justifying decision..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-glass-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#21D4FD]"
+                  className="w-full px-3 py-2 rounded-xl glass-input text-xs focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-glass-border">
+            <div className="flex flex-wrap items-center justify-end gap-2 px-5 sm:px-6 py-4 border-t border-[var(--tx-border)] shrink-0">
               <button
+                type="button"
                 onClick={() => setIsReviewModalOpen(false)}
-                className="px-4 py-2 rounded-xl glass-card text-xs text-text-secondary hover:text-white"
+                className="px-4 py-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] cursor-pointer"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleSubmitReview}
                 disabled={isSubmittingReview}
-                className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#1687FF] to-[#21D4FD] text-slate-950 font-bold text-xs shadow-lg hover:brightness-110"
+                className="px-5 py-2 rounded-xl tx-btn-primary text-xs shadow-md disabled:opacity-50 cursor-pointer"
               >
                 {isSubmittingReview ? 'Recording...' : 'Commit Decision to Ledger'}
               </button>

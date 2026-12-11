@@ -9,16 +9,10 @@ export interface TrustXLogoProps {
   variant?: 'full' | 'compact' | 'symbol';
   /**
    * 'auto': adapts to document light/dark theme
-   * 'dark': dark mode colors (white text, cyan accents)
-   * 'light': light mode colors (dark navy text, cyan accents)
+   * 'dark': dark mode colors
+   * 'light': light mode colors
    */
   theme?: 'auto' | 'dark' | 'light';
-  /**
-   * 'sm': 28px icon
-   * 'md': 36px icon (default)
-   * 'lg': 48px icon
-   * 'xl': 64px icon
-   */
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showTagline?: boolean;
   showSecuredBadge?: boolean;
@@ -44,7 +38,6 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
     xl: { width: 64, height: 72, shieldClass: 'w-16 h-18' }
   }[size];
 
-  // Unique gradient IDs to prevent SVG conflicts across instances
   const gradId = `trustx-grad-${size}-${variant}`;
   const glowId = `trustx-glow-${size}-${variant}`;
 
@@ -54,26 +47,23 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
         viewBox="0 0 48 54"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-full drop-shadow-[0_0_12px_rgba(33,212,253,0.35)]"
+        className="w-full h-full"
         aria-hidden="true"
       >
         <defs>
-          {/* Primary Brand Gradient */}
           <linearGradient id={`${gradId}-primary`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#21D4FD" />
-            <stop offset="50%" stopColor="#1687FF" />
-            <stop offset="100%" stopColor="#7965FF" />
+            <stop offset="0%" stopColor="var(--tx-warning)" />
+            <stop offset="50%" stopColor="var(--tx-cta)" />
+            <stop offset="100%" stopColor="var(--tx-border)" />
           </linearGradient>
 
-          {/* Shield Subtle Inner Fill */}
           <linearGradient id={`${gradId}-inner`} x1="24" y1="2" x2="24" y2="52" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#0B1A33" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="#040B17" stopOpacity="0.95" />
+            <stop offset="0%" stopColor="var(--tx-surface)" />
+            <stop offset="100%" stopColor="var(--tx-bg)" />
           </linearGradient>
 
-          {/* Fingerprint Glow Filter */}
           <filter id={glowId} x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="1" result="blur" />
+            <feGaussianBlur stdDeviation="0.6" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
         </defs>
@@ -83,7 +73,7 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
           d="M24 2.5L7 8.8V23.5C7 35.8 14.3 47.1 24 51.5C33.7 47.1 41 35.8 41 23.5V8.8L24 2.5Z"
           fill={`url(#${gradId}-inner)`}
           stroke={`url(#${gradId}-primary)`}
-          strokeWidth="2.2"
+          strokeWidth="2.4"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -91,26 +81,24 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
         {/* Inner Shield Halo Accent */}
         <path
           d="M24 7L11 12.2V23.5C11 33.4 16.6 42.6 24 46.5C31.4 42.6 37 33.4 37 23.5V12.2L24 7Z"
-          stroke="#21D4FD"
-          strokeWidth="0.8"
-          strokeOpacity="0.35"
+          stroke="var(--tx-cta)"
+          strokeWidth="0.9"
+          strokeOpacity="0.45"
           strokeDasharray="2 2"
         />
 
         {/* Fingerprint / Identity Verification Arcs Inside Shield */}
-        {/* Outer Fingerprint Loop */}
         <path
           d="M17 24C17 19.8 20.1 16.5 24 16.5C27.9 16.5 31 19.8 31 24C31 29 27.5 33 24 35.5"
-          stroke={`url(#${gradId}-primary)`}
-          strokeWidth="1.8"
+          stroke="var(--tx-cta)"
+          strokeWidth="1.9"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
 
-        {/* Mid Fingerprint Arch */}
         <path
           d="M20 25C20 22.5 21.8 20.5 24 20.5C26.2 20.5 28 22.5 28 25C28 28.5 25.5 31 24 32.5"
-          stroke="#21D4FD"
+          stroke="var(--tx-warning)"
           strokeWidth="1.7"
           strokeLinecap="round"
           filter={`url(#${glowId})`}
@@ -119,14 +107,14 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
         {/* Core Biometric Verification Target / Stylized Central X */}
         <path
           d="M21.5 22.5L26.5 27.5M26.5 22.5L21.5 27.5"
-          stroke="#FFFFFF"
-          strokeWidth="1.9"
+          stroke="var(--tx-text)"
+          strokeWidth="2"
           strokeLinecap="round"
         />
 
         {/* Lower Authentication Node Pulse */}
-        <circle cx="24" cy="41" r="2.2" fill="#21D4FD" />
-        <circle cx="24" cy="41" r="4.2" stroke="#21D4FD" strokeWidth="0.8" strokeOpacity="0.4" />
+        <circle cx="24" cy="41" r="2.2" fill="var(--tx-cta)" />
+        <circle cx="24" cy="41" r="4.2" stroke="var(--tx-cta)" strokeWidth="0.9" strokeOpacity="0.5" />
       </svg>
     </div>
   );
@@ -147,25 +135,24 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
     );
   }
 
-  // Text color classes based on theme prop
   const textClasses = {
     dark: {
-      brand: 'text-white',
-      x: 'text-[#21D4FD]',
-      badgeBg: 'bg-[#1687FF]/20 text-[#21D4FD] border-[#21D4FD]/30',
-      tagline: 'text-[#A8BCD5]'
+      brand: 'text-[#F8FAFC]',
+      x: 'text-[#A78BFA]',
+      badgeBg: 'bg-[#7C3AED] text-white border-[#C4B5FD]/40',
+      tagline: 'text-[#CBD5E1]'
     },
     light: {
-      brand: 'text-slate-900',
-      x: 'text-[#1687FF]',
-      badgeBg: 'bg-blue-50 text-[#1687FF] border-[#1687FF]/30',
-      tagline: 'text-slate-600'
+      brand: 'text-[#0F172A]',
+      x: 'text-[#6366F1]',
+      badgeBg: 'bg-[#EDE9FE] text-[#4338CA] border-[#C4B5FD]',
+      tagline: 'text-[#475569]'
     },
     auto: {
-      brand: 'text-slate-900 dark:text-white',
-      x: 'text-[#1687FF] dark:text-[#21D4FD]',
-      badgeBg: 'bg-blue-50 text-[#1687FF] border-[#1687FF]/30 dark:bg-[#1687FF]/20 dark:text-[#21D4FD] dark:border-[#21D4FD]/30',
-      tagline: 'text-slate-600 dark:text-[#A8BCD5]'
+      brand: 'text-[var(--tx-text)]',
+      x: 'text-[var(--tx-cta)]',
+      badgeBg: 'bg-[var(--tx-highlight)] text-[var(--tx-text)] border-[var(--tx-border)]',
+      tagline: 'text-[var(--tx-muted)]'
     }
   }[theme];
 
@@ -200,7 +187,7 @@ export const TrustXLogo: React.FC<TrustXLogoProps> = ({
       <div className="flex flex-col justify-center min-w-0">
         <div className="flex items-center gap-1.5 leading-none min-w-0">
           <span className={`font-black tracking-tight shrink-0 ${brandTextSizes} ${textClasses.brand}`}>
-            Trust<span className={textClasses.x}>X</span>{' '}AI
+            Trust<span className={textClasses.x}>X</span> AI
           </span>
           {showSecuredBadge && (
             <span

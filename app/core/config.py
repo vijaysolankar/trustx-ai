@@ -11,6 +11,71 @@ from pydantic import BaseModel, Field
 # Base Directory Resolution
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+# Track where GEMINI_API_KEY was loaded from (non-secret metadata only)
+_GEMINI_KEY_SOURCE: str = "missing"
+if os.getenv("GEMINI_API_KEY"):
+    _GEMINI_KEY_SOURCE = "env:GEMINI_API_KEY"
+elif os.getenv("GOOGLE_API_KEY"):
+    _GEMINI_KEY_SOURCE = "env:GOOGLE_API_KEY"
+
+# Support production secret-file injection (e.g., Cloud Run Secret Manager volume mount or Docker secrets)
+if _GEMINI_KEY_SOURCE == "missing":
+    _secret_file_candidates = [
+        os.getenv("GEMINI_API_KEY_FILE", ""),
+        "/secrets/GEMINI_API_KEY",
+        "/run/secrets/gemini_api_key",
+    ]
+    for _cand in _secret_file_candidates:
+        if not _cand:
+            continue
+        _p = Path(_cand)
+        if _p.is_file():
+            try:
+                _secret_val = _p.read_text(encoding="utf-8").strip()
+                if _secret_val:
+                    os.environ["GEMINI_API_KEY"] = _secret_val
+                    _GEMINI_KEY_SOURCE = f"secret_file:{_p.name}"
+                    break
+            except Exception:
+                pass
+
+# Load Gemini / Vision keys from .env into process environment without altering core security salts/env
+_ENV_PATH = BASE_DIR / ".env"
+_ENV_SAFE_KEYS = {
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GEMINI_MODEL",
+    "GEMINI_FALLBACK_MODEL",
+    "GOOGLE_CLOUD_VISION_API_KEY",
+    "MAX_DOCUMENT_BYTES",
+    "MAX_VIDEO_BYTES",
+    "MAX_OCR_PDF_PAGES",
+}
+if _ENV_PATH.exists():
+    try:
+        for _line in _ENV_PATH.read_text(encoding="utf-8").splitlines():
+            _line = _line.strip()
+            if not _line or _line.startswith("#") or "=" not in _line:
+                continue
+            _k, _v = _line.split("=", 1)
+            _k = _k.strip()
+            _v = _v.strip().strip('"').strip("'")
+            if _k in _ENV_SAFE_KEYS and _v and _k not in os.environ:
+                os.environ[_k] = _v
+                if _k in ("GEMINI_API_KEY", "GOOGLE_API_KEY") and _GEMINI_KEY_SOURCE == "missing":
+                    _GEMINI_KEY_SOURCE = f"dotenv:{_k}"
+    except Exception:
+        pass
+
+_PLACEHOLDER_KEY_MARKERS = (
+    "your_api_key",
+    "your-api-key",
+    "replace_me",
+    "changeme",
+    "placeholder",
+    "<gemini_api_key>",
+)
+
 class Settings(BaseModel):
     BASE_DIR: Path = BASE_DIR
 
@@ -20,14 +85,34 @@ class Settings(BaseModel):
     APP_ENV: str = os.getenv("APP_ENV", "academic_demo")
     DEBUG: bool = os.getenv("DEBUG", "true").lower() == "true"
     
-    # Server Binding
+    # Server Binding & CORS
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8000"))
+    CORS_ORIGINS: list[str] = [
+        o.strip()
+        for o in os.getenv(
+            "CORS_ORIGINS",
+            ",".join([
+                "https://trustx-ai.web.app",
+                "https://trustx-ai.firebaseapp.com",
+                "https://localhost",
+                "http://localhost",
+                "capacitor://localhost",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+                "http://localhost:4173",
+                "http://127.0.0.1:4173",
+                "http://localhost:8000",
+                "http://127.0.0.1:8000",
+            ]),
+        ).split(",")
+        if o.strip()
+    ]
     
     # Security & Hashing
     # Note: In production GCP deployments, this is injected from Google Cloud Secret Manager
-    SECRET_KEY: str = os.getenv("SECRET_KEY", "academic-trustx-prototype-secret-key-2026")
-    HASH_SALT: str = os.getenv("HASH_SALT", "academic-salt-trustx-demo")
+    SECRET_KEY: str = Field(default=os.getenv("SECRET_KEY", "academic-trustx-prototype-secret-key-2026"), repr=False)
+    HASH_SALT: str = Field(default=os.getenv("HASH_SALT", "academic-salt-trustx-demo"), repr=False)
     
     # Storage Paths
     DATA_DIR: Path = BASE_DIR / os.getenv("DATA_DIR", "data")
@@ -58,12 +143,96 @@ class Settings(BaseModel):
 
     # External Integrations Configuration
     DIGILOCKER_CLIENT_ID: Optional[str] = os.getenv("DIGILOCKER_CLIENT_ID", None)
-    DIGILOCKER_CLIENT_SECRET: Optional[str] = os.getenv("DIGILOCKER_CLIENT_SECRET", None)
+    DIGILOCKER_CLIENT_SECRET: Optional[str] = Field(default=os.getenv("DIGILOCKER_CLIENT_SECRET", None), repr=False)
     DIGILOCKER_API_ENDPOINT: Optional[str] = os.getenv("DIGILOCKER_API_ENDPOINT", None)
+
+    # Gemini AI & OCR Configuration (Backend-only; never expose keys to frontend)
+    GEMINI_API_KEY: Optional[str] = Field(default=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or None, repr=False)
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    GEMINI_FALLBACK_MODEL: str = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
+    GOOGLE_CLOUD_VISION_API_KEY: Optional[str] = Field(default=os.getenv("GOOGLE_CLOUD_VISION_API_KEY", None), repr=False)
+
+    # Media Upload & Processing Limits
+    MAX_DOCUMENT_BYTES: int = int(os.getenv("MAX_DOCUMENT_BYTES", str(50 * 1024 * 1024)))
+    MAX_VIDEO_BYTES: int = int(os.getenv("MAX_VIDEO_BYTES", str(150 * 1024 * 1024)))
+    MAX_OCR_PDF_PAGES: int = int(os.getenv("MAX_OCR_PDF_PAGES", "50"))
+
+    # Firebase App Check Configuration (Custom Backend Protection)
+    FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "trustx-ai")
+    FIREBASE_PROJECT_NUMBER: str = os.getenv("FIREBASE_PROJECT_NUMBER", "929833330216")
+    FIREBASE_APP_CHECK_ENFORCE: bool = os.getenv("FIREBASE_APP_CHECK_ENFORCE", "false").lower() == "true"
+    FIREBASE_APP_CHECK_JWKS_URL: str = os.getenv(
+        "FIREBASE_APP_CHECK_JWKS_URL",
+        "https://firebaseappcheck.googleapis.com/v1/jwks"
+    )
 
     def is_digilocker_configured(self) -> bool:
         """Check if production/sandbox DigiLocker API credentials are configured."""
         return bool(self.DIGILOCKER_CLIENT_ID and self.DIGILOCKER_CLIENT_SECRET)
+
+    def is_gemini_configured(self) -> bool:
+        """Check if a non-placeholder backend Gemini API key is configured."""
+        return self.get_gemini_api_key() is not None
+
+    def get_gemini_api_key(self) -> Optional[str]:
+        """Resolve latest backend Gemini API key from environment or settings."""
+        key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or self.GEMINI_API_KEY or "").strip()
+        if not key or any(marker in key.lower() for marker in _PLACEHOLDER_KEY_MARKERS):
+            return None
+        return key
+
+    def get_gemini_key_source(self) -> str:
+        """Return non-secret origin metadata for GEMINI_API_KEY."""
+        if os.getenv("GEMINI_API_KEY") and _GEMINI_KEY_SOURCE != "missing":
+            return _GEMINI_KEY_SOURCE
+        if os.getenv("GEMINI_API_KEY"):
+            return "env:GEMINI_API_KEY"
+        if os.getenv("GOOGLE_API_KEY"):
+            return "env:GOOGLE_API_KEY"
+        if self.GEMINI_API_KEY:
+            return "settings:GEMINI_API_KEY"
+        return "missing"
+
+    def validate_startup_config(self) -> dict:
+        """Validate backend startup configuration without exposing secret values."""
+        key = self.get_gemini_api_key()
+        sdk_installed = False
+        sdk_version = None
+        try:
+            import google.genai as genai_pkg
+
+            sdk_installed = True
+            sdk_version = getattr(genai_pkg, "__version__", "installed")
+        except Exception:
+            sdk_installed = False
+
+        warnings = []
+        if not key:
+            warnings.append("GEMINI_API_KEY is not configured; Gemini service will operate in local fallback mode.")
+        elif len(key) < 20:
+            warnings.append("GEMINI_API_KEY appears unusually short; verify credential compatibility with Gemini API.")
+
+        if not sdk_installed:
+            warnings.append("google-genai SDK is not installed in Python environment.")
+
+        if self.APP_ENV == "production" and "academic" in self.SECRET_KEY.lower():
+            warnings.append("Default academic SECRET_KEY detected in production environment.")
+
+        return {
+            "environment": self.APP_ENV,
+            "gemini_configured": bool(key),
+            "gemini_model": self.GEMINI_MODEL,
+            "key_source": self.get_gemini_key_source() if key else "missing",
+            "key_length": len(key) if key else 0,
+            "sdk_installed": sdk_installed,
+            "sdk_version": sdk_version,
+            "valid": bool(key and sdk_installed and len(key) >= 20),
+            "warnings": warnings,
+        }
+
+    def is_cloud_vision_configured(self) -> bool:
+        """Check if Google Cloud Vision API key is configured."""
+        return bool((os.getenv("GOOGLE_CLOUD_VISION_API_KEY") or self.GOOGLE_CLOUD_VISION_API_KEY or "").strip())
 
     def init_directories(self):
         """Ensure necessary runtime directories exist."""

@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { GlassCard } from '../ui/GlassCard';
-import { TierBadge, StatusBadge } from '../ui/StatusBadge';
+import {
+  TierBadge,
+  StatusBadge,
+  CaseQueueStatusPill,
+  CaseQueueStatus,
+  getCaseQueueStatus
+} from '../ui/StatusBadge';
 import {
   Search,
   ArrowUpDown,
@@ -11,7 +17,6 @@ import {
   ChevronDown,
   ChevronUp,
   FileCheck2,
-  ShieldCheck,
   Clock,
   ScanFace,
   FileText
@@ -35,6 +40,7 @@ export const CaseTable: React.FC<CaseTableProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter);
+  const [queueStatusFilter, setQueueStatusFilter] = useState<'ALL' | CaseQueueStatus>('ALL');
   const [tierFilter, setTierFilter] = useState<string>('ALL');
   const [sortField, setSortField] = useState<'created_at' | 'score' | 'applicant'>('created_at');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
@@ -57,10 +63,16 @@ export const CaseTable: React.FC<CaseTableProps> = ({
     }));
   };
 
+  // Queue pill counts
+  const consistentCount = cases.filter((c) => getCaseQueueStatus(c) === 'CONSISTENT_LOW_RISK').length;
+  const flaggedCount = cases.filter((c) => getCaseQueueStatus(c) === 'FLAGGED_REVIEW_REQUIRED').length;
+  const incompleteCount = cases.filter((c) => getCaseQueueStatus(c) === 'INCOMPLETE_REVIEW_REQUIRED').length;
+
   // Filter cases
   const filteredCases = cases.filter((c) => {
     if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
     if (tierFilter !== 'ALL' && c.assessment?.risk_tier !== tierFilter) return false;
+    if (queueStatusFilter !== 'ALL' && getCaseQueueStatus(c) !== queueStatusFilter) return false;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -85,13 +97,11 @@ export const CaseTable: React.FC<CaseTableProps> = ({
         ? a.applicant_name.localeCompare(b.applicant_name)
         : b.applicant_name.localeCompare(a.applicant_name);
     }
-    // Default by date
     const dateA = new Date(a.created_at).getTime();
     const dateB = new Date(b.created_at).getTime();
     return sortAsc ? dateA - dateB : dateB - dateA;
   });
 
-  // Pagination
   const totalPages = Math.ceil(sortedCases.length / itemsPerPage) || 1;
   const paginatedCases = sortedCases.slice(
     (currentPage - 1) * itemsPerPage,
@@ -117,39 +127,97 @@ export const CaseTable: React.FC<CaseTableProps> = ({
 
   return (
     <GlassCard className="p-4 sm:p-5 md:p-6 flex flex-col justify-between w-full overflow-hidden">
-      {/* Table Header and Responsive Control Bar */}
       <div className="flex flex-col gap-3.5 mb-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-text-primary">
-                Live Intake Feed & Verification Queue
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm font-extrabold text-[var(--tx-text)]">
+                Reviewer Case Queue &amp; Live Intake Feed
               </h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/20 text-[#21D4FD] border border-[#21D4FD]/30">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
                 {filteredCases.length} Records
               </span>
             </div>
-            <p className="text-[11px] text-text-secondary mt-0.5">
-              Active credential verifications, multi-modal fraud scores & cryptographic IDs
+            <p className="text-[11px] text-[var(--tx-muted)] mt-0.5">
+              Active credential verifications, queue triage pills, multi-modal fraud scores &amp; cryptographic IDs
             </p>
           </div>
 
           <button
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="self-end sm:self-auto p-2 rounded-xl glass-card-interactive text-text-secondary hover:text-[#21D4FD] border border-glass-border flex items-center justify-center disabled:opacity-50 min-h-[38px] min-w-[38px]"
+            className="self-end sm:self-auto p-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] flex items-center justify-center disabled:opacity-50 min-h-[38px] min-w-[38px] cursor-pointer"
             title="Refresh cases from server"
             aria-label="Refresh cases"
           >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#21D4FD]' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[var(--tx-cta)]' : ''}`} />
           </button>
         </div>
 
-        {/* Filter Controls: Flex-wrap safely without horizontal overflow */}
+        {/* Queue Status Quick Filter Chips */}
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter queue by verification status pill">
+          <button
+            type="button"
+            onClick={() => {
+              setQueueStatusFilter('ALL');
+              setCurrentPage(1);
+            }}
+            className={`px-2.5 py-1 rounded-full text-[10px] font-bold border border-[var(--tx-border)] cursor-pointer transition-colors ${
+              queueStatusFilter === 'ALL'
+                ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                : 'bg-[var(--tx-bg)] text-[var(--tx-text)] hover:bg-[var(--tx-highlight)]'
+            }`}
+          >
+            All Queue ({cases.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setQueueStatusFilter('CONSISTENT_LOW_RISK');
+              setCurrentPage(1);
+            }}
+            className={`px-2.5 py-1 rounded-full text-[10px] font-bold font-mono border border-[var(--tx-border)] cursor-pointer transition-colors ${
+              queueStatusFilter === 'CONSISTENT_LOW_RISK'
+                ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                : 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
+            }`}
+          >
+            CONSISTENT_LOW_RISK ({consistentCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setQueueStatusFilter('FLAGGED_REVIEW_REQUIRED');
+              setCurrentPage(1);
+            }}
+            className={`px-2.5 py-1 rounded-full text-[10px] font-bold font-mono border border-[var(--tx-border)] cursor-pointer transition-colors ${
+              queueStatusFilter === 'FLAGGED_REVIEW_REQUIRED'
+                ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                : 'bg-[var(--tx-bg)] text-[var(--tx-text)] hover:bg-[var(--tx-highlight)]'
+            }`}
+          >
+            FLAGGED_REVIEW_REQUIRED ({flaggedCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setQueueStatusFilter('INCOMPLETE_REVIEW_REQUIRED');
+              setCurrentPage(1);
+            }}
+            className={`px-2.5 py-1 rounded-full text-[10px] font-bold font-mono border border-[var(--tx-border)] cursor-pointer transition-colors ${
+              queueStatusFilter === 'INCOMPLETE_REVIEW_REQUIRED'
+                ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                : 'tx-badge-warning'
+            }`}
+          >
+            INCOMPLETE_REVIEW_REQUIRED ({incompleteCount})
+          </button>
+        </div>
+
+        {/* Filter Controls */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          {/* Search Input */}
           <div className="sm:col-span-6 lg:col-span-6 relative">
-            <Search className="w-3.5 h-3.5 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[var(--tx-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -158,11 +226,10 @@ export const CaseTable: React.FC<CaseTableProps> = ({
                 setCurrentPage(1);
               }}
               placeholder="Search applicant, case ID, DT ID..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl glass-input placeholder:text-text-secondary/60 focus:outline-none"
+              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl glass-input focus:outline-none"
             />
           </div>
 
-          {/* Status Dropdown */}
           <div className="grid grid-cols-2 gap-2 sm:col-span-6 lg:col-span-6">
             <select
               value={statusFilter}
@@ -170,7 +237,7 @@ export const CaseTable: React.FC<CaseTableProps> = ({
                 setStatusFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full px-2.5 py-2 text-xs rounded-xl glass-input focus:outline-none bg-[#06101F]"
+              className="w-full min-w-0 px-2.5 py-2 text-xs rounded-xl glass-input focus:outline-none cursor-pointer"
               aria-label="Filter by review status"
             >
               <option value="ALL">All Statuses</option>
@@ -180,14 +247,13 @@ export const CaseTable: React.FC<CaseTableProps> = ({
               <option value="ESCALATED">Escalated</option>
             </select>
 
-            {/* Risk Tier Dropdown */}
             <select
               value={tierFilter}
               onChange={(e) => {
                 setTierFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full px-2.5 py-2 text-xs rounded-xl glass-input focus:outline-none bg-[#06101F]"
+              className="w-full min-w-0 px-2.5 py-2 text-xs rounded-xl glass-input focus:outline-none cursor-pointer"
               aria-label="Filter by risk tier"
             >
               <option value="ALL">All Risk Tiers</option>
@@ -200,51 +266,51 @@ export const CaseTable: React.FC<CaseTableProps> = ({
         </div>
       </div>
 
-      {/* DESKTOP TABLE VIEW (Screens >= 768px): Refined spacious table with contained horizontal scrolling */}
-      <div className="hidden md:block overflow-x-auto rounded-xl border border-glass-border">
-        <table className="w-full text-left text-xs min-w-[760px]">
+      {/* DESKTOP TABLE VIEW */}
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-[var(--tx-border)]">
+        <table className="w-full text-left text-xs min-w-[780px] bg-[var(--tx-surface)]">
           <thead>
-            <tr className="bg-[#0A1930]/90 text-text-secondary border-b border-glass-border uppercase tracking-wider text-[10px]">
+            <tr className="bg-[var(--tx-bg)] text-[var(--tx-text)] border-b border-[var(--tx-border)] uppercase tracking-wider text-[10px]">
               <th
                 onClick={() => toggleSort('applicant')}
-                className="py-3 px-4 font-bold cursor-pointer hover:text-white min-w-[220px]"
+                className="py-3 px-4 font-bold cursor-pointer hover:bg-[var(--tx-highlight)] min-w-[220px]"
               >
                 <div className="flex items-center gap-1.5">
-                  <span>Applicant & Credential</span>
-                  <ArrowUpDown className="w-3 h-3 text-[#21D4FD]" />
+                  <span>Applicant &amp; Credential</span>
+                  <ArrowUpDown className="w-3 h-3 text-[var(--tx-cta)]" />
                 </div>
               </th>
               <th
                 onClick={() => toggleSort('score')}
-                className="py-3 px-4 font-bold cursor-pointer hover:text-white min-w-[140px]"
+                className="py-3 px-4 font-bold cursor-pointer hover:bg-[var(--tx-highlight)] min-w-[140px]"
               >
                 <div className="flex items-center gap-1.5">
                   <span>Trust Score</span>
-                  <ArrowUpDown className="w-3 h-3 text-[#21D4FD]" />
+                  <ArrowUpDown className="w-3 h-3 text-[var(--tx-cta)]" />
                 </div>
               </th>
-              <th className="py-3 px-4 font-bold min-w-[130px]">Risk Assessment</th>
-              <th className="py-3 px-4 font-bold min-w-[110px]">Status</th>
+              <th className="py-3 px-4 font-bold min-w-[190px]">Queue Triage &amp; Risk</th>
+              <th className="py-3 px-4 font-bold min-w-[110px]">Review Status</th>
               <th
                 onClick={() => toggleSort('created_at')}
-                className="py-3 px-4 font-bold cursor-pointer hover:text-white min-w-[120px]"
+                className="py-3 px-4 font-bold cursor-pointer hover:bg-[var(--tx-highlight)] min-w-[120px]"
               >
                 <div className="flex items-center gap-1.5">
                   <span>Timestamp</span>
-                  <ArrowUpDown className="w-3 h-3 text-[#21D4FD]" />
+                  <ArrowUpDown className="w-3 h-3 text-[var(--tx-cta)]" />
                 </div>
               </th>
               <th className="py-3 px-4 font-bold text-right min-w-[90px]">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-glass-border/30">
+          <tbody className="divide-y divide-[color-mix(in_srgb,var(--tx-border)_35%,transparent)]">
             {paginatedCases.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-12 text-center text-text-secondary">
+                <td colSpan={6} className="py-12 text-center text-[var(--tx-muted)]">
                   <div className="flex flex-col items-center justify-center">
-                    <FileCheck2 className="w-8 h-8 text-slate-600 mb-2" />
-                    <p className="text-sm font-semibold text-text-primary">No cases found</p>
-                    <p className="text-xs text-text-secondary mt-0.5">
+                    <FileCheck2 className="w-8 h-8 mb-2 opacity-70" />
+                    <p className="text-sm font-bold text-[var(--tx-text)]">No cases found</p>
+                    <p className="text-xs text-[var(--tx-muted)] mt-0.5">
                       Try adjusting your filters or search terms.
                     </p>
                   </div>
@@ -255,80 +321,70 @@ export const CaseTable: React.FC<CaseTableProps> = ({
                 const score = c.assessment?.digital_trust_score ?? 0;
                 const ci = c.assessment?.confidence_interval;
                 const dtId = getDtId(c);
+                const queueStatus = getCaseQueueStatus(c);
 
                 return (
                   <tr
                     key={c.case_id}
                     onClick={() => onSelectCase(c)}
-                    className="hover:bg-glass-hover/40 transition-colors cursor-pointer group"
+                    className="hover:bg-[var(--tx-highlight)] transition-colors cursor-pointer group"
                   >
-                    {/* Applicant & Credential */}
                     <td className="py-3 px-4">
-                      <div className="font-bold text-text-primary group-hover:text-[#21D4FD] transition-colors break-words">
+                      <div className="font-bold text-[var(--tx-text)] break-words">
                         {c.applicant_name}
                       </div>
-                      <div className="text-[11px] text-text-secondary mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-slate-300">{c.credential_type}</span>
+                      <div className="text-[11px] text-[var(--tx-muted)] mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[var(--tx-text)]">{c.credential_type}</span>
                         <span>•</span>
-                        <code className="text-[#21D4FD]/90 text-[10px] bg-[#06101F] px-1.5 py-0.5 rounded border border-glass-border font-mono break-all select-all">
+                        <code className="text-[var(--tx-cta)] text-[10px] bg-[var(--tx-bg)] px-1.5 py-0.5 rounded border border-[var(--tx-border)] font-mono font-bold break-all select-all">
                           {c.case_id}
                         </code>
                         <span>•</span>
-                        <span className="text-emerald-400 font-mono text-[10px] bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 break-all select-all">
+                        <span className="text-[var(--tx-text)] font-mono font-bold text-[10px] bg-[var(--tx-bg)] px-1.5 py-0.5 rounded border border-[var(--tx-border)] break-all select-all">
                           {dtId}
                         </span>
                       </div>
                     </td>
 
-                    {/* Trust Score & CI */}
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="flex items-baseline gap-1">
-                        <span
-                          className={`text-sm font-extrabold font-mono ${
-                            score >= 80
-                              ? 'text-emerald-400'
-                              : score >= 60
-                              ? 'text-[#21D4FD]'
-                              : score >= 40
-                              ? 'text-amber-400'
-                              : 'text-rose-400'
-                          }`}
-                        >
+                        <span className="text-sm font-extrabold font-mono text-[var(--tx-text)]">
                           {score.toFixed(1)}
                         </span>
-                        <span className="text-[10px] text-text-secondary">/100</span>
+                        <span className="text-[10px] text-[var(--tx-muted)]">/100</span>
                       </div>
-                      <div className="text-[10px] text-text-secondary mt-0.5 font-mono">
+                      <div className="text-[10px] text-[var(--tx-muted)] mt-0.5 font-mono">
                         95% CI: [{ci?.ci_lower ?? 80}, {ci?.ci_upper ?? 95}]
                       </div>
                     </td>
 
-                    {/* Risk Tier Badge */}
-                    <td className="py-3 px-4">
-                      <TierBadge tier={c.assessment?.risk_tier} size="sm" />
+                    <td className="py-3 px-4 space-y-1">
+                      <div>
+                        <CaseQueueStatusPill status={queueStatus} size="sm" />
+                      </div>
+                      <div>
+                        <TierBadge tier={c.assessment?.risk_tier} size="sm" />
+                      </div>
                     </td>
 
-                    {/* Status Badge */}
                     <td className="py-3 px-4">
                       <StatusBadge status={c.status} size="sm" />
                     </td>
 
-                    {/* Timestamp */}
-                    <td className="py-3 px-4 text-[11px] text-text-secondary whitespace-nowrap">
+                    <td className="py-3 px-4 text-[11px] text-[var(--tx-muted)] whitespace-nowrap">
                       <div className="flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-slate-500 shrink-0" />
+                        <Clock className="w-3 h-3 shrink-0" />
                         <span>{c.created_at}</span>
                       </div>
                     </td>
 
-                    {/* Action Button */}
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectCase(c);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-primary/15 text-[#21D4FD] border border-[#21D4FD]/30 hover:bg-primary hover:text-white transition-all shadow-sm"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs tx-btn-primary shadow-sm cursor-pointer"
                         title={`Inspect Case ${c.case_id}`}
                       >
                         <span>Forensics</span>
@@ -343,15 +399,13 @@ export const CaseTable: React.FC<CaseTableProps> = ({
         </table>
       </div>
 
-      {/* MOBILE RESPONSIVE CARDS VIEW (Screens < 768px): Dedicated rich card layout */}
+      {/* MOBILE RESPONSIVE CARDS VIEW */}
       <div className="md:hidden space-y-3">
         {paginatedCases.length === 0 ? (
-          <div className="p-8 text-center text-text-secondary rounded-2xl glass-card border border-glass-border">
-            <FileCheck2 className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-text-primary">No cases found</p>
-            <p className="text-xs text-text-secondary mt-0.5">
-              Try adjusting your filters or search terms.
-            </p>
+          <div className="p-8 text-center text-[var(--tx-muted)] rounded-2xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+            <FileCheck2 className="w-8 h-8 mx-auto mb-2 opacity-70" />
+            <p className="text-sm font-bold text-[var(--tx-text)]">No cases found</p>
+            <p className="text-xs mt-0.5">Try adjusting your filters or search terms.</p>
           </div>
         ) : (
           paginatedCases.map((c) => {
@@ -359,94 +413,81 @@ export const CaseTable: React.FC<CaseTableProps> = ({
             const ci = c.assessment?.confidence_interval;
             const dtId = getDtId(c);
             const isExpanded = !!expandedCardIds[c.case_id];
+            const queueStatus = getCaseQueueStatus(c);
 
             return (
               <div
                 key={c.case_id}
                 onClick={() => onSelectCase(c)}
-                className="p-3.5 rounded-2xl glass-card border border-glass-border hover:border-[#21D4FD]/50 transition-all cursor-pointer space-y-3 active:scale-[0.99]"
+                className="p-3.5 rounded-2xl bg-[var(--tx-bg)] border border-[var(--tx-border)] hover:bg-[var(--tx-highlight)] transition-all cursor-pointer space-y-3"
               >
-                {/* Header: Name and non-colliding Badges */}
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-start justify-between gap-2">
-                    <h4 className="text-sm font-bold text-white break-words flex-1 min-w-0">
+                    <h4 className="text-sm font-bold text-[var(--tx-text)] break-words flex-1 min-w-0">
                       {c.applicant_name}
                     </h4>
-                    {/* Score pill */}
-                    <div className="flex items-baseline gap-1 shrink-0 px-2 py-0.5 rounded-lg bg-[#06101F] border border-glass-border">
-                      <span
-                        className={`text-xs font-extrabold font-mono ${
-                          score >= 80
-                            ? 'text-emerald-400'
-                            : score >= 60
-                            ? 'text-[#21D4FD]'
-                            : score >= 40
-                            ? 'text-amber-400'
-                            : 'text-rose-400'
-                        }`}
-                      >
+                    <div className="flex items-baseline gap-1 shrink-0 px-2 py-0.5 rounded-lg bg-[var(--tx-surface)] border border-[var(--tx-border)]">
+                      <span className="text-xs font-extrabold font-mono text-[var(--tx-text)]">
                         {score.toFixed(1)}
                       </span>
-                      <span className="text-[9px] text-text-secondary font-mono">/100</span>
+                      <span className="text-[9px] text-[var(--tx-muted)] font-mono">/100</span>
                     </div>
                   </div>
 
-                  {/* Badges strip with wrapping so they never collide */}
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <CaseQueueStatusPill status={queueStatus} size="sm" />
                     <StatusBadge status={c.status} size="sm" />
                     <TierBadge tier={c.assessment?.risk_tier} size="sm" />
                   </div>
                 </div>
 
-                {/* Identity Metadata Grid */}
-                <div className="p-2.5 rounded-xl bg-[#06101F]/70 border border-glass-border/60 text-[11px] space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-text-secondary">
-                    <span>Credential:</span>
-                    <strong className="text-slate-200">{c.credential_type}</strong>
+                <div className="p-2.5 rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] text-[11px] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[var(--tx-muted)]">
+                    <span className="shrink-0">Credential:</span>
+                    <strong className="text-[var(--tx-text)] min-w-0 text-right truncate">{c.credential_type}</strong>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-text-secondary text-[10px] uppercase font-semibold">Case ID:</span>
-                    <code className="text-[#21D4FD] font-mono text-[10px] bg-[#0A1930] px-1.5 py-0.5 rounded border border-glass-border break-all select-all">
+                    <span className="text-[var(--tx-muted)] text-[10px] uppercase font-bold shrink-0">Case ID:</span>
+                    <code className="text-[var(--tx-cta)] font-mono font-bold text-[10px] bg-[var(--tx-bg)] px-1.5 py-0.5 rounded border border-[var(--tx-border)] break-all select-all text-right">
                       {c.case_id}
                     </code>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-text-secondary text-[10px] uppercase font-semibold">DT ID:</span>
-                    <span className="text-emerald-400 font-mono text-[10px] bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 break-all select-all">
+                    <span className="text-[var(--tx-muted)] text-[10px] uppercase font-bold shrink-0">DT ID:</span>
+                    <span className="text-[var(--tx-text)] font-mono font-bold text-[10px] bg-[var(--tx-bg)] px-1.5 py-0.5 rounded border border-[var(--tx-border)] break-all select-all text-right">
                       {dtId}
                     </span>
                   </div>
 
                   {ci && (
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-text-secondary pt-0.5 border-t border-glass-border/30">
-                      <span>Confidence Interval:</span>
-                      <span className="font-mono text-slate-300">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--tx-muted)] pt-0.5 border-t border-[var(--tx-border)]">
+                      <span className="shrink-0">Confidence Interval:</span>
+                      <span className="font-mono font-semibold text-[var(--tx-text)] text-right">
                         95% CI [{ci.ci_lower}, {ci.ci_upper}] (±{ci.margin} pts)
                       </span>
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2 text-[10px] text-text-secondary pt-0.5">
-                    <span>Timestamp:</span>
-                    <span className="break-words font-mono text-slate-400">{c.created_at}</span>
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--tx-muted)] pt-0.5">
+                    <span className="shrink-0">Timestamp:</span>
+                    <span className="break-words font-mono min-w-0 text-right">{c.created_at}</span>
                   </div>
                 </div>
 
-                {/* Expandable Secondary Forensic Signals */}
                 {isExpanded && (
-                  <div className="p-2.5 rounded-xl bg-[#0A1930]/90 border border-glass-border/50 text-[11px] space-y-2 animate-fadeIn">
-                    <div className="text-[10px] uppercase font-bold text-text-secondary tracking-wider">
+                  <div className="p-2.5 rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] text-[11px] space-y-2">
+                    <div className="text-[10px] uppercase font-bold text-[var(--tx-muted)] tracking-wider">
                       Forensic Inspection Signals
                     </div>
 
                     {c.assessment?.document_forensics && (
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-text-secondary flex items-center gap-1">
-                          <FileText className="w-3 h-3 text-[#21D4FD]" /> Doc Tamper Risk:
+                        <span className="text-[var(--tx-muted)] flex items-center gap-1">
+                          <FileText className="w-3 h-3 text-[var(--tx-cta)]" /> Doc Tamper Risk:
                         </span>
-                        <strong className={`font-mono ${c.assessment.document_forensics.tamper_risk_score > 40 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                        <strong className="font-mono text-[var(--tx-text)]">
                           {c.assessment.document_forensics.tamper_risk_score}%
                         </strong>
                       </div>
@@ -454,35 +495,34 @@ export const CaseTable: React.FC<CaseTableProps> = ({
 
                     {c.assessment?.biometric_verification && (
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-text-secondary flex items-center gap-1">
-                          <ScanFace className="w-3 h-3 text-purple-400" /> Biometric Match:
+                        <span className="text-[var(--tx-muted)] flex items-center gap-1">
+                          <ScanFace className="w-3 h-3 text-[var(--tx-cta)]" /> Biometric Match:
                         </span>
-                        <strong className="font-mono text-emerald-400">
+                        <strong className="font-mono text-[var(--tx-text)]">
                           {c.assessment.biometric_verification.biometric_match_confidence}%
                         </strong>
                       </div>
                     )}
 
                     {c.assessment?.recommended_action && (
-                      <div className="pt-1 text-[10px] text-slate-300 border-t border-glass-border/30 leading-snug">
+                      <div className="pt-1 text-[10px] text-[var(--tx-text)] border-t border-[var(--tx-border)] leading-snug">
                         <strong>Policy:</strong> {c.assessment.recommended_action}
                       </div>
                     )}
 
                     {c.reviewer_notes && (
-                      <div className="pt-1 text-[10px] text-amber-300/90 border-t border-glass-border/30 leading-snug">
+                      <div className="pt-1 text-[10px] text-[var(--tx-text)] border-t border-[var(--tx-border)] leading-snug">
                         <strong>Reviewer Note:</strong> {c.reviewer_notes}
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* Card Action Footer */}
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-glass-border/40">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--tx-border)]">
                   <button
                     type="button"
                     onClick={(e) => toggleExpandCard(c.case_id, e)}
-                    className="text-[11px] text-text-secondary hover:text-white flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-slate-800/50 transition-colors"
+                    className="text-xs font-bold text-[var(--tx-text)] flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] hover:bg-[var(--tx-highlight)] transition-colors cursor-pointer"
                   >
                     <span>{isExpanded ? 'Hide Signals' : 'Details & Signals'}</span>
                     {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -494,7 +534,7 @@ export const CaseTable: React.FC<CaseTableProps> = ({
                       e.stopPropagation();
                       onSelectCase(c);
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-primary/20 text-[#21D4FD] border border-[#21D4FD]/40 hover:bg-primary hover:text-white transition-all shadow-sm"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs tx-btn-primary shadow-sm cursor-pointer"
                   >
                     <span>Forensics</span>
                     <ExternalLink className="w-3 h-3" />
@@ -508,7 +548,7 @@ export const CaseTable: React.FC<CaseTableProps> = ({
 
       {/* Pagination Footer */}
       {totalPages > 1 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-4 mt-2 text-xs text-text-secondary border-t border-glass-border/40">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-4 mt-2 text-xs text-[var(--tx-muted)] border-t border-[var(--tx-border)]">
           <span className="text-[11px] text-center sm:text-left">
             Showing {(currentPage - 1) * itemsPerPage + 1} -{' '}
             {Math.min(currentPage * itemsPerPage, sortedCases.length)} of {sortedCases.length} cases
@@ -518,18 +558,18 @@ export const CaseTable: React.FC<CaseTableProps> = ({
             <button
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="p-2 rounded-xl glass-card disabled:opacity-40 min-h-[36px] min-w-[36px] flex items-center justify-center hover:text-white transition-colors"
+              className="p-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] disabled:opacity-40 min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Previous page"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-3 py-1.5 rounded-lg bg-[#06101F] border border-glass-border font-semibold text-text-primary text-xs">
+            <span className="px-3 py-1.5 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)] font-bold text-[var(--tx-text)] text-xs">
               {currentPage} / {totalPages}
             </span>
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="p-2 rounded-xl glass-card disabled:opacity-40 min-h-[36px] min-w-[36px] flex items-center justify-center hover:text-white transition-colors"
+              className="p-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] disabled:opacity-40 min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Next page"
             >
               <ChevronRight className="w-4 h-4" />

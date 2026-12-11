@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: trustx-ai-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: FIREBASE_PROJECT_ID
+        value: trustx-ai
+      - key: FIREBASE_PROJECT_NUMBER
+        value: "929833330216"
+      - key: FIREBASE_APP_CHECK_ENFORCE
+        value: "false"
+      - key: CORS_ORIGINS
+        value: https://trustx-ai.web.app,https://trustx-ai.firebaseapp.com,https://localhost,capacitor://localhost
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: HASH_SALT
+        generateValue: true

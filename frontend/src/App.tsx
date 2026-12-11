@@ -1,15 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   fetchHealth,
   fetchConfig,
   fetchCases,
   fetchDashboardSummary,
   updateConfig,
-  submitCaseDecision,
-  getCurrentUser,
-  logoutUser,
-  getAuthToken
+  submitCaseDecision
 } from './api';
+import {
+  getActiveUid,
+  subscribeToUserCases,
+  subscribeToRtdbNotifications,
+  subscribeToRtdbUserSettings,
+  saveUserSettingsToRtdb
+} from './firebase';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import {
   CaseRecord,
   HealthInfo,
@@ -62,14 +67,15 @@ import { AIEngineView, AuditChainViewer } from './components/ai';
 // Application Views & Modals
 import { ReportsView, SettingsView } from './components/views';
 
-// Media Authenticity & Forensics
-import { MediaUploadHub, MediaReportView, MediaHistoryTable } from './components/media';
+// Unified AI Media & Document Analysis
+import { MediaReportView, MediaHistoryTable } from './components/media';
+import { UnifiedMediaDocumentAnalysisView } from './components/analysis';
 
 // Dedicated Liquid-Glass Authentication Container
 import { AuthContainer } from './components/auth';
 
 // UI Primitives
-import { ToastContainer, GlassCard, ExitConfirmModal, TrustXLogo, TrustXIntro } from './components/ui';
+import { ToastContainer, GlassCard, ExitConfirmModal, TrustXLogo, TrustXIntro, AmbientBackground } from './components/ui';
 
 // Icons
 import {
@@ -94,12 +100,23 @@ import {
   Database
 } from 'lucide-react';
 
-export function App() {
-  // Authentication Lifecycle State (Requires email authentication)
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return !!getAuthToken();
-  });
-  const [authChecking, setAuthChecking] = useState<boolean>(false);
+function AppShell() {
+  const {
+    authStatus,
+    isAuthenticated,
+    authChecking,
+    authError,
+    profileError,
+    userProfile,
+    rtdbConnected,
+    activeUid,
+    completeAuthSession,
+    updateLocalProfile,
+    logout,
+    retryAuth,
+    retryProfileSync
+  } = useAuth();
+  const [casesError, setCasesError] = useState<string | null>(null);
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -163,6 +180,7 @@ export function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [selectedMediaReport, setSelectedMediaReport] = useState<MediaAnalysisReport | null>(null);
+  const lastAnalyzedFileRef = useRef<File | null>(null);
 
   // Search and Alerts
   const [searchQuery, setSearchQuery] = useState('');
@@ -172,59 +190,118 @@ export function App() {
   // Toast Notifications
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  // Current User Profile
-  const [userProfile, setUserProfile] = useState<UserProfile>({
-    name: 'Dr. Aria Chen',
-    email: 'officer.chen@trustx.ai',
-    role: 'Senior Trust Officer',
-    badgeId: 'AUTH-9921',
-    department: 'Digital Trust Forensic Unit',
-    lastLogin: 'Active now'
-  });
+  // Real-time Firestore cases subscription per authenticated user
+  const decisionInFlightRef = useRef<Set<string>>(new Set());
 
-  // Security Alerts Feed
-  const [alerts, setAlerts] = useState<AlertItem[]>([
-    {
-      id: 'alt-1',
-      type: 'critical',
-      title: 'High-Risk Document Anomaly',
-      message: 'Marcus Thorne: ELA quantizer divergence detected on National ID header.',
-      timestamp: '12m ago',
-      caseId: 'CASE-MTHORNE'
-    },
-    {
-      id: 'alt-2',
-      type: 'warning',
-      title: 'Screen Replay Artifact Flag',
-      message: 'Specular reflection moiré pattern identified on portrait selfie.',
-      timestamp: '34m ago',
-      caseId: 'CASE-EVANCE'
-    },
-    {
-      id: 'alt-3',
-      type: 'success',
-      title: 'Verification Successfully Certified',
-      message: 'Multi-modal trust certified with SHA-256 block hash and DT ID.',
-      timestamp: '1h ago',
-      caseId: 'CASE-ACHEN'
-    },
-    {
-      id: 'alt-4',
-      type: 'info',
-      title: 'DigiLocker Gateway Synced',
-      message: 'Institutional attestation sandbox adapter online and ready.',
-      timestamp: '2h ago'
+  // Dynamic Real-Time Alerts Feed derived from live cases and system gateway status
+  const [customAlerts, setCustomAlerts] = useState<AlertItem[]>([]);
+  const [dismissedAlertIds, setDismissedAlertIds] = useState<Set<string>>(new Set());
+  const alerts: AlertItem[] = useMemo(() => {
+    const derived: AlertItem[] = [...customAlerts];
+    for (const c of cases.slice(0, 8)) {
+      const score = c.assessment?.digital_trust_score ?? 0;
+      const tier = c.assessment?.risk_tier;
+      if (c.status === 'REJECTED' || tier === 'CRITICAL_ANOMALY' || tier === 'HIGH_RISK_FLAG') {
+        derived.push({
+          id: `live-alert-${c.case_id}`,
+          type: 'critical',
+          title: 'High-Risk Document / Identity Anomaly',
+          message: `${c.applicant_name || c.case_id}: Trust score ${score.toFixed(1)} (${tier}).`,
+          timestamp: c.created_at ? new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Live',
+          caseId: c.case_id
+        });
+      } else if (c.status === 'APPROVED') {
+        derived.push({
+          id: `live-alert-${c.case_id}`,
+          type: 'success',
+          title: 'Verification Successfully Certified',
+          message: `${c.applicant_name || c.case_id}: Trust certified (${score.toFixed(1)}/100).`,
+          timestamp: c.decision_timestamp ? new Date(c.decision_timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Live',
+          caseId: c.case_id
+        });
+      }
     }
-  ]);
+    if (health) {
+      derived.push({
+        id: 'live-gateway-digilocker',
+        type: 'info',
+        title: 'DigiLocker Gateway Synced',
+        message: 'Institutional attestation adapter status active and synchronized.',
+        timestamp: 'Live'
+      });
+    }
+    return derived.filter((a) => !dismissedAlertIds.has(a.id));
+  }, [cases, health, customAlerts, dismissedAlertIds]);
+
+  // Real-time Firestore cases + RTDB notifications & user settings subscriptions
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const uid = getActiveUid() || activeUid;
+    if (!uid) return;
+
+    const unsubCases = subscribeToUserCases(uid, (liveCases) => {
+      setCasesError(null);
+      if (liveCases.length > 0) {
+        setCases(liveCases);
+      }
+    });
+
+    const unsubNotifs = subscribeToRtdbNotifications(uid, (items) => {
+      if (items.length === 0) return;
+      setCustomAlerts((prev) => {
+        const map = new Map<string, AlertItem>();
+        for (const existing of prev) map.set(existing.id, existing);
+        for (const item of items.slice(0, 10)) {
+          map.set(`rtdb-${item.notificationId}`, {
+            id: `rtdb-${item.notificationId}`,
+            type: (item.type === 'critical' || item.type === 'error' ? 'critical' : item.type === 'warning' ? 'warning' : item.type === 'success' ? 'success' : 'info') as AlertItem['type'],
+            title: item.title,
+            message: item.message,
+            timestamp: item.createdAt ? new Date(Number(item.createdAt)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Live'
+          });
+        }
+        return Array.from(map.values()).slice(0, 15);
+      });
+    });
+
+    const unsubSettings = subscribeToRtdbUserSettings(uid, (remoteSettings) => {
+      if (remoteSettings && remoteSettings.weights) {
+        setConfig((prev: any) => ({ ...(prev || {}), ...remoteSettings }));
+      }
+    });
+
+    return () => {
+      try {
+        unsubCases();
+        unsubNotifs();
+        unsubSettings();
+      } catch (err) {
+        console.warn('[Realtime] Listener cleanup error:', err);
+      }
+    };
+  }, [isAuthenticated, activeUid]);
 
   // Ref for primary scrollable container (called unconditionally at top level)
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const lastAuthedLoadRef = useRef<string | null>(null);
 
-  // Initial Auth & Session Verification & Data Load
+  // Initial Data Load & cross-device session restore sync
   useEffect(() => {
-    checkActiveSession();
     loadInitialData();
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      lastAuthedLoadRef.current = null;
+      return;
+    }
+    const uidKey = activeUid || 'authenticated';
+    if (lastAuthedLoadRef.current !== uidKey) {
+      lastAuthedLoadRef.current = uidKey;
+      loadInitialData();
+    }
+  }, [isAuthenticated, activeUid]);
 
   // Automatically scroll to top on route / tab change (called unconditionally at top level)
   useEffect(() => {
@@ -233,48 +310,26 @@ export function App() {
     }
   }, [activeTab, mobileTab]);
 
-  const checkActiveSession = async () => {
-    const token = getAuthToken();
-    if (!token) {
-      setIsAuthenticated(false);
-      return;
+  const handleAuthSuccess = (user: AuthUser, portalRole?: 'applicant' | 'reviewer') => {
+    completeAuthSession(user);
+    if (portalRole === 'applicant') {
+      setActiveTab('intake');
+      setMobileTab('intake');
+      setNavHistory(['overview', 'intake']);
     }
-
-    try {
-      const me = await getCurrentUser();
-      handleAuthUserSync(me);
-      setIsAuthenticated(true);
-    } catch (err) {
-      console.warn('Existing token expired or invalid:', err);
-      setIsAuthenticated(false);
-    }
-  };
-
-  const handleAuthUserSync = (user: AuthUser) => {
-    setUserProfile({
-      name: user.full_name,
-      email: user.email,
-      role: (user.role as any) || 'Senior Trust Officer',
-      badgeId: user.badge_id,
-      department: user.department || 'Digital Trust Forensic Unit',
-      lastLogin: user.last_login ? new Date(user.last_login).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Active now'
-    });
-  };
-
-  const handleAuthSuccess = (user: AuthUser) => {
-    handleAuthUserSync(user);
-    setIsAuthenticated(true);
     addToast('success', 'Authentication Successful', `Welcome, ${user.full_name}. Forensic session verified.`);
     loadInitialData();
   };
 
   const handleLogout = async () => {
     try {
-      await logoutUser();
-    } catch (err) {
-      console.warn('Logout notice:', err);
+      await logout();
     } finally {
-      setIsAuthenticated(false);
+      setCases([]);
+      setSelectedCase(null);
+      setSelectedMediaReport(null);
+      setCustomAlerts([]);
+      setCasesError(null);
       addToast('info', 'Session Terminated', 'You have been safely signed out.');
     }
   };
@@ -337,7 +392,11 @@ export function App() {
     try {
       const res = await updateConfig(newConf);
       setConfig(res.config);
-      addToast('success', 'Configuration Updated', 'Multi-modal fusion weights saved to backend.');
+      const uid = getActiveUid() || activeUid;
+      if (uid) {
+        saveUserSettingsToRtdb(uid, res.config || newConf).catch(() => {});
+      }
+      addToast('success', 'Configuration Updated', 'Multi-modal fusion weights saved to backend & RTDB.');
     } catch (err: any) {
       addToast('error', 'Update Failed', err.message || 'Could not update configuration');
     }
@@ -349,17 +408,25 @@ export function App() {
     reviewerId: string,
     reviewerNotes: string
   ) => {
-    const updated = await submitCaseDecision(caseId, decision, reviewerId, reviewerNotes);
-    setSelectedCase(updated);
-    setCases((prev) => prev.map((c) => (c.case_id === caseId ? updated : c)));
-    const h = await fetchHealth().catch(() => null);
-    if (h) setHealth(h);
+    if (decisionInFlightRef.current.has(caseId)) {
+      return;
+    }
+    decisionInFlightRef.current.add(caseId);
+    try {
+      const updated = await submitCaseDecision(caseId, decision, reviewerId, reviewerNotes);
+      setSelectedCase(updated);
+      setCases((prev) => prev.map((c) => (c.case_id === caseId ? updated : c)));
+      const h = await fetchHealth().catch(() => null);
+      if (h) setHealth(h);
 
-    addToast(
-      decision === 'APPROVED' ? 'success' : decision === 'REJECTED' ? 'error' : 'warning',
-      'Decision Recorded',
-      `Case ${caseId} updated to ${decision}. Sealed into cryptographic audit ledger.`
-    );
+      addToast(
+        decision === 'APPROVED' ? 'success' : decision === 'REJECTED' ? 'error' : 'warning',
+        'Decision Recorded',
+        `Case ${caseId} updated to ${decision}. Sealed into cryptographic audit ledger.`
+      );
+    } finally {
+      decisionInFlightRef.current.delete(caseId);
+    }
   };
 
   const syncMobileTab = (tab: NavTab) => {
@@ -767,8 +834,8 @@ export function App() {
   const approvedCount = cases.filter((c) => c.status === 'APPROVED').length;
   const flaggedCount = cases.filter(
     (c) =>
-      c.assessment.risk_tier === 'CRITICAL_ANOMALY' ||
-      c.assessment.risk_tier === 'HIGH_RISK_FLAG' ||
+      c.assessment?.risk_tier === 'CRITICAL_ANOMALY' ||
+      c.assessment?.risk_tier === 'HIGH_RISK_FLAG' ||
       c.status === 'REJECTED'
   ).length;
 
@@ -783,9 +850,9 @@ export function App() {
     ? cases.filter((c) => {
         const q = searchQuery.toLowerCase();
         return (
-          c.applicant_name.toLowerCase().includes(q) ||
-          c.case_id.toLowerCase().includes(q) ||
-          c.credential_type.toLowerCase().includes(q)
+          (c.applicant_name || '').toLowerCase().includes(q) ||
+          (c.case_id || '').toLowerCase().includes(q) ||
+          (c.credential_type || '').toLowerCase().includes(q)
         );
       })
     : cases;
@@ -801,11 +868,58 @@ export function App() {
   // Render Loading Splash during session verification
   if (authChecking) {
     return (
-      <div className="min-h-[100dvh] w-full flex flex-col items-center justify-center bg-slate-50 dark:bg-[#06101F] text-slate-900 dark:text-white transition-colors duration-200">
-        <div className="animate-pulse mb-4">
-          <TrustXLogo variant="symbol" size="lg" theme="auto" />
+      <div
+        data-testid="auth-loading-screen"
+        className="min-h-[100dvh] w-full flex flex-col items-center justify-center relative bg-transparent text-[var(--tx-text)] transition-colors duration-200 px-4"
+      >
+        <AmbientBackground />
+        <div className="relative z-10 glass-panel rounded-3xl p-8 border border-[var(--glass-border)] flex flex-col items-center max-w-sm w-full text-center shadow-xl">
+          <div className="animate-pulse mb-4">
+            <TrustXLogo variant="symbol" size="lg" theme="auto" />
+          </div>
+          <h2 className="text-sm font-bold text-[var(--tx-text)]">Restoring Encrypted Session</h2>
+          <p className="text-xs text-[var(--tx-muted)] font-mono mt-1">
+            Verifying cross-device Firebase persistence & officer profile...
+          </p>
         </div>
-        <p className="text-xs text-slate-500 dark:text-text-secondary font-mono">Verifying Officer Clearance...</p>
+      </div>
+    );
+  }
+
+  // Render Network / Session Verification Failure Screen with Retry
+  if (authStatus === 'error') {
+    return (
+      <div
+        data-testid="auth-error-fallback"
+        className="min-h-[100dvh] w-full flex flex-col items-center justify-center relative bg-transparent text-[var(--tx-text)] transition-colors duration-200 px-4"
+      >
+        <AmbientBackground />
+        <div className="relative z-10 glass-panel rounded-3xl p-8 border border-[var(--glass-border)] max-w-md w-full text-center space-y-4 shadow-2xl">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6 text-amber-500" />
+          </div>
+          <h2 className="text-lg font-extrabold text-[var(--tx-text)]">Session Connection Interrupted</h2>
+          <p className="text-xs text-[var(--tx-muted)] leading-relaxed">
+            {authError || 'Could not reach authentication services within the timeout window.'}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={retryAuth}
+              className="px-4 py-2 rounded-xl tx-btn-primary text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry Authentication
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-4 py-2 rounded-xl glass-card border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] cursor-pointer"
+            >
+              Return to Sign In
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -813,23 +927,27 @@ export function App() {
   // Render Authentication Experience when user explicitly signs out
   if (!isAuthenticated) {
     return (
-      <div className="min-h-[100dvh] w-full flex flex-col bg-slate-50 dark:bg-[#06101F] text-slate-900 dark:text-[#F4F8FF] overflow-x-hidden overflow-y-auto transition-colors duration-200">
-        {showIntro && <TrustXIntro onComplete={() => setShowIntro(false)} />}
-        <ToastContainer
-          toasts={toasts}
-          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
-        />
-        <AuthContainer
-          onAuthSuccess={handleAuthSuccess}
-          health={health}
-        />
+      <div className="min-h-[100dvh] w-full flex flex-col relative bg-transparent text-[var(--tx-text)] overflow-x-hidden overflow-y-auto transition-colors duration-200">
+        <AmbientBackground />
+        <div className="relative z-10 flex-1 flex flex-col">
+          {showIntro && <TrustXIntro onComplete={() => setShowIntro(false)} />}
+          <ToastContainer
+            toasts={toasts}
+            onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+          />
+          <AuthContainer
+            onAuthSuccess={handleAuthSuccess}
+            health={health}
+          />
+        </div>
       </div>
     );
   }
 
   // Authenticated Workstation Render
   return (
-    <div className="h-[100dvh] h-full w-full bg-slate-50 dark:bg-[#06101F] text-slate-900 dark:text-text-primary flex flex-col selection:bg-[#21D4FD] selection:text-slate-950 font-sans overflow-hidden transition-colors duration-200">
+    <div className="h-[100dvh] w-full relative bg-transparent text-[var(--tx-text)] flex flex-col selection:bg-[var(--tx-cta)] selection:text-[var(--tx-cta-text)] font-sans overflow-hidden transition-colors duration-200">
+      <AmbientBackground />
       {showIntro && <TrustXIntro onComplete={() => setShowIntro(false)} />}
       
       {/* Toast Notification Container */}
@@ -838,18 +956,45 @@ export function App() {
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
 
+      {/* Firestore Connection / Profile Sync Warning Banner with Retry */}
+      {(profileError || casesError) && (
+        <div
+          data-testid="firestore-sync-error-banner"
+          className="sticky top-0 z-30 px-4 py-2 bg-[var(--tx-highlight)] border-b border-[var(--tx-border)] text-[var(--tx-text)] text-xs flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+            <span className="break-words">
+              <strong>Cloud Sync Notice:</strong> {profileError || casesError}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              retryProfileSync();
+              handleRefreshCases();
+            }}
+            className="px-2.5 py-1 rounded-lg tx-btn-primary text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Retry Sync</span>
+          </button>
+        </div>
+      )}
+
       {/* Backend Unavailable Warning Banner with Retry */}
       {backendError && (
-        <div className="sticky top-0 z-50 px-4 py-2 bg-rose-950/90 border-b border-rose-500/40 text-rose-200 text-xs flex items-center justify-between backdrop-blur-md">
-          <div className="flex items-center gap-2">
-            <WifiOff className="w-4 h-4 text-rose-400 shrink-0" />
-            <span>
+        <div className="sticky top-0 z-30 px-4 py-2 bg-[var(--tx-warning)] border-b-2 border-[var(--tx-border)] text-[var(--tx-warning-text)] text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span className="break-words">
               <strong>Backend Offline:</strong> {backendError}. Ensure FastAPI is running on port 8000.
             </span>
           </div>
           <button
+            type="button"
             onClick={loadInitialData}
-            className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 font-semibold text-[11px] text-rose-100 flex items-center gap-1 transition-colors"
+            className="px-2.5 py-1 rounded-lg tx-btn-primary text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3 h-3" />
             <span>Retry Connection</span>
@@ -859,30 +1004,32 @@ export function App() {
 
       {/* VIEWPORT MODE: MOBILE SIMULATOR FRAME */}
       {viewportMode === 'mobile-sim' ? (
-        <div className="min-h-[100dvh] flex flex-col items-center justify-center p-4 md:p-8 bg-[#030812]">
+        <div className="flex-1 min-h-0 overflow-y-auto relative z-10 flex flex-col items-center p-4 md:p-8 bg-transparent">
           {/* Top Simulator Banner */}
-          <div className="w-full max-w-sm mb-4 flex items-center justify-between text-xs text-text-secondary">
-            <span className="flex items-center gap-2 font-semibold text-white">
-              <Smartphone className="w-4 h-4 text-[#21D4FD]" />
-              Mobile App Simulator (390 x 844)
+          <div className="w-full max-w-sm my-auto mb-4 flex items-center justify-between gap-2 text-xs text-[var(--tx-muted)]">
+            <span className="flex items-center gap-2 font-bold text-[var(--tx-text)] min-w-0 truncate">
+              <Smartphone className="w-4 h-4 text-[var(--tx-cta)] shrink-0" />
+              <span className="truncate">Mobile App Simulator (390 x 844)</span>
             </span>
             <button
+              type="button"
               onClick={() => setViewportMode('responsive')}
-              className="px-3 py-1 rounded-lg glass-card hover:text-white transition-all text-xs font-semibold"
+              className="px-3 py-1 rounded-lg glass-card hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] transition-all text-xs font-bold cursor-pointer shrink-0"
             >
               Back to Desktop
             </button>
           </div>
 
           {/* Smartphone Frame Outer Shell */}
-          <div className="w-full max-w-[390px] h-[810px] rounded-[48px] bg-[#0c1626] border-[10px] border-[#14233c] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.9),0_0_30px_rgba(33,212,253,0.15)] flex flex-col relative overflow-hidden">
+          <div className="w-full max-w-[390px] h-[810px] shrink-0 rounded-[48px] bg-[var(--aurora-canvas-bg)] border-[10px] border-[var(--tx-border-strong)] shadow-2xl flex flex-col relative overflow-hidden">
+            <AmbientBackground contained={true} />
             {/* Dynamic Island / Notch */}
-            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-28 h-5 bg-black rounded-full z-50 flex items-center justify-end pr-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-28 h-5 bg-slate-900/90 border border-white/15 rounded-full z-30 flex items-center justify-end pr-2 pointer-events-none">
+              <span className="w-2 h-2 rounded-full bg-[var(--tx-cta)]" />
             </div>
 
             {/* Simulated Mobile Header */}
-            <div className="pt-6">
+            <div className="pt-6 relative z-30">
               <MobileHeader
                 onOpenDrawer={openMobileDrawer}
                 onNotificationClick={openNotificationDrawer}
@@ -897,49 +1044,44 @@ export function App() {
             </div>
 
             {/* Scrollable Mobile App Body */}
-            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4 pb-28 text-xs">
-              
-              {/* SCREEN 1: SIMPLIFIED MOBILE HOME OVERVIEW (Hierarchical Structure) */}
+            <div className="flex-1 relative z-10 overflow-y-auto overscroll-contain px-4 py-4 space-y-4 pb-28 text-xs">
               {mobileTab === 'overview' && (
                 <>
-                  {/* 1. Welcome Message */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h2 className="text-base font-extrabold text-white">
-                        Welcome, {userProfile.name.split(' ')[0]}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-base font-extrabold text-[var(--tx-text)] truncate">
+                        Welcome, {(userProfile.name || 'User').split(' ')[0]}
                       </h2>
-                      <p className="text-[10px] text-text-secondary">
+                      <p className="text-[10px] text-[var(--tx-muted)] truncate">
                         {currentDateStr} • Shield Active
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0">
                       Online
                     </span>
                   </div>
 
-                  {/* 2. Compact Trust Score Summary */}
-                  <div className="p-4 rounded-2xl glass-panel border border-glass-border flex items-center justify-between shadow-lg">
+                  <div className="p-4 rounded-2xl glass-navy flex items-center justify-between shadow-sm">
                     <div>
-                      <span className="text-[10px] uppercase font-bold text-text-secondary tracking-wider block">
+                      <span className="text-[10px] uppercase font-bold text-[var(--tx-muted)] tracking-wider block">
                         Digital Trust Index
                       </span>
                       <div className="flex items-baseline gap-2 mt-1">
-                        <span className="text-2xl font-extrabold text-white tracking-tight">
+                        <span className="text-2xl font-extrabold text-[var(--tx-text)] tracking-tight">
                           {avgTrustScore}
                         </span>
-                        <span className="text-[11px] text-[#21D4FD] font-semibold">/ 100</span>
+                        <span className="text-[11px] text-[var(--tx-cta)] font-bold">/ 100</span>
                       </div>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-md text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-md text-[9px] font-bold bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
                         Low Risk • High Assurance
                       </span>
                     </div>
 
-                    <div className="w-14 h-14 rounded-full border-4 border-emerald-500/40 border-t-[#21D4FD] flex items-center justify-center">
-                      <ShieldCheck className="w-6 h-6 text-[#21D4FD]" />
+                    <div className="w-14 h-14 rounded-full border-4 border-[var(--tx-border)] flex items-center justify-center bg-[var(--tx-bg)]">
+                      <ShieldCheck className="w-6 h-6 text-[var(--tx-cta)]" />
                     </div>
                   </div>
 
-                  {/* 3. Four Compact Metric Cards (2x2 Grid) */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <MetricCard
                       title="Total Cases"
@@ -971,47 +1113,45 @@ export function App() {
                     />
                   </div>
 
-                  {/* 4. Primary Quick Actions (3 Core Actions) */}
                   <div className="space-y-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary block px-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--tx-muted)] block px-1">
                       Quick Actions
                     </span>
                     <div className="grid grid-cols-3 gap-2">
                       <button
                         onClick={() => handleMobileTabChange('intake')}
-                        className="p-3 rounded-2xl glass-card flex flex-col items-center text-center hover:border-[#21D4FD]/50 transition-colors"
+                        className="p-3 rounded-2xl glass-card-interactive flex flex-col items-center text-center"
                       >
-                        <ShieldCheck className="w-5 h-5 text-[#21D4FD] mb-1.5" />
-                        <span className="text-[11px] font-bold text-white leading-tight">Start Intake</span>
+                        <ShieldCheck className="w-5 h-5 text-[var(--tx-cta)] mb-1.5" />
+                        <span className="text-[11px] font-bold text-[var(--tx-text)] leading-tight">Start Intake</span>
                       </button>
 
                       <button
                         onClick={() => handleMobileTabChange('doc-forensics')}
-                        className="p-3 rounded-2xl glass-card flex flex-col items-center text-center hover:border-[#21D4FD]/50 transition-colors"
+                        className="p-3 rounded-2xl glass-card-interactive flex flex-col items-center text-center"
                       >
-                        <Layers className="w-5 h-5 text-purple-400 mb-1.5" />
-                        <span className="text-[11px] font-bold text-white leading-tight">Doc Forensics</span>
+                        <Layers className="w-5 h-5 text-[var(--tx-cta)] mb-1.5" />
+                        <span className="text-[11px] font-bold text-[var(--tx-text)] leading-tight">Doc Forensics</span>
                       </button>
 
                       <button
                         onClick={openDigiLocker}
-                        className="p-3 rounded-2xl glass-card flex flex-col items-center text-center hover:border-[#21D4FD]/50 transition-colors"
+                        className="p-3 rounded-2xl glass-card-interactive flex flex-col items-center text-center"
                       >
-                        <CheckCircle2 className="w-5 h-5 text-emerald-400 mb-1.5" />
-                        <span className="text-[11px] font-bold text-white leading-tight">DigiLocker</span>
+                        <CheckCircle2 className="w-5 h-5 text-[var(--tx-cta)] mb-1.5" />
+                        <span className="text-[11px] font-bold text-[var(--tx-text)] leading-tight">DigiLocker</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* 5. Recent Cases (Concise 3 items) */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between px-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--tx-muted)]">
                         Recent Cases
                       </span>
                       <button
                         onClick={() => handleMobileTabChange('cases')}
-                        className="text-[10px] text-[#21D4FD] font-semibold hover:underline"
+                        className="text-[10px] text-[var(--tx-cta)] font-bold hover:underline"
                       >
                         View All ({displayCases.length})
                       </button>
@@ -1022,25 +1162,25 @@ export function App() {
                         <div
                           key={c.case_id}
                           onClick={() => openCaseDetail(c)}
-                          className="p-3 rounded-2xl glass-card flex items-center justify-between cursor-pointer hover:bg-slate-900/60 transition-colors"
+                          className="p-3 rounded-2xl glass-card-interactive flex items-center justify-between gap-2 cursor-pointer"
                         >
-                          <div>
-                            <span className="font-bold text-white block text-xs">{c.applicant_name}</span>
-                            <span className="text-[10px] text-text-secondary font-mono">
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-[var(--tx-text)] block text-xs truncate">{c.applicant_name}</span>
+                            <span className="text-[10px] text-[var(--tx-muted)] font-mono block truncate">
                               {c.case_id} • {c.credential_type}
                             </span>
                           </div>
-                          <div className="text-right">
-                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                          <div className="text-right shrink-0">
+                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border border-[var(--tx-border)] ${
                               c.status === 'APPROVED'
-                                ? 'bg-emerald-500/20 text-emerald-400'
+                                ? 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
                                 : c.status === 'REJECTED'
-                                ? 'bg-rose-500/20 text-rose-400'
-                                : 'bg-amber-500/20 text-amber-300'
+                                ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                                : 'tx-badge-warning'
                             }`}>
                               {c.status}
                             </span>
-                            <span className="block text-[10px] font-bold text-white mt-1">
+                            <span className="block text-[10px] font-bold text-[var(--tx-text)] mt-1">
                               {c.assessment?.digital_trust_score?.toFixed(1) || '0.0'}%
                             </span>
                           </div>
@@ -1049,25 +1189,24 @@ export function App() {
                     </div>
                   </div>
 
-                  {/* 6. Expandable Detection Details (Collapsible Section) */}
-                  <div className="rounded-2xl glass-panel border border-glass-border overflow-hidden">
+                  <div className="rounded-2xl glass-panel border border-[var(--tx-border)] overflow-hidden">
                     <button
                       onClick={() => setShowMobileDetectionDetails(!showMobileDetectionDetails)}
-                      className="w-full p-3.5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-900/40 transition-colors"
+                      className="w-full p-3.5 flex items-center justify-between text-left cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
                     >
                       <div className="flex items-center gap-2">
-                        <Cpu className="w-4 h-4 text-[#21D4FD]" />
-                        <span className="text-xs font-bold text-white">Detection Engine Diagnostics</span>
+                        <Cpu className="w-4 h-4 text-[var(--tx-cta)]" />
+                        <span className="text-xs font-bold text-[var(--tx-text)]">Detection Engine Diagnostics</span>
                       </div>
                       {showMobileDetectionDetails ? (
-                        <ChevronUp className="w-4 h-4 text-text-secondary" />
+                        <ChevronUp className="w-4 h-4 text-[var(--tx-muted)]" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-text-secondary" />
+                        <ChevronDown className="w-4 h-4 text-[var(--tx-muted)]" />
                       )}
                     </button>
 
                     {showMobileDetectionDetails && (
-                      <div className="p-3.5 pt-0 border-t border-glass-border/40">
+                      <div className="p-3.5 pt-0 border-t border-[var(--tx-border)]">
                         <DetectionModules modules={dashboardSummary?.modules} />
                       </div>
                     )}
@@ -1075,12 +1214,30 @@ export function App() {
                 </>
               )}
 
-              {/* SCREEN 2: MOBILE DOCUMENT FORENSICS */}
+              {mobileTab === 'media-authenticity' && (
+                selectedMediaReport ? (
+                  <MediaReportView
+                    report={selectedMediaReport}
+                    officerName={userProfile.name}
+                    onBack={closeMediaReport}
+                    onUpdated={(up) => setSelectedMediaReport(up)}
+                    onNotify={addToast}
+                  />
+                ) : (
+                  <UnifiedMediaDocumentAnalysisView
+                    onAnalysisCompleted={(rep: MediaAnalysisReport) => {
+                      openMediaReport(rep);
+                    }}
+                    onOpenHistory={() => navigateToTab('media-history')}
+                    onNotify={addToast}
+                  />
+                )
+              )}
+
               {mobileTab === 'doc-forensics' && (
                 <DocumentAnalysisView onNotify={addToast} />
               )}
 
-              {/* SCREEN 3: MOBILE INTAKE */}
               {mobileTab === 'intake' && (
                 <VerificationForm
                   onAssessmentCompleted={handleAssessmentCompleted}
@@ -1088,7 +1245,6 @@ export function App() {
                 />
               )}
 
-              {/* SCREEN 4: MOBILE CASES */}
               {mobileTab === 'cases' && (
                 <CaseTable
                   cases={displayCases}
@@ -1098,7 +1254,6 @@ export function App() {
                 />
               )}
 
-              {/* SCREEN 5: MOBILE AI ENGINE */}
               {mobileTab === 'ai-engine' && (
                 <AIEngineView
                   onScenarioEvaluated={(c) => {
@@ -1109,63 +1264,62 @@ export function App() {
                 />
               )}
 
-              {/* SCREEN 6: MOBILE MORE */}
               {mobileTab === 'more' && (
                 <div className="space-y-3">
-                  <div className="p-3.5 rounded-2xl glass-card border border-glass-border">
-                    <div className="text-xs font-bold text-white">Security & Audit Services</div>
-                    <div className="text-[10px] text-text-secondary mt-0.5">Choose an auxiliary management tool:</div>
+                  <div className="p-3.5 rounded-2xl glass-card border border-[var(--tx-border)]">
+                    <div className="text-xs font-bold text-[var(--tx-text)]">Security &amp; Audit Services</div>
+                    <div className="text-[10px] text-[var(--tx-muted)] mt-0.5">Choose an auxiliary management tool:</div>
                   </div>
 
                   <button
                     onClick={() => handleMobileTabChange('doc-forensics')}
-                    className="w-full p-3.5 rounded-2xl glass-card flex items-center justify-between text-left"
+                    className="w-full p-3.5 rounded-2xl glass-card-interactive flex items-center justify-between text-left"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Layers className="w-4 h-4 text-[#21D4FD]" />
+                      <Layers className="w-4 h-4 text-[var(--tx-cta)]" />
                       <div>
-                        <span className="text-xs font-bold text-white block">AI Document Forensics</span>
-                        <span className="text-[10px] text-text-secondary">Upload PDF, ELA heatmaps & clone checks</span>
+                        <span className="text-xs font-bold text-[var(--tx-text)] block">AI Document Forensics</span>
+                        <span className="text-[10px] text-[var(--tx-muted)]">Upload PDF, ELA heatmaps &amp; clone checks</span>
                       </div>
                     </div>
-                    <span className="text-xs text-[#21D4FD] font-bold">Open →</span>
+                    <span className="text-xs text-[var(--tx-cta)] font-bold">Open →</span>
                   </button>
 
                   <button
                     onClick={() => {
                       navigateToTab('audit');
                     }}
-                    className="w-full p-3.5 rounded-2xl glass-card flex items-center justify-between text-left"
+                    className="w-full p-3.5 rounded-2xl glass-card-interactive flex items-center justify-between text-left"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Database className="w-4 h-4 text-emerald-400" />
+                      <Database className="w-4 h-4 text-[var(--tx-cta)]" />
                       <div>
-                        <span className="text-xs font-bold text-white block">Cryptographic Audit Ledger</span>
-                        <span className="text-[10px] text-text-secondary">Inspect immutable blockchain blocks</span>
+                        <span className="text-xs font-bold text-[var(--tx-text)] block">Cryptographic Audit Ledger</span>
+                        <span className="text-[10px] text-[var(--tx-muted)]">Inspect immutable blockchain blocks</span>
                       </div>
                     </div>
-                    <span className="text-xs text-emerald-400 font-bold">Open →</span>
+                    <span className="text-xs text-[var(--tx-cta)] font-bold">Open →</span>
                   </button>
 
                   <button
                     onClick={() => {
                       navigateToTab('reports');
                     }}
-                    className="w-full p-3.5 rounded-2xl glass-card flex items-center justify-between text-left"
+                    className="w-full p-3.5 rounded-2xl glass-card-interactive flex items-center justify-between text-left"
                   >
                     <div className="flex items-center gap-2.5">
-                      <FileCheck2 className="w-4 h-4 text-purple-400" />
+                      <FileCheck2 className="w-4 h-4 text-[var(--tx-cta)]" />
                       <div>
-                        <span className="text-xs font-bold text-white block">Compliance Reports</span>
-                        <span className="text-[10px] text-text-secondary">Regulatory audit summaries</span>
+                        <span className="text-xs font-bold text-[var(--tx-text)] block">Compliance Reports</span>
+                        <span className="text-[10px] text-[var(--tx-muted)]">Regulatory audit summaries</span>
                       </div>
                     </div>
-                    <span className="text-xs text-purple-400 font-bold">Open →</span>
+                    <span className="text-xs text-[var(--tx-cta)] font-bold">Open →</span>
                   </button>
 
                   <button
                     onClick={handleLogout}
-                    className="w-full p-3.5 rounded-2xl glass-card border border-rose-500/30 text-rose-300 flex items-center justify-center gap-2 text-xs font-semibold hover:bg-rose-500/15 transition-colors"
+                    className="w-full p-3.5 rounded-2xl tx-btn-primary flex items-center justify-center gap-2 text-xs font-bold cursor-pointer"
                   >
                     <span>Sign Out Officer Session</span>
                   </button>
@@ -1173,7 +1327,6 @@ export function App() {
               )}
             </div>
 
-            {/* Floating Mobile Bottom Navigation */}
             <BottomNavigation
               activeTab={mobileTab}
               onTabChange={handleMobileTabChange}
@@ -1184,8 +1337,7 @@ export function App() {
         </div>
       ) : (
         /* VIEWPORT MODE: FULL RESPONSIVE DESKTOP & MOBILE EXPERIENCE */
-        <div className="flex-1 flex flex-col h-full w-full overflow-hidden min-h-0">
-          {/* Desktop Top Header (renders on viewports >= 768px) */}
+        <div className="flex-1 relative z-10 flex flex-col h-full w-full overflow-hidden min-h-0">
           <DesktopHeader
             health={health}
             onSelectCase={(c) => setSelectedCase(c)}
@@ -1200,7 +1352,6 @@ export function App() {
             onBack={handleBack}
           />
 
-          {/* Mobile Top Header (renders on viewports < 768px) */}
           <MobileHeader
             onOpenDrawer={openMobileDrawer}
             onNotificationClick={openNotificationDrawer}
@@ -1213,10 +1364,7 @@ export function App() {
             onBack={handleBack}
           />
 
-          {/* Main App Container with Left Sidebar & Center Content */}
           <div className="flex-1 flex max-w-[1600px] w-full mx-auto min-h-0 overflow-hidden relative">
-            
-            {/* Desktop Left Glass Sidebar */}
             <DesktopSidebar
               activeTab={activeTab}
               onTabChange={navigateToTab}
@@ -1225,57 +1373,51 @@ export function App() {
               pendingCasesCount={pendingCount}
             />
 
-            {/* Central Workstation Content - THE SINGLE DEFINED SCROLLABLE CONTAINER */}
             <main
               ref={mainScrollRef}
               id="main-content"
               tabIndex={-1}
               className="flex-1 h-full px-4 lg:px-8 py-4 pb-32 md:pb-8 overflow-y-auto overflow-x-hidden overscroll-contain min-w-0 scroll-smooth focus:outline-none"
             >
-              
-              {/* TAB: OVERVIEW DASHBOARD */}
               {activeTab === 'overview' && (
                 <>
-                  {/* MOBILE VIEW (< 768px): Strict Clean Hierarchy requested in prompt */}
+                  {/* MOBILE VIEW (< 768px) */}
                   <div className="md:hidden space-y-4">
-                    {/* 1. Welcome Message */}
                     <div className="flex items-center justify-between">
                       <div>
-                        <h2 className="text-base font-extrabold text-white">
-                          Welcome, {userProfile.name.split(' ')[0]}
+                        <h2 className="text-base font-extrabold text-[var(--tx-text)]">
+                          Welcome, {(userProfile.name || 'Officer').split(' ')[0]}
                         </h2>
-                        <p className="text-[10px] text-text-secondary">
+                        <p className="text-[10px] text-[var(--tx-muted)]">
                           {currentDateStr} • Zero-Trust Shield Active
                         </p>
                       </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
                         Online
                       </span>
                     </div>
 
-                    {/* 2. Small Trust Score Summary */}
-                    <div className="p-4 rounded-2xl glass-panel border border-glass-border flex items-center justify-between shadow-lg">
+                    <div className="p-4 rounded-2xl glass-navy flex items-center justify-between shadow-sm">
                       <div>
-                        <span className="text-[10px] uppercase font-bold text-text-secondary tracking-wider block">
+                        <span className="text-[10px] uppercase font-bold text-[var(--tx-muted)] tracking-wider block">
                           Digital Trust Index
                         </span>
                         <div className="flex items-baseline gap-2 mt-1">
-                          <span className="text-2xl font-extrabold text-white tracking-tight">
+                          <span className="text-2xl font-extrabold text-[var(--tx-text)] tracking-tight">
                             {avgTrustScore}
                           </span>
-                          <span className="text-[11px] text-[#21D4FD] font-semibold">/ 100</span>
+                          <span className="text-[11px] text-[var(--tx-cta)] font-bold">/ 100</span>
                         </div>
-                        <span className="inline-block mt-1 px-2 py-0.5 rounded-md text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded-md text-[9px] font-bold bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
                           Low Risk • High Assurance
                         </span>
                       </div>
 
-                      <div className="w-14 h-14 rounded-full border-4 border-emerald-500/40 border-t-[#21D4FD] flex items-center justify-center">
-                        <ShieldCheck className="w-6 h-6 text-[#21D4FD]" />
+                      <div className="w-14 h-14 rounded-full border-4 border-[var(--tx-border)] flex items-center justify-center bg-[var(--tx-bg)]">
+                        <ShieldCheck className="w-6 h-6 text-[var(--tx-cta)]" />
                       </div>
                     </div>
 
-                    {/* 3. Four Compact Metric Cards (2x2 Grid) */}
                     <div className="grid grid-cols-2 gap-2.5">
                       <MetricCard
                         title="Total Cases"
@@ -1307,47 +1449,45 @@ export function App() {
                       />
                     </div>
 
-                    {/* 4. Primary Quick Actions (3 Core Actions) */}
                     <div className="space-y-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary block px-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--tx-muted)] block px-1">
                         Primary Quick Actions
                       </span>
                       <div className="grid grid-cols-3 gap-2">
                         <button
                           onClick={() => handleMobileTabChange('intake')}
-                          className="p-3 rounded-2xl glass-card flex flex-col items-center text-center hover:border-[#21D4FD]/50 transition-colors"
+                          className="p-3 rounded-2xl glass-card-interactive flex flex-col items-center text-center"
                         >
-                          <ShieldCheck className="w-5 h-5 text-[#21D4FD] mb-1.5" />
-                          <span className="text-[11px] font-bold text-white leading-tight">Start Intake</span>
+                          <ShieldCheck className="w-5 h-5 text-[var(--tx-cta)] mb-1.5" />
+                          <span className="text-[11px] font-bold text-[var(--tx-text)] leading-tight">Start Intake</span>
                         </button>
 
                         <button
                           onClick={() => handleMobileTabChange('doc-forensics')}
-                          className="p-3 rounded-2xl glass-card flex flex-col items-center text-center hover:border-[#21D4FD]/50 transition-colors"
+                          className="p-3 rounded-2xl glass-card-interactive flex flex-col items-center text-center"
                         >
-                          <Layers className="w-5 h-5 text-purple-400 mb-1.5" />
-                          <span className="text-[11px] font-bold text-white leading-tight">Doc Forensics</span>
+                          <Layers className="w-5 h-5 text-[var(--tx-cta)] mb-1.5" />
+                          <span className="text-[11px] font-bold text-[var(--tx-text)] leading-tight">Doc Forensics</span>
                         </button>
 
                         <button
                           onClick={openDigiLocker}
-                          className="p-3 rounded-2xl glass-card flex flex-col items-center text-center hover:border-[#21D4FD]/50 transition-colors"
+                          className="p-3 rounded-2xl glass-card-interactive flex flex-col items-center text-center"
                         >
-                          <CheckCircle2 className="w-5 h-5 text-emerald-400 mb-1.5" />
-                          <span className="text-[11px] font-bold text-white leading-tight">DigiLocker</span>
+                          <CheckCircle2 className="w-5 h-5 text-[var(--tx-cta)] mb-1.5" />
+                          <span className="text-[11px] font-bold text-[var(--tx-text)] leading-tight">DigiLocker</span>
                         </button>
                       </div>
                     </div>
 
-                    {/* 5. Recent Cases (Concise 3 items) */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between px-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--tx-muted)]">
                           Recent Cases
                         </span>
                         <button
                           onClick={() => handleMobileTabChange('cases')}
-                          className="text-[10px] text-[#21D4FD] font-semibold hover:underline"
+                          className="text-[10px] text-[var(--tx-cta)] font-bold hover:underline"
                         >
                           View All ({displayCases.length})
                         </button>
@@ -1358,25 +1498,25 @@ export function App() {
                           <div
                             key={c.case_id}
                             onClick={() => openCaseDetail(c)}
-                            className="p-3 rounded-2xl glass-card flex items-center justify-between cursor-pointer hover:bg-slate-900/60 transition-colors"
+                            className="p-3 rounded-2xl glass-card-interactive flex items-center justify-between gap-2 cursor-pointer"
                           >
-                            <div>
-                              <span className="font-bold text-white block text-xs">{c.applicant_name}</span>
-                              <span className="text-[10px] text-text-secondary font-mono">
+                            <div className="min-w-0 flex-1">
+                              <span className="font-bold text-[var(--tx-text)] block text-xs truncate">{c.applicant_name}</span>
+                              <span className="text-[10px] text-[var(--tx-muted)] font-mono block truncate">
                                 {c.case_id} • {c.credential_type}
                               </span>
                             </div>
-                            <div className="text-right">
-                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                            <div className="text-right shrink-0">
+                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border border-[var(--tx-border)] ${
                                 c.status === 'APPROVED'
-                                  ? 'bg-emerald-500/20 text-emerald-400'
+                                  ? 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
                                   : c.status === 'REJECTED'
-                                  ? 'bg-rose-500/20 text-rose-400'
-                                  : 'bg-amber-500/20 text-amber-300'
+                                  ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                                  : 'tx-badge-warning'
                               }`}>
                                 {c.status}
                               </span>
-                              <span className="block text-[10px] font-bold text-white mt-1">
+                              <span className="block text-[10px] font-bold text-[var(--tx-text)] mt-1">
                                 {c.assessment?.digital_trust_score?.toFixed(1) || '0.0'}%
                               </span>
                             </div>
@@ -1385,67 +1525,65 @@ export function App() {
                       </div>
                     </div>
 
-                    {/* 6. Expandable Detection Details (Collapsible Section) */}
-                    <div className="rounded-2xl glass-panel border border-glass-border overflow-hidden">
+                    <div className="rounded-2xl glass-panel border border-[var(--tx-border)] overflow-hidden">
                       <button
                         onClick={() => setShowMobileDetectionDetails(!showMobileDetectionDetails)}
-                        className="w-full p-3.5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-900/40 transition-colors"
+                        className="w-full p-3.5 flex items-center justify-between text-left cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
                       >
                         <div className="flex items-center gap-2">
-                          <Cpu className="w-4 h-4 text-[#21D4FD]" />
-                          <span className="text-xs font-bold text-white">Detection Engine Diagnostics</span>
+                          <Cpu className="w-4 h-4 text-[var(--tx-cta)]" />
+                          <span className="text-xs font-bold text-[var(--tx-text)]">Detection Engine Diagnostics</span>
                         </div>
                         {showMobileDetectionDetails ? (
-                          <ChevronUp className="w-4 h-4 text-text-secondary" />
+                          <ChevronUp className="w-4 h-4 text-[var(--tx-muted)]" />
                         ) : (
-                          <ChevronDown className="w-4 h-4 text-text-secondary" />
+                          <ChevronDown className="w-4 h-4 text-[var(--tx-muted)]" />
                         )}
                       </button>
 
                       {showMobileDetectionDetails && (
-                        <div className="p-3.5 pt-0 border-t border-glass-border/40">
+                        <div className="p-3.5 pt-0 border-t border-[var(--tx-border)]">
                           <DetectionModules modules={dashboardSummary?.modules} />
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* DESKTOP VIEW (>= 768px): Full Responsive Multi-Column Layout */}
+                  {/* DESKTOP VIEW (>= 768px) */}
                   <div className="hidden md:block space-y-6">
-                    {/* Greeting & Date Strip */}
-                    <div className="glass-card p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight">
-                          Welcome back, {userProfile.name}
+                    <div className="glass-card p-5 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <h1 className="text-xl md:text-2xl font-extrabold text-[var(--tx-text)] tracking-tight truncate">
+                          Welcome back, {userProfile.name || 'TrustX Officer'}
                         </h1>
-                        <p className="text-xs text-text-secondary mt-0.5">
+                        <p className="text-xs text-[var(--tx-muted)] mt-0.5">
                           {currentDateStr} • Active Zero-Trust Forensic Enclave
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#06101F]/80 border border-glass-border text-xs">
-                          <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                          <span className="text-text-secondary">
-                            Access Tier: <strong className="text-white">{userProfile.role}</strong>
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-xs">
+                          <Lock className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0" />
+                          <span className="text-[var(--tx-muted)] whitespace-nowrap">
+                            Access Tier: <strong className="text-[var(--tx-text)]">{userProfile.role}</strong>
                           </span>
                         </div>
 
                         <button
+                          type="button"
                           onClick={handleRefreshCases}
                           disabled={isRefreshing}
-                          className="px-3.5 py-1.5 rounded-xl glass-card text-xs font-semibold text-text-secondary hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap"
                         >
-                          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-primary' : ''}`} />
+                          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[var(--tx-cta)]' : ''}`} />
                           <span>Refresh Data</span>
                         </button>
                       </div>
                     </div>
 
-                    {/* Symmetrical Row: Trust Score Index & 4 Metric Summary Cards */}
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                      <div className="lg:col-span-5 flex">
-                        <div className="w-full">
+                      <div className="lg:col-span-5 flex min-w-0">
+                        <div className="w-full min-w-0 flex">
                           <TrustScoreGauge cases={displayCases} />
                         </div>
                       </div>
@@ -1486,14 +1624,12 @@ export function App() {
                       </div>
                     </div>
 
-                    {/* Trust Score 14-Day Trend Chart */}
                     <TrustTrendChart
                       cases={displayCases}
                       trendSeries={dashboardSummary?.trend_series}
                       isLoading={loading}
                     />
 
-                    {/* Quick Action Cards */}
                     <QuickActions
                       onStartVerification={() => navigateToTab('intake')}
                       onOpenDigiLocker={openDigiLocker}
@@ -1501,7 +1637,6 @@ export function App() {
                       onRunBenchmark={() => navigateToTab('ai-engine')}
                     />
 
-                    {/* Active Detection Modules Grid */}
                     <DetectionModules
                       modules={dashboardSummary?.modules}
                       onModuleClick={(mod) => {
@@ -1513,9 +1648,8 @@ export function App() {
                       }}
                     />
 
-                    {/* Security Alerts and Live Intake Table Row */}
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                      <div className="lg:col-span-4">
+                      <div className="lg:col-span-4 min-w-0">
                         <RecentAlerts
                           alerts={alerts}
                           onAlertClick={(a) => {
@@ -1529,7 +1663,7 @@ export function App() {
                         />
                       </div>
 
-                      <div className="lg:col-span-8">
+                      <div className="lg:col-span-8 min-w-0">
                         <CaseTable
                           cases={displayCases.slice(0, 5)}
                           onSelectCase={openCaseDetail}
@@ -1542,95 +1676,36 @@ export function App() {
                 </>
               )}
 
-              {/* TAB: MEDIA AUTHENTICITY (AI FORENSICS ENGINE MODULE) */}
               {activeTab === 'media-authenticity' && (
                 selectedMediaReport ? (
                   <MediaReportView
                     report={selectedMediaReport}
+                    officerName={userProfile.name}
                     onBack={closeMediaReport}
+                    onReprocess={() => {
+                      closeMediaReport();
+                    }}
                     onUpdated={(up) => setSelectedMediaReport(up)}
                     onNotify={addToast}
                   />
                 ) : (
-                  <div className="space-y-6">
-                    <div className="flex items-center justify-between border-b border-glass-border pb-3">
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={closeMediaReport}
-                          className="px-4 py-2 rounded-xl text-xs font-bold bg-[#21D4FD] text-slate-950 shadow-md flex items-center gap-1.5"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          Upload & Authenticate
-                        </button>
-                        <button
-                          onClick={() => navigateToTab('media-history')}
-                          className="px-4 py-2 rounded-xl text-xs font-semibold glass-card text-text-secondary hover:text-white flex items-center gap-1.5"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          View History
-                        </button>
-                      </div>
-                    </div>
-                    <MediaUploadHub
-                      onAnalysisCompleted={openMediaReport}
-                      onNotify={addToast}
-                    />
-                  </div>
+                  <UnifiedMediaDocumentAnalysisView
+                    onAnalysisCompleted={(rep, file) => {
+                      if (file) lastAnalyzedFileRef.current = file;
+                      openMediaReport(rep);
+                    }}
+                    onOpenHistory={() => navigateToTab('media-history')}
+                    onNotify={addToast}
+                  />
                 )
-              )}
-
-              {/* TAB: IMAGE FORENSICS */}
-              {activeTab === 'image-forensics' && (
-                <div className="space-y-6">
-                  <div className="glass-panel p-4 rounded-2xl border border-glass-border">
-                    <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-cyan-400" />
-                      Dedicated Image Forensics Suite
-                    </h2>
-                    <p className="text-xs text-text-secondary mt-0.5">
-                      Direct image upload for multi-spectral Fourier analysis, ELA compression heatmaps, and cloning detection.
-                    </p>
-                  </div>
-                  <MediaUploadHub
-                    defaultMode="image"
-                    onAnalysisCompleted={(rep) => {
-                      openMediaReport(rep);
-                      navigateToTab('media-authenticity');
-                    }}
-                    onNotify={addToast}
-                  />
-                </div>
-              )}
-
-              {/* TAB: VIDEO FORENSICS */}
-              {activeTab === 'video-forensics' && (
-                <div className="space-y-6">
-                  <div className="glass-panel p-4 rounded-2xl border border-glass-border">
-                    <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-purple-400" />
-                      Dedicated Video Authenticity Suite
-                    </h2>
-                    <p className="text-xs text-text-secondary mt-0.5">
-                      Inspect frame sampling, temporal continuity, and suspicious timeline intervals.
-                    </p>
-                  </div>
-                  <MediaUploadHub
-                    defaultMode="video"
-                    onAnalysisCompleted={(rep) => {
-                      openMediaReport(rep);
-                      navigateToTab('media-authenticity');
-                    }}
-                    onNotify={addToast}
-                  />
-                </div>
               )}
 
               {/* TAB: MEDIA FORENSICS HISTORY */}
               {activeTab === 'media-history' && (
                 <MediaHistoryTable
                   onSelectReport={(rep) => {
-                    openMediaReport(rep);
                     navigateToTab('media-authenticity');
+                    openMediaReport(rep);
                   }}
                   onNotify={addToast}
                 />
@@ -1677,7 +1752,11 @@ export function App() {
 
               {/* TAB: COMPLIANCE REPORTS */}
               {activeTab === 'reports' && (
-                <ReportsView cases={cases} />
+                <ReportsView
+                  cases={cases}
+                  officerName={userProfile.name}
+                  officerBadgeId={userProfile.badgeId}
+                />
               )}
 
               {/* TAB: SYSTEM SETTINGS */}
@@ -1687,6 +1766,9 @@ export function App() {
                   onSaveConfig={handleSaveConfig}
                   viewportMode={viewportMode}
                   onViewportModeChange={setViewportMode}
+                  userProfile={userProfile}
+                  onProfileUpdated={(updated) => updateLocalProfile(updated)}
+                  rtdbConnected={rtdbConnected}
                 />
               )}
 
@@ -1732,7 +1814,18 @@ export function App() {
           }
           closeNotificationDrawer();
         }}
-        onClearAlerts={() => setAlerts([])}
+        onClearAlerts={() => {
+          setCustomAlerts([]);
+          setDismissedAlertIds((prev) => {
+            const next = new Set(prev);
+            for (const a of alerts) next.add(a.id);
+            return next;
+          });
+        }}
+        onDismissAlert={(id: string) => {
+          setCustomAlerts((prev) => prev.filter((a) => a.id !== id));
+          setDismissedAlertIds((prev) => new Set(prev).add(id));
+        }}
       />
 
       {/* Case Detail Modal */}
@@ -1765,6 +1858,14 @@ export function App() {
         onConfirmExit={handleConfirmExit}
       />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
   );
 }
 export default App;

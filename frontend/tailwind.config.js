@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: 'class',
+  darkMode: ['class', '[data-theme="dark"]'],
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
@@ -8,58 +8,59 @@ export default {
   theme: {
     extend: {
       colors: {
+        tx: {
+          bg: 'var(--tx-bg)',
+          surface: 'var(--tx-surface)',
+          highlight: 'var(--tx-highlight)',
+          cta: 'var(--tx-cta)',
+          'cta-text': 'var(--tx-cta-text)',
+          warning: 'var(--tx-warning)',
+          'warning-text': 'var(--tx-warning-text)',
+          text: 'var(--tx-text)',
+          border: 'var(--tx-border)',
+          muted: 'var(--tx-muted)',
+        },
         background: {
-          DEFAULT: 'var(--bg-dark)',
-          secondary: 'var(--bg-secondary)',
-          dark: 'var(--bg-page)',
-          surface: 'var(--glass-surface)'
+          DEFAULT: 'var(--tx-bg)',
+          secondary: 'var(--tx-surface)',
+          dark: 'var(--tx-bg)',
+          surface: 'var(--tx-surface)',
         },
         glass: {
-          DEFAULT: 'var(--glass-surface)',
-          light: 'rgba(30, 68, 115, 0.40)',
-          dark: 'var(--glass-panel-bg)',
-          hover: 'var(--glass-hover)',
-          active: 'rgba(22, 135, 255, 0.20)',
-          border: 'var(--glass-border)',
-          borderSubtle: 'var(--glass-border-subtle)',
-          borderGlow: 'rgba(33, 212, 253, 0.35)',
+          DEFAULT: 'var(--tx-surface)',
+          light: 'var(--tx-surface)',
+          dark: 'var(--tx-surface)',
+          hover: 'var(--tx-highlight)',
+          active: 'var(--tx-highlight)',
+          border: 'var(--tx-border)',
+          borderSubtle: 'var(--tx-border)',
+          borderGlow: 'var(--tx-cta)',
         },
         primary: {
-          DEFAULT: '#1687FF',
-          hover: '#0070eb',
-          glow: 'rgba(22, 135, 255, 0.4)',
-        },
-        cyan: {
-          DEFAULT: '#21D4FD',
-          glow: 'rgba(33, 212, 253, 0.4)',
-        },
-        purple: {
-          DEFAULT: '#7965FF',
-          glow: 'rgba(121, 101, 255, 0.4)',
+          DEFAULT: 'var(--tx-cta)',
+          hover: 'var(--tx-highlight)',
+          glow: 'var(--tx-cta)',
         },
         trust: {
-          success: '#18D6A0',
-          warning: '#FFB547',
-          danger: '#FF5576',
-          info: '#1687FF',
+          success: 'var(--tx-highlight)',
+          warning: 'var(--tx-warning)',
+          danger: 'var(--tx-cta)',
+          info: 'var(--tx-cta)',
         },
         text: {
-          primary: 'var(--text-primary)',
-          secondary: 'var(--text-secondary)',
-          muted: 'var(--text-muted)',
-        }
+          primary: 'var(--tx-text)',
+          secondary: 'var(--tx-muted)',
+          muted: 'var(--tx-muted)',
+        },
       },
       boxShadow: {
-        'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.37)',
-        'glass-glow': '0 8px 32px 0 rgba(0, 0, 0, 0.37), 0 0 20px 2px rgba(22, 135, 255, 0.15)',
-        'glass-hover': '0 12px 40px 0 rgba(0, 0, 0, 0.45), 0 0 25px 3px rgba(33, 212, 253, 0.2)',
-        'neon-blue': '0 0 20px rgba(22, 135, 255, 0.45)',
-        'neon-cyan': '0 0 20px rgba(33, 212, 253, 0.45)',
-        'neon-purple': '0 0 20px rgba(121, 101, 255, 0.45)',
+        'glass': '0 6px 24px -4px color-mix(in srgb, var(--tx-border) 20%, transparent)',
+        'glass-glow': '0 8px 28px -4px color-mix(in srgb, var(--tx-cta) 25%, transparent)',
+        'glass-hover': '0 10px 32px -4px color-mix(in srgb, var(--tx-cta) 30%, transparent)',
       },
       backdropBlur: {
         'xs': '2px',
-        'glass': '16px',
+        'glass': '20px',
         'glass-heavy': '24px',
       },
       animation: {

@@ -69,10 +69,13 @@ class MediaStore:
         limit: int = 50,
         media_type: Optional[str] = None,
         search: Optional[str] = None,
-        category: Optional[str] = None
+        category: Optional[str] = None,
+        owner_uid: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         with self._lock:
             records = self._read_json(self.reports_path)
+            if owner_uid:
+                records = [r for r in records if r.get("owner_uid") == owner_uid]
             if media_type:
                 records = [r for r in records if r.get("media_type") == media_type]
             if category:

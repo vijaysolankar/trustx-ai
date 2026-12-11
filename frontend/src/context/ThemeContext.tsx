@@ -71,7 +71,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // Update browser theme-color meta tags
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', actualTheme === 'dark' ? '#030712' : '#F8FAFC');
+      metaThemeColor.setAttribute('content', actualTheme === 'dark' ? '#2A0E00' : '#FFFDF4');
     }
   }, [actualTheme]);
 

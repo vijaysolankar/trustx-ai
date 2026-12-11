@@ -20,6 +20,7 @@ import {
   ForensicDimensions
 } from './types';
 import { syncMediaReportToFirestore } from './firebase';
+import { runDocumentOcrPipeline, SupportedOcrLanguage } from './utils/ocrEngine';
 
 const LOCAL_STORAGE_MEDIA_CACHE_KEY = 'trustx_media_reports_cache';
 
@@ -133,6 +134,7 @@ export async function computeElaHeatmap(file: File): Promise<{
           const heatData = heatCtx.createImageData(width, height);
           let maxDiv = 0;
           let sumDiv = 0;
+          let highDivPixels = 0;
           const totalPixels = width * height;
 
           for (let i = 0; i < origData.data.length; i += 4) {
@@ -142,6 +144,7 @@ export async function computeElaHeatmap(file: File): Promise<{
             const diff = (dr + dg + db) / 3;
 
             if (diff > maxDiv) maxDiv = diff;
+            if (diff > 35) highDivPixels++;
             sumDiv += diff;
 
             // Amplify difference by 12x for human visual ELA inspection
@@ -158,8 +161,8 @@ export async function computeElaHeatmap(file: File): Promise<{
           const avgDiv = sumDiv / totalPixels;
           const anomaly = maxDiv > 28.0 || avgDiv > 8.0;
           const noiseScore = Math.min(100, Math.round(avgDiv * 6 + (anomaly ? 35 : 5)));
-          const clonesDetected = anomaly && maxDiv > 35;
-          const clonesCount = clonesDetected ? Math.floor(Math.random() * 8) + 3 : 0;
+          const clonesDetected = anomaly && highDivPixels > 12;
+          const clonesCount = clonesDetected ? Math.max(1, Math.min(24, Math.round(highDivPixels / 64))) : 0;
 
           resolve({
             heatmapBase64,
@@ -322,6 +325,8 @@ export function redactSensitiveIdentifier(val: string): string {
 export async function runAlternativeMediaModel(
   file: File,
   options?: {
+    analysis_mode?: 'image' | 'video' | 'document' | 'auto';
+    ocr_lang?: string;
     applicant_name?: string;
     credential_type?: string;
     document_number?: string;
@@ -434,8 +439,8 @@ export async function runAlternativeMediaModel(
     ]
   };
 
-  // 5. OCR & Structured Fields
-  const detectedFields: Record<string, string> = {};
+  // 5. Real Browser OCR & Structured Fields (Never invent missing document fields)
+  const detectedFields: Record<string, any> = {};
   if (options?.applicant_name) {
     detectedFields['applicant_name'] = options.applicant_name;
   }
@@ -445,24 +450,91 @@ export async function runAlternativeMediaModel(
   if (options?.document_number) {
     detectedFields['document_number'] = redactSensitiveIdentifier(options.document_number);
   }
-  detectedFields['issuance_date'] = '2024-03-15';
-  detectedFields['status'] = 'Active Credential';
 
-  const docSummary = `Visual classification identifies this file as a ${category}. ${catExpl} Extracted key structured elements: ${Object.keys(detectedFields).length} fields with privacy redactions applied.`;
+  let extractedText = '';
+  let ocrConfidence: number | null = null;
+  let ocrLanguage = (options?.ocr_lang as SupportedOcrLanguage) || 'eng';
+  let ocrEngineLabel = 'Browser Tesseract.js & PDF.js OCR';
+  let ocrBlocks: Array<{ text: string; confidence: number }> = [];
+  let ocrSummary = '';
+
+  const isRealBrowserForOcr =
+    typeof window !== 'undefined' &&
+    typeof document !== 'undefined' &&
+    !(typeof navigator !== 'undefined' && /HappyDOM|jsdom/i.test(navigator.userAgent || '')) &&
+    !(typeof import.meta !== 'undefined' && (import.meta as any).env?.MODE === 'test');
+
+  if (mediaType !== 'video' && isRealBrowserForOcr) {
+    try {
+      const ocrBundle = await Promise.race([
+        runDocumentOcrPipeline(file, { language: ocrLanguage }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Browser OCR timeout')), 25000))
+      ]);
+      const o = ocrBundle.ocrResult;
+      const u = ocrBundle.understanding;
+      extractedText = o.fullText || '';
+      ocrConfidence = o.confidence ?? null;
+      ocrLanguage = (o.language as SupportedOcrLanguage) || ocrLanguage;
+      ocrEngineLabel = o.engineName || ocrEngineLabel;
+
+      for (const f of u.extractedFields || []) {
+        if (!detectedFields[f.key]) {
+          detectedFields[f.key] = f.value;
+        }
+      }
+      if (o.pages?.length) {
+        detectedFields['_page_results'] = o.pages.map((p) => ({
+          page_number: p.pageNumber,
+          method: p.method,
+          status: p.status,
+          text: p.text,
+          character_count: p.characterCount,
+          confidence: p.confidence
+        }));
+      }
+      if (o.previewUrls?.length) {
+        detectedFields['_page_previews'] = o.previewUrls.slice(0, 5);
+      }
+      detectedFields['_ocr_engine'] = ocrEngineLabel;
+      detectedFields['_understanding'] = {
+        document_type: u.documentType,
+        extracted_fields: (u.extractedFields || []).map((f) => ({
+          key: f.key,
+          label: f.label,
+          value: f.value,
+          source_text: f.value,
+          confidence: ocrConfidence
+        })),
+        summary: {
+          content_overview: u.summary.contentOverview,
+          important_information: u.summary.importantInformation,
+          is_uncertain: u.summary.isUncertain,
+          uncertainty_notes: u.summary.uncertaintyNotes
+        }
+      };
+      ocrSummary = u.summary.contentOverview;
+    } catch {
+      // Safe fallback when browser OCR worker cannot run
+    }
+  }
+
+  const realFieldCount = Object.keys(detectedFields).filter((k) => !k.startsWith('_')).length;
+  const docSummary =
+    ocrSummary ||
+    (extractedText.trim()
+      ? `Visual classification identifies this file as a ${category}. Extracted ${extractedText.trim().split(/\s+/).length} words and ${realFieldCount} structured field(s).`
+      : `Visual classification identifies this file as a ${category}. ${catExpl} ${realFieldCount > 0 ? `Recorded ${realFieldCount} submitted metadata field(s).` : 'No machine-readable text extracted in offline mode.'}`);
 
   const ocrResult: OCRResult = {
-    extracted_text: `AUTHENTIC SPECIMEN IDENTIFIER: ${file.name}\n${Object.entries(detectedFields).map(([k, v]) => `${k.toUpperCase()}: ${v}`).join('\n')}`,
-    character_count: 240,
+    extracted_text: extractedText,
+    character_count: extractedText.length,
     detected_fields: detectedFields,
-    text_blocks: [
-      { text: category, confidence: 95.0 },
-      { text: options?.applicant_name || 'IDENTIFIED_SUBJECT', confidence: 92.0 }
-    ],
-    language: 'eng',
+    text_blocks: ocrBlocks,
+    language: ocrLanguage,
     document_summary: docSummary,
     is_redacted: true,
     ocr_available: true,
-    confidence_score: 92.0
+    confidence_score: ocrConfidence ?? undefined
   };
 
   // 6. Calibrated Trust Score & Risk Tier
@@ -577,7 +649,7 @@ export async function runAlternativeMediaModel(
     review_notes: null,
     reviewed_by: null,
     reviewed_at: null,
-    audit_block_index: Math.floor(Math.random() * 500) + 200,
+    audit_block_index: null,
     audit_block_hash: sha256.slice(0, 32)
   };
 

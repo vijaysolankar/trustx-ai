@@ -1,11 +1,23 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle, Sparkles } from 'lucide-react';
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  LogIn,
+  AlertCircle,
+  UserCheck,
+  ShieldCheck,
+  CheckCircle2
+} from 'lucide-react';
 import { loginUser } from '../../api';
 import { AuthUser } from '../../types';
 
+export type PortalRole = 'applicant' | 'reviewer';
+
 interface LoginFormProps {
-  onSuccess: (user: AuthUser) => void;
+  onSuccess: (user: AuthUser, portalRole?: PortalRole) => void;
   onNavigateToSignUp: () => void;
   onNavigateToForgotPassword: () => void;
 }
@@ -15,8 +27,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   onNavigateToSignUp,
   onNavigateToForgotPassword
 }) => {
-  const [email, setEmail] = useState('officer.chen@trustx.ai');
-  const [password, setPassword] = useState('TrustX@2026!');
+  const [selectedRole, setSelectedRole] = useState<PortalRole>('reviewer');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -25,22 +38,26 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!password || password.length < 6) {
+      setError('Please enter your security passcode.');
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const response = await loginUser(email.trim(), password, rememberMe);
-      onSuccess(response.user);
+      const response = await loginUser(trimmedEmail, password, rememberMe);
+      onSuccess(response.user, selectedRole);
     } catch (err: any) {
       setError(err.message || 'Authentication failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const fillDemoAccount = (demoEmail: string, demoPass: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setError(null);
   };
 
   return (
@@ -51,64 +68,140 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       transition={{ duration: 0.25, ease: 'easeOut' }}
       className="w-full min-w-0"
     >
-      <div className="mb-6 text-center sm:text-left">
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-          Officer Sign In
+      <div className="mb-5 text-center sm:text-left">
+        <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--tx-text)]">
+          Welcome back
         </h2>
-        <p className="text-xs sm:text-sm text-slate-600 dark:text-text-secondary mt-1">
-          Access the TrustX AI forensic workstation & identity review queue.
+        <p className="text-xs sm:text-sm text-[var(--tx-muted)] mt-1">
+          Select your workspace role and sign in with your TrustX AI credentials.
         </p>
+      </div>
+
+      {/* Role Selection Cards: Applicant vs. Reviewer */}
+      <div className="mb-5" role="radiogroup" aria-label="Select portal role">
+        <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--tx-muted)] mb-2">
+          1. Select Portal Role
+        </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Applicant Role Card */}
+          <button
+            type="button"
+            data-testid="role-card-applicant"
+            aria-pressed={selectedRole === 'applicant'}
+            onClick={() => setSelectedRole('applicant')}
+            className={`p-3.5 rounded-2xl text-left transition-all cursor-pointer flex flex-col justify-between gap-2 border-2 ${
+              selectedRole === 'applicant'
+                ? 'bg-[var(--tx-highlight)] border-[var(--tx-cta)] shadow-md'
+                : 'bg-[var(--tx-bg)] border-[var(--tx-border)] hover:bg-[var(--tx-highlight)]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 w-full">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-extrabold text-[var(--tx-text)] truncate">Applicant</span>
+              </div>
+              {selectedRole === 'applicant' ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-cta)] text-[var(--tx-cta-text)] flex items-center gap-1 shrink-0 whitespace-nowrap">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  Selected
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-surface)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap">
+                  Intake
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-[var(--tx-text)] leading-snug">
+              Submit identity documents, selfie capture &amp; consent for verification.
+            </p>
+          </button>
+
+          {/* Reviewer Role Card */}
+          <button
+            type="button"
+            data-testid="role-card-reviewer"
+            aria-pressed={selectedRole === 'reviewer'}
+            onClick={() => setSelectedRole('reviewer')}
+            className={`p-3.5 rounded-2xl text-left transition-all cursor-pointer flex flex-col justify-between gap-2 border-2 ${
+              selectedRole === 'reviewer'
+                ? 'bg-[var(--tx-highlight)] border-[var(--tx-cta)] shadow-md'
+                : 'bg-[var(--tx-bg)] border-[var(--tx-border)] hover:bg-[var(--tx-highlight)]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 w-full">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-extrabold text-[var(--tx-text)] truncate">Reviewer</span>
+              </div>
+              {selectedRole === 'reviewer' ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-cta)] text-[var(--tx-cta-text)] flex items-center gap-1 shrink-0 whitespace-nowrap">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  Selected
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-surface)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap">
+                  Queue
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-[var(--tx-text)] leading-snug">
+              Inspect OCR diff tables, forensic advisories &amp; adjudicate cases.
+            </p>
+          </button>
+        </div>
       </div>
 
       {error && (
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="mb-5 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5"
+          className="mb-4 p-3 rounded-xl bg-[var(--tx-bg)] border-2 border-[var(--tx-cta)] text-[var(--tx-text)] text-xs font-semibold flex items-start gap-2.5"
           role="alert"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-500 dark:text-rose-400 mt-0.5" />
-          <span className="break-words">{error}</span>
+          <AlertCircle className="w-4 h-4 shrink-0 text-[var(--tx-cta)] mt-0.5" />
+          <span className="min-w-0 flex-1 break-words">{error}</span>
         </motion.div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Email Field */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-text-secondary mb-1.5" htmlFor="login-email">
-            Officer Email Address
+          <label className="block text-xs font-bold text-[var(--tx-text)] mb-1.5" htmlFor="login-email">
+            {selectedRole === 'applicant' ? 'Applicant / Officer Email Address' : 'Reviewer Email Address'}
           </label>
           <div className="relative">
-            <Mail className="w-4 h-4 text-slate-400 dark:text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Mail className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="login-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="officer.chen@trustx.ai"
+              placeholder="name@organization.com"
               required
               autoComplete="email"
-              className="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl glass-input placeholder-slate-400 dark:placeholder-slate-500 text-slate-900 dark:text-white focus:outline-none"
+              className="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl glass-input focus:outline-none"
             />
           </div>
         </div>
 
-        {/* Password Field */}
         <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-semibold text-slate-700 dark:text-text-secondary" htmlFor="login-password">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <label className="text-xs font-bold text-[var(--tx-text)]" htmlFor="login-password">
               Security Passcode
             </label>
             <button
               type="button"
               onClick={onNavigateToForgotPassword}
-              className="text-[11px] text-[#1687FF] dark:text-[#21D4FD] hover:underline font-medium"
+              className="text-[11px] text-[var(--tx-cta)] hover:underline font-bold cursor-pointer"
             >
               Forgot password?
             </button>
           </div>
           <div className="relative">
-            <Lock className="w-4 h-4 text-slate-400 dark:text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Lock className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="login-password"
               type={showPassword ? 'text' : 'password'}
@@ -117,12 +210,12 @@ export const LoginForm: React.FC<LoginFormProps> = ({
               placeholder="Enter passcode"
               required
               autoComplete="current-password"
-              className="w-full pl-10 pr-10 py-2.5 text-xs sm:text-sm rounded-xl glass-input placeholder-slate-400 dark:placeholder-slate-500 text-slate-900 dark:text-white focus:outline-none"
+              className="w-full pl-10 pr-11 py-2.5 text-xs sm:text-sm rounded-xl glass-input focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-text-secondary hover:text-slate-800 dark:hover:text-white transition-colors p-1"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--tx-muted)] hover:text-[var(--tx-text)] transition-colors p-1 cursor-pointer"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -130,72 +223,47 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           </div>
         </div>
 
-        {/* Remember Me */}
         <div className="flex items-center justify-between pt-1">
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="w-4 h-4 rounded bg-slate-100 dark:bg-slate-900/80 border-slate-300 dark:border-glass-border text-[#1687FF] focus:ring-0 focus:ring-offset-0 cursor-pointer accent-[#1687FF]"
+              className="w-4 h-4 rounded border-[var(--tx-border)] accent-[var(--tx-cta)] cursor-pointer"
             />
-            <span className="text-xs text-slate-600 dark:text-text-secondary">Keep session active (7 days)</span>
+            <span className="text-xs text-[var(--tx-text)] font-medium">Keep session active (7 days)</span>
           </label>
         </div>
 
-        {/* Submit Button */}
+        {/* Primary Login CTA */}
         <motion.button
           type="submit"
           disabled={loading}
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.99 }}
-          className="w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm text-slate-950 bg-gradient-to-r from-[#21D4FD] to-[#1687FF] hover:opacity-95 shadow-[0_0_20px_rgba(33,212,253,0.35)] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+          className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm tx-btn-primary shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
         >
           {loading ? (
-            <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+            <div className="w-4 h-4 border-2 border-[var(--tx-cta-text)] border-t-transparent rounded-full animate-spin" />
           ) : (
             <>
-              <LogIn className="w-4 h-4" />
-              <span>Authenticate & Enter Workstation</span>
+              <LogIn className="w-4 h-4 shrink-0" />
+              <span>
+                {selectedRole === 'applicant'
+                  ? 'Sign In & Open Applicant Intake'
+                  : 'Authenticate & Enter Reviewer Workstation'}
+              </span>
             </>
           )}
         </motion.button>
       </form>
 
-      {/* Demo Credentials Helper */}
-      <div className="mt-5 p-3 rounded-xl bg-slate-100/90 dark:bg-slate-900/50 border border-slate-200 dark:border-glass-border/60">
-        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-text-secondary mb-2">
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[#1687FF] dark:text-[#21D4FD]" />
-            <span>Fast Sign In Accounts</span>
-          </div>
-          <span className="text-[10px] text-slate-500 dark:text-text-secondary">Click to fill</span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => fillDemoAccount('officer.chen@trustx.ai', 'TrustX@2026!')}
-            className="text-[10px] px-2.5 py-1 rounded-lg glass-card text-slate-700 dark:text-text-secondary hover:text-slate-950 dark:hover:text-white hover:border-[#1687FF]/40 dark:hover:border-[#21D4FD]/40 transition-colors"
-          >
-            Officer Chen
-          </button>
-          <button
-            type="button"
-            onClick={() => fillDemoAccount('analyst.valkyrie@trustx.ai', 'SecurePassword#2026')}
-            className="text-[10px] px-2.5 py-1 rounded-lg glass-card text-slate-700 dark:text-text-secondary hover:text-slate-950 dark:hover:text-white hover:border-[#1687FF]/40 dark:hover:border-[#21D4FD]/40 transition-colors"
-          >
-            Analyst Valkyrie
-          </button>
-        </div>
-      </div>
-
-      {/* Switch to Sign Up */}
-      <div className="mt-6 text-center text-xs text-slate-600 dark:text-text-secondary">
-        <span>Don't have an officer credential? </span>
+      <div className="mt-6 text-center text-xs text-[var(--tx-muted)]">
+        <span>Don&apos;t have an account credential? </span>
         <button
           type="button"
           onClick={onNavigateToSignUp}
-          className="text-[#1687FF] dark:text-[#21D4FD] hover:underline font-semibold"
+          className="text-[var(--tx-cta)] hover:underline font-bold cursor-pointer"
         >
           Request Account
         </button>

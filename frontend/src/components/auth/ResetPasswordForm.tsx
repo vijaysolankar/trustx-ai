@@ -63,10 +63,10 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
       className="w-full min-w-0"
     >
       <div className="mb-5 text-center sm:text-left">
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+        <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--tx-text)]">
           Set New Passcode
         </h2>
-        <p className="text-xs sm:text-sm text-slate-600 dark:text-text-secondary mt-1">
+        <p className="text-xs sm:text-sm text-[var(--tx-muted)] mt-1">
           Validate your one-time token and establish a new secure encryption secret.
         </p>
       </div>
@@ -75,11 +75,11 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5"
+          className="mb-4 p-3 rounded-xl bg-[var(--tx-bg)] border-2 border-[var(--tx-cta)] text-[var(--tx-text)] text-xs font-semibold flex items-start gap-2.5"
           role="alert"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-500 dark:text-rose-400 mt-0.5" />
-          <span className="break-words">{error}</span>
+          <AlertCircle className="w-4 h-4 shrink-0 text-[var(--tx-cta)] mt-0.5" />
+          <span className="min-w-0 flex-1 break-words">{error}</span>
         </motion.div>
       )}
 
@@ -89,11 +89,11 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
           animate={{ opacity: 1, scale: 1 }}
           className="space-y-4"
         >
-          <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-xs sm:text-sm flex items-start gap-3">
-            <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-500 dark:text-emerald-400 mt-0.5" />
-            <div>
-              <p className="font-semibold text-emerald-700 dark:text-emerald-300 mb-1">Passcode Updated Successfully</p>
-              <p className="text-emerald-800/90 dark:text-emerald-200/90 leading-relaxed text-xs">
+          <div className="p-4 rounded-2xl bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] text-xs sm:text-sm flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 shrink-0 text-[var(--tx-cta)] mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <p className="font-bold mb-1">Passcode Updated Successfully</p>
+              <p className="leading-relaxed text-xs">
                 Your new credential passcode has been hashed with bcrypt and updated in the security registry. The recovery token has been permanently invalidated.
               </p>
             </div>
@@ -102,7 +102,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
           <button
             type="button"
             onClick={onNavigateToLogin}
-            className="w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm text-slate-950 bg-gradient-to-r from-[#21D4FD] to-[#1687FF] hover:opacity-95 shadow-[0_0_20px_rgba(33,212,253,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm tx-btn-primary shadow-md flex items-center justify-center gap-2 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Proceed to Sign In</span>
@@ -110,13 +110,12 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
         </motion.div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          {/* Token */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-text-secondary mb-1" htmlFor="reset-token">
+            <label className="block text-xs font-bold text-[var(--tx-text)] mb-1" htmlFor="reset-token">
               One-Time Recovery Token
             </label>
             <div className="relative">
-              <Key className="w-4 h-4 text-slate-400 dark:text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Key className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="reset-token"
                 type="text"
@@ -124,18 +123,17 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
                 onChange={(e) => setToken(e.target.value)}
                 placeholder="Paste recovery token"
                 required
-                className="w-full pl-10 pr-3.5 py-2 text-xs sm:text-sm rounded-xl glass-input placeholder-slate-400 dark:placeholder-slate-500 text-slate-900 dark:text-white font-mono focus:outline-none"
+                className="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl glass-input font-mono focus:outline-none"
               />
             </div>
           </div>
 
-          {/* New Password */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-text-secondary mb-1" htmlFor="reset-new-password">
+            <label className="block text-xs font-bold text-[var(--tx-text)] mb-1" htmlFor="reset-new-password">
               New Security Passcode
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 dark:text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Lock className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="reset-new-password"
                 type={showPassword ? 'text' : 'password'}
@@ -144,12 +142,12 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
                 placeholder="Minimum 8 characters"
                 required
                 autoComplete="new-password"
-                className="w-full pl-10 pr-10 py-2 text-xs sm:text-sm rounded-xl glass-input placeholder-slate-400 dark:placeholder-slate-500 text-slate-900 dark:text-white focus:outline-none"
+                className="w-full pl-10 pr-11 py-2.5 text-xs sm:text-sm rounded-xl glass-input focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-text-secondary hover:text-slate-800 dark:hover:text-white transition-colors p-1"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--tx-muted)] hover:text-[var(--tx-text)] transition-colors p-1 cursor-pointer"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -157,13 +155,12 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
             </div>
           </div>
 
-          {/* Confirm Password */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-text-secondary mb-1" htmlFor="reset-confirm-password">
+            <label className="block text-xs font-bold text-[var(--tx-text)] mb-1" htmlFor="reset-confirm-password">
               Confirm New Passcode
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 dark:text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Lock className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="reset-confirm-password"
                 type={showPassword ? 'text' : 'password'}
@@ -172,7 +169,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
                 placeholder="Re-enter new passcode"
                 required
                 autoComplete="new-password"
-                className="w-full pl-10 pr-3.5 py-2 text-xs sm:text-sm rounded-xl glass-input placeholder-slate-400 dark:placeholder-slate-500 text-slate-900 dark:text-white focus:outline-none"
+                className="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl glass-input focus:outline-none"
               />
             </div>
           </div>
@@ -182,12 +179,12 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
             disabled={loading}
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.99 }}
-            className="w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm text-slate-950 bg-gradient-to-r from-[#21D4FD] to-[#1687FF] hover:opacity-95 shadow-[0_0_20px_rgba(33,212,253,0.35)] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer mt-2"
+            className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm tx-btn-primary shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer mt-2"
           >
             {loading ? (
-              <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+              <div className="w-4 h-4 border-2 border-[var(--tx-cta-text)] border-t-transparent rounded-full animate-spin" />
             ) : (
-              <span>Update Passcode & Finalize</span>
+              <span>Update Passcode &amp; Finalize</span>
             )}
           </motion.button>
 
@@ -195,7 +192,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({
             <button
               type="button"
               onClick={onNavigateToLogin}
-              className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-text-secondary hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs text-[var(--tx-muted)] hover:text-[var(--tx-text)] transition-colors font-semibold cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Cancel and Return to Sign In</span>

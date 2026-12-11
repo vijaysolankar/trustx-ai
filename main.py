@@ -3,16 +3,18 @@ TrustX AI - FastAPI Application Server
 Entrypoint for the Multi-Modal Digital Trust & Identity Verification System.
 """
 
+import logging
 import os
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
 
 from app.core.config import settings
+from app.core.app_check import verify_app_check_token
 from app.api.endpoints import router as api_router
-from app.api.media_endpoints import router as media_router
+from app.api.media_endpoints import router as media_router, analysis_router
 from app.engines.audit_chain import audit_chain
 from app.synthetic.dataset_generator import dataset_generator
 
@@ -25,14 +27,49 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
-# Enable CORS for frontend and dev tools
+# Enable CORS for Firebase Hosting production frontend, Capacitor mobile shell, and local dev tools
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def firebase_app_check_middleware(request: Request, call_next):
+    """
+    Enforce Firebase App Check verification on custom backend /api/* routes
+    when FIREBASE_APP_CHECK_ENFORCE is enabled.
+    """
+    path = request.url.path
+    exempt_paths = (
+        "/api/health",
+        "/api/health/",
+        "/api/health/ready",
+        "/api/health/ready/",
+        "/api/security/app-check/status",
+        "/api/security/app-check/verify",
+    )
+    if (
+        settings.FIREBASE_APP_CHECK_ENFORCE
+        and request.method != "OPTIONS"
+        and (path.startswith("/api/") or path.startswith("/media/"))
+        and path not in exempt_paths
+    ):
+        token = request.headers.get("X-Firebase-AppCheck")
+        result = verify_app_check_token(token)
+        if not result.get("verified"):
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "detail": result.get("error", "Firebase App Check verification failed."),
+                    "app_check_verified": False,
+                },
+            )
+        request.state.app_check = result
+    return await call_next(request)
 
 # Ensure runtime directories exist
 settings.init_directories()
@@ -51,8 +88,10 @@ app.mount(
 
 # Include primary API router (/api/...)
 app.include_router(api_router)
-# Include media router directly under /media to seamlessly serve both /api/media and /media routes
+# Include media & unified analysis routers under both /api/... and direct mount paths
 app.include_router(media_router)
+app.include_router(analysis_router, prefix="/api")
+app.include_router(analysis_router)
 
 # Mount Frontend static assets and SPA fallback
 FRONTEND_DIST = settings.BASE_DIR / "frontend" / "dist"
@@ -64,7 +103,7 @@ if FRONTEND_DIST.exists():
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
         # Never hijack API, media, docs, redoc, or data endpoints with HTML or null
-        if full_path.startswith(("api", "media", "docs", "redoc", "openapi.json", "data")):
+        if full_path.startswith(("api", "media", "analysis", "docs", "redoc", "openapi.json", "data")):
             raise HTTPException(status_code=404, detail=f"API endpoint '/{full_path}' not found")
         file_path = FRONTEND_DIST / full_path
         if file_path.exists() and file_path.is_file():
@@ -77,13 +116,29 @@ else:
 
 @app.on_event("startup")
 def startup_event():
+    startup_logger = logging.getLogger("trustx.startup")
+    # Validate startup configuration (without printing any secret values)
+    validation = settings.validate_startup_config()
+    if validation["valid"]:
+        startup_logger.info(
+            "[TrustX Startup] Gemini backend validated (model=%s, source=%s, key_len=%d, sdk=%s)",
+            validation["gemini_model"],
+            validation["key_source"],
+            validation["key_length"],
+            validation["sdk_version"],
+        )
+    else:
+        for warn in validation["warnings"]:
+            startup_logger.warning("[TrustX Startup] %s", warn)
+    app.state.startup_validation = validation
+
     # Verify audit chain initialization
     audit_chain.get_latest_block()
     # Pre-generate synthetic benchmark specimens if not already generated
     try:
         dataset_generator.generate_preset_scenarios()
     except Exception as e:
-        print(f"Warning generating synthetic specimens: {e}")
+        startup_logger.warning("Warning generating synthetic specimens: %s", e)
 
 if __name__ == "__main__":
     import uvicorn

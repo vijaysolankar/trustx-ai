@@ -1,0 +1,58 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "profile": {
+          ".validate": "newData.hasChildren() && (!newData.child('uid').exists() || newData.child('uid').val() === $uid)"
+        },
+        "settings": {
+          ".validate": "newData.hasChildren()"
+        },
+        "analysisHistory": {
+          "$analysisId": {
+            ".validate": "newData.hasChildren(['report_id', 'filename', 'media_type', 'created_at']) && newData.child('report_id').isString() && newData.child('filename').isString() && newData.child('media_type').isString()"
+          }
+        },
+        "uploads": {
+          "$uploadId": {
+            ".validate": "newData.hasChildren(['filename', 'status', 'updatedAt']) && newData.child('filename').isString() && newData.child('status').isString()"
+          }
+        },
+        "notifications": {
+          "$notificationId": {
+            ".validate": "newData.hasChildren(['title', 'message', 'createdAt']) && newData.child('title').isString() && newData.child('message').isString()"
+          }
+        }
+      }
+    },
+    "analysisJobs": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$jobId": {
+          ".validate": "newData.hasChildren(['status', 'updatedAt']) && newData.child('status').isString() && (!newData.child('progress_percent').exists() || (newData.child('progress_percent').isNumber() && newData.child('progress_percent').val() >= 0 && newData.child('progress_percent').val() <= 100))"
+        }
+      }
+    },
+    "processing_status": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$jobId": {
+          ".validate": "newData.hasChildren(['status', 'updatedAt']) && newData.child('status').isString()"
+        }
+      }
+    },
+    "presence": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['online', 'lastSeen']) && newData.child('online').isBoolean()"
+      }
+    }
+  }
+}

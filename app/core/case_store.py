@@ -60,7 +60,8 @@ class CaseStore:
     def list_cases(
         self,
         status: Optional[str] = None,
-        risk_tier: Optional[str] = None
+        risk_tier: Optional[str] = None,
+        owner_uid: Optional[str] = None,
     ) -> List[CaseRecord]:
         with self._lock:
             raw = self._read_cases()
@@ -68,6 +69,8 @@ class CaseStore:
             for item in raw:
                 try:
                     c = CaseRecord(**item)
+                    if owner_uid and c.owner_uid != owner_uid:
+                        continue
                     if status and c.status.value != status:
                         continue
                     if risk_tier and c.assessment.risk_tier.value != risk_tier:
@@ -82,7 +85,8 @@ class CaseStore:
     def search_cases(
         self,
         query: str,
-        limit: int = 15
+        limit: int = 15,
+        owner_uid: Optional[str] = None,
     ) -> List[CaseRecord]:
         """
         Search cases across case_id, applicant_name, applicant_id,
@@ -97,6 +101,8 @@ class CaseStore:
             for item in raw:
                 try:
                     c = CaseRecord(**item)
+                    if owner_uid and c.owner_uid != owner_uid:
+                        continue
                     matched = False
                     if q in c.case_id.lower():
                         matched = True

@@ -5,11 +5,13 @@ C2PA Content Credentials provenance, video stream sampling, OCR intelligence, an
 """
 
 import time
-from typing import Optional, List
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Query, status
+from typing import Optional, List, Dict, Any
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 
+from app.core.auth import require_authenticated_officer
 from app.core.media_store import media_store
+from app.core.user_store import analysis_rate_limiter
 from app.models.schemas import (
     MediaAnalysisReport,
     MediaJobInfo,
@@ -21,8 +23,11 @@ from app.services.media_upload_service import media_upload_service
 from app.services.report_generation_service import report_generation_service
 from app.services.audit_logging_service import audit_logging_service
 from app.services.document_intelligence_service import document_intelligence_service
+from app.services.ocr_pipeline_service import ocr_pipeline_service
+from app.services.gemini_ai_service import gemini_ai_service
 
 router = APIRouter(prefix="/media", tags=["Media Authenticity & Forensics"])
+analysis_router = APIRouter(prefix="/analysis", tags=["AI Media & Document Analysis"])
 
 # -------------------------------------------------------------
 # Diagnostic Health & Engine Readiness
@@ -30,26 +35,32 @@ router = APIRouter(prefix="/media", tags=["Media Authenticity & Forensics"])
 
 @router.get("/health/ready")
 @router.get("/health/ready/")
+@analysis_router.get("/health")
+@analysis_router.get("/health/")
 def check_media_engine_ready():
     """
-    Diagnostic readiness probe verifying active availability of media forensics engines:
-    OCR (Tesseract/pypdf), 2D-FFT Multi-Spectral synthetic detection, ELA manipulation,
-    and persistent media store.
+    Diagnostic readiness probe verifying active availability of OCR engines,
+    Google Gemini AI analysis, 2D-FFT Multi-Spectral detection, ELA manipulation,
+    video pipeline, and persistent media store.
     """
+    ocr_info = ocr_pipeline_service.get_status()
+    gemini_info = gemini_ai_service.get_status()
     return {
         "status": "ready",
         "backend": True,
         "ocr_engine": {
-            "available": document_intelligence_service.is_ocr_available,
-            "engine": "Tesseract OCR & PyPDF" if document_intelligence_service.is_ocr_available else "PyPDF structural text fallback",
-            "binary_found": bool(document_intelligence_service.tesseract_bin)
+            "available": bool(ocr_info.get("available")),
+            "engine": ocr_info.get("active_engine", "RapidOCR ONNX & PyMuPDF"),
+            "engines_available": ocr_info.get("engines_available", []),
+            "pdf_engine": ocr_info.get("pdf_engine"),
+            "binary_found": bool(ocr_info.get("tesseract_bin") or ocr_info.get("available")),
+            "details": ocr_info.get("details"),
         },
+        "gemini_ai": gemini_info,
         "ai_detection_engine": {
             "status": "OPERATIONAL",
-            "active_model": "TrustX-SpectralResNet-v1.2",
-            "candidate_model_evaluated": "abacusai/Smaug-AI-Image-Detector",
-            "candidate_model_status": "UNAVAILABLE_DUE_TO_ENVIRONMENT_MEMORY_CONSTRAINTS",
-            "approach": "Multi-Spectral 2D-FFT Radial Harmonic Decay & Nyquist Artifact Profiling"
+            "active_model": gemini_info.get("model") if gemini_info.get("configured") else "TrustX-SpectralResNet-v1.2",
+            "approach": "Google Gemini AI Multimodal Analysis + 2D-FFT Spectral Profiling"
         },
         "manipulation_engine": {
             "status": "OPERATIONAL",
@@ -67,20 +78,49 @@ def check_media_engine_ready():
 # Analysis Pipeline Submission
 # -------------------------------------------------------------
 
+def _resolve_owner_uid(current_user: Dict[str, Any]) -> str:
+    return str(current_user.get("firebase_uid") or current_user.get("id") or "USR-ACHEN-9921")
+
+
+def _enforce_owner_access(record: Dict[str, Any], current_user: Dict[str, Any]):
+    """Restrict Firebase-authenticated users to their own records."""
+    if current_user.get("auth_provider") == "firebase":
+        caller_uid = _resolve_owner_uid(current_user)
+        record_uid = record.get("owner_uid")
+        if record_uid and record_uid != caller_uid:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: record belongs to a different authenticated user.",
+            )
+
+
 @router.post("/analyze")
 @router.post("/analyze/")
 async def analyze_media(
+    request: Request,
     file: UploadFile = File(...),
     applicant_name: Optional[str] = Form(None),
     credential_type: Optional[str] = Form(None),
     document_number: Optional[str] = Form(None),
-    consent_given: bool = Form(True)
+    ocr_lang: Optional[str] = Form("eng"),
+    consent_given: bool = Form(True),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
 ):
     """
     Submits an image, document (PDF), or video asset for authenticity and forensic inspection.
-    Enforces user consent, magic header validation, OCR content extraction, and separates AI generation,
-    manipulation, and C2PA provenance into independent checks.
+    Enforces authentication, rate limiting, user consent, magic header validation, OCR content extraction,
+    and separates AI generation, manipulation, and C2PA provenance into independent checks.
     """
+    owner_uid = _resolve_owner_uid(current_user)
+    client_ip = request.client.host if request.client else "unknown"
+    limited, retry_after = analysis_rate_limiter.is_rate_limited(f"{client_ip}:{owner_uid}")
+    if limited:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Analysis rate limit exceeded. Please wait {retry_after} seconds before submitting another file.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     if not consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -110,12 +150,15 @@ async def analyze_media(
                 filename=filename,
                 applicant_name=applicant_name,
                 credential_type=credential_type,
-                document_number=document_number
+                document_number=document_number,
+                owner_uid=owner_uid,
+                ocr_lang=ocr_lang or "eng",
             )
             return {
                 "success": True,
                 "status": "COMPLETED",
                 "media_type": media_type,
+                "owner_uid": owner_uid,
                 "report": report
             }
 
@@ -126,12 +169,14 @@ async def analyze_media(
                 filename=filename,
                 applicant_name=applicant_name,
                 credential_type=credential_type,
-                document_number=document_number
+                document_number=document_number,
+                owner_uid=owner_uid,
             )
             return {
                 "success": True,
                 "status": "QUEUED",
                 "media_type": "video",
+                "owner_uid": owner_uid,
                 "job": job
             }
 
@@ -157,11 +202,15 @@ async def analyze_media(
 
 @router.get("/jobs/{job_id}")
 @router.get("/jobs/{job_id}/")
-def get_media_job(job_id: str):
+def get_media_job(
+    job_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """Polls status and progress of an asynchronous video forensics job."""
     job = media_store.get_job(job_id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Job {job_id} not found.")
+    _enforce_owner_access(job, current_user)
 
     report = None
     if job.get("status") == "COMPLETED" and job.get("report_id"):
@@ -180,20 +229,28 @@ def get_media_job(job_id: str):
 @router.get("/reports/{report_id}/")
 @router.get("/report/{report_id}")
 @router.get("/report/{report_id}/")
-def get_media_report(report_id: str):
+def get_media_report(
+    report_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """Retrieves full forensic authenticity report and ELA heatmap by ID."""
     report = media_store.get_report(report_id)
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Report '{report_id}' not found.")
+    _enforce_owner_access(report, current_user)
     return {"report": report}
 
 @router.get("/reports/{report_id}/pdf")
 @router.get("/reports/{report_id}/pdf/")
-def download_media_report_pdf(report_id: str):
+def download_media_report_pdf(
+    report_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """Generates and streams a signed cryptographic verification PDF report."""
     report = media_store.get_report(report_id)
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Report '{report_id}' not found.")
+    _enforce_owner_access(report, current_user)
 
     pdf_buffer = report_generation_service.generate_pdf_report(report)
     return StreamingResponse(
@@ -214,14 +271,17 @@ def list_media_history(
     limit: int = Query(50, ge=1, le=200),
     media_type: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
-    category: Optional[str] = Query(None)
+    category: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
 ):
     """Lists past media authenticity analyses with search and category filtering."""
+    scoped_uid = _resolve_owner_uid(current_user) if current_user.get("auth_provider") == "firebase" else None
     reports = media_store.list_reports(
         limit=limit,
         media_type=media_type,
         search=search,
-        category=category
+        category=category,
+        owner_uid=scoped_uid,
     )
     return {
         "reports": reports,
@@ -230,7 +290,10 @@ def list_media_history(
 
 @router.get("/history/{analysis_id}")
 @router.get("/history/{analysis_id}/")
-def get_media_history_item(analysis_id: str):
+def get_media_history_item(
+    analysis_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """Retrieves a single historical forensic report by analysis_id or report_id."""
     report = media_store.get_report(analysis_id)
     if not report:
@@ -238,18 +301,24 @@ def get_media_history_item(analysis_id: str):
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Historical report '{analysis_id}' not found."
         )
+    _enforce_owner_access(report, current_user)
     return {"report": report}
 
 @router.delete("/history/{analysis_id}")
 @router.delete("/history/{analysis_id}/")
-def delete_media_history_item(analysis_id: str):
+def delete_media_history_item(
+    analysis_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """Permanently deletes a media forensics report from the history repository."""
-    deleted = media_store.delete_report(analysis_id)
-    if not deleted:
+    existing = media_store.get_report(analysis_id)
+    if not existing:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Report '{analysis_id}' not found or already deleted."
         )
+    _enforce_owner_access(existing, current_user)
+    media_store.delete_report(analysis_id)
     return {
         "success": True,
         "message": f"Report '{analysis_id}' deleted successfully.",
@@ -262,11 +331,16 @@ def delete_media_history_item(analysis_id: str):
 
 @router.post("/reports/{report_id}/review", response_model=MediaReviewResponse)
 @router.post("/reports/{report_id}/review/", response_model=MediaReviewResponse)
-def review_media_report(report_id: str, request: MediaReviewRequest):
+def review_media_report(
+    report_id: str,
+    request: MediaReviewRequest,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """Submits officer adjudication decision, notes, and records into blockchain ledger."""
     report = media_store.get_report(report_id)
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Report '{report_id}' not found.")
+    _enforce_owner_access(report, current_user)
 
     valid_actions = ["CONFIRMED_GENUINE", "CONFIRMED_MANIPULATED", "FLAGGED_SUSPICIOUS", "DISMISSED"]
     if request.review_action not in valid_actions:
@@ -300,3 +374,82 @@ def review_media_report(report_id: str, request: MediaReviewRequest):
         review_status=request.review_action,
         updated_report=MediaAnalysisReport(**report)
     )
+
+
+# -------------------------------------------------------------
+# Unified AI Media & Document Analysis Router (/api/analysis/*)
+# -------------------------------------------------------------
+
+@analysis_router.post("/analyze")
+@analysis_router.post("/analyze/")
+async def analyze_unified_media_or_document(
+    request: Request,
+    file: UploadFile = File(...),
+    analysis_mode: Optional[str] = Form("auto"),
+    ocr_lang: Optional[str] = Form("eng"),
+    applicant_name: Optional[str] = Form(None),
+    credential_type: Optional[str] = Form(None),
+    document_number: Optional[str] = Form(None),
+    consent_given: bool = Form(True),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
+    """
+    Unified AI Media & Document Analysis entrypoint for images, videos, and documents (PDF/scans/screenshots).
+    Enforces authentication, rate limiting, validation & consent, runs multi-engine OCR + Gemini AI workflow,
+    and returns a structured report or async video job bound to the authenticated user UID.
+    """
+    return await analyze_media(
+        request=request,
+        file=file,
+        applicant_name=applicant_name,
+        credential_type=credential_type or (analysis_mode if analysis_mode in ("image", "video", "document") else None),
+        document_number=document_number,
+        ocr_lang=ocr_lang,
+        consent_given=consent_given,
+        current_user=current_user,
+    )
+
+
+@analysis_router.get("/jobs/{job_id}")
+@analysis_router.get("/jobs/{job_id}/")
+def get_unified_analysis_job(
+    job_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
+    return get_media_job(job_id, current_user=current_user)
+
+
+@analysis_router.get("/reports/{report_id}")
+@analysis_router.get("/reports/{report_id}/")
+def get_unified_analysis_report(
+    report_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
+    return get_media_report(report_id, current_user=current_user)
+
+
+@analysis_router.get("/history")
+@analysis_router.get("/history/")
+def list_unified_analysis_history(
+    limit: int = Query(50, ge=1, le=200),
+    media_type: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
+    return list_media_history(
+        limit=limit,
+        media_type=media_type,
+        search=search,
+        category=category,
+        current_user=current_user,
+    )
+
+
+@analysis_router.delete("/history/{analysis_id}")
+@analysis_router.delete("/history/{analysis_id}/")
+def delete_unified_analysis_history(
+    analysis_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
+    return delete_media_history_item(analysis_id, current_user=current_user)

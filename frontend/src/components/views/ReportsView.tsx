@@ -1,17 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { GlassCard } from '../ui/GlassCard';
 import {
   FileText,
   Download,
   Printer,
-  Calendar,
-  Filter,
-  CheckCircle2,
-  ShieldAlert,
-  ArrowRight,
   Eye,
-  FileCheck,
-  Award,
   Sparkles,
   RefreshCw,
   X
@@ -22,58 +15,67 @@ import { TrustXLetterhead } from '../ui/TrustXLetterhead';
 
 interface ReportsViewProps {
   cases?: CaseRecord[];
+  officerName?: string;
+  officerBadgeId?: string;
 }
 
-export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
+export const ReportsView: React.FC<ReportsViewProps> = ({
+  cases = [],
+  officerName = 'Authenticated Officer',
+  officerBadgeId = 'TRUSTX-USR'
+}) => {
   const safeCases = Array.isArray(cases) ? cases : [];
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
-  const [dateFilter, setDateFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [selectedScope, setSelectedScope] = useState<'ALL' | 'APPROVED' | 'FLAGGED'>('ALL');
+  const [customReports, setCustomReports] = useState<ReportItem[]>([]);
 
-  // Pre-configured baseline reports
-  const sampleReports: ReportItem[] = [
-    {
-      id: 'REP-2026-Q4',
-      title: 'Institutional Digital Trust & Anti-Spoofing Audit',
-      period: 'October 2026 - Q4 Compliance',
-      dateGenerated: '2026-10-15',
-      casesAnalyzed: Math.max(safeCases.length, 48),
-      avgTrustScore: 89.2,
-      complianceRate: 97.4,
-      flaggedRate: 2.6,
-      format: 'PDF',
-      fileSize: '2.4 MB'
-    },
-    {
-      id: 'REP-2026-ELA',
-      title: 'Document Forensic ELA & Compression Artifact Analysis',
-      period: 'Last 30 Days',
-      dateGenerated: '2026-10-12',
-      casesAnalyzed: Math.max(safeCases.length, 32),
-      avgTrustScore: 86.8,
-      complianceRate: 94.1,
-      flaggedRate: 5.9,
-      format: 'PDF',
-      fileSize: '4.1 MB'
-    },
-    {
-      id: 'REP-2026-LIVENESS',
-      title: 'Biometric Passive Liveness & Presentation Attack Defense Report',
-      period: 'ISO/IEC 30107-3 Benchmark',
-      dateGenerated: '2026-10-09',
-      casesAnalyzed: 120,
-      avgTrustScore: 92.5,
-      complianceRate: 98.8,
-      flaggedRate: 1.2,
-      format: 'PDF',
-      fileSize: '1.8 MB'
+  const derivedReports: ReportItem[] = useMemo(() => {
+    if (safeCases.length === 0) return [];
+    const approvedCases = safeCases.filter((c) => c.status === 'APPROVED');
+    const flaggedCases = safeCases.filter(
+      (c) => c.status === 'REJECTED' || c.assessment?.risk_tier === 'CRITICAL_ANOMALY' || c.assessment?.risk_tier === 'HIGH_RISK_FLAG'
+    );
+    const calcAvg = (list: CaseRecord[]) =>
+      list.length > 0
+        ? Number((list.reduce((acc, c) => acc + (c.assessment?.digital_trust_score ?? 0), 0) / list.length).toFixed(1))
+        : 0;
+    const today = new Date().toISOString().slice(0, 10);
+
+    const summaries: ReportItem[] = [
+      {
+        id: `REP-LIVE-ALL-${safeCases.length}`,
+        title: 'Live Multi-Modal Trust & Identity Summary',
+        period: 'Active Database Scope (All Cases)',
+        dateGenerated: today,
+        casesAnalyzed: safeCases.length,
+        avgTrustScore: calcAvg(safeCases),
+        complianceRate: Number(((approvedCases.length / safeCases.length) * 100).toFixed(1)),
+        flaggedRate: Number(((flaggedCases.length / safeCases.length) * 100).toFixed(1)),
+        format: 'PDF',
+        fileSize: `${Math.max(120, safeCases.length * 42)} KB`
+      }
+    ];
+    if (flaggedCases.length > 0) {
+      summaries.push({
+        id: `REP-LIVE-FLAG-${flaggedCases.length}`,
+        title: 'High-Risk & Tamper Anomaly Escalation Summary',
+        period: 'Flagged & Critical Anomaly Records',
+        dateGenerated: today,
+        casesAnalyzed: flaggedCases.length,
+        avgTrustScore: calcAvg(flaggedCases),
+        complianceRate: 0,
+        flaggedRate: 100,
+        format: 'PDF',
+        fileSize: `${Math.max(90, flaggedCases.length * 38)} KB`
+      });
     }
-  ];
+    return summaries;
+  }, [safeCases]);
 
-  const [reports, setReports] = useState<ReportItem[]>(sampleReports);
+  const reports = useMemo(() => [...customReports, ...derivedReports], [customReports, derivedReports]);
+  const setReports = setCustomReports;
 
   const handleGenerateLiveReport = async () => {
     setIsGenerating(true);
@@ -118,7 +120,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
   };
 
   const handleDownloadReport = (report: ReportItem) => {
-    // Generate browser print / download with official TrustX AI letterhead
     const printWindow = window.open('', '_blank');
     if (printWindow) {
       printWindow.document.write(`
@@ -132,101 +133,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
             * { box-sizing: border-box; }
             body {
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-              padding: 0;
-              margin: 0;
-              color: #0F172A;
-              background: #FFFFFF;
-              font-size: 11pt;
-              line-height: 1.5;
+              padding: 0; margin: 0; color: #7C2D12; background: #FFFDF4; font-size: 11pt; line-height: 1.5;
             }
-            .letterhead {
-              border-bottom: 2px solid #E2E8F0;
-              padding-bottom: 16px;
-              margin-bottom: 24px;
-            }
-            .header-top {
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-              margin-bottom: 12px;
-            }
-            .brand-name {
-              font-size: 22pt;
-              font-weight: 900;
-              color: #0F172A;
-              letter-spacing: -0.5px;
-            }
-            .brand-name span { color: #0284C7; }
-            .tagline {
-              font-size: 10pt;
-              color: #64748B;
-              font-weight: 500;
-              margin-top: 2px;
-            }
-            .badge {
-              background: #F0FDF4;
-              color: #166534;
-              border: 1px solid #BBF7D0;
-              padding: 4px 12px;
-              border-radius: 6px;
-              font-size: 9pt;
-              font-weight: 800;
-              text-transform: uppercase;
-              letter-spacing: 0.5px;
-            }
-            .accent-bar {
-              height: 2px;
-              background: linear-gradient(90deg, #0284C7 0%, #2563EB 50%, #7C3AED 100%);
-              width: 100%;
-              margin: 12px 0;
-            }
-            .meta-row {
-              display: flex;
-              justify-content: space-between;
-              font-size: 10pt;
-              color: #475569;
-            }
-            .meta-row strong { color: #0F172A; }
-            .report-title {
-              font-size: 16pt;
-              font-weight: 800;
-              margin: 20px 0 8px 0;
-              color: #0F172A;
-            }
-            .summary-box {
-              background: #F8FAFC;
-              border: 1px solid #E2E8F0;
-              padding: 18px;
-              border-radius: 10px;
-              margin: 20px 0;
-              page-break-inside: avoid;
-            }
-            .metrics-grid {
-              display: grid;
-              grid-template-columns: repeat(4, 1fr);
-              gap: 12px;
-              margin: 20px 0;
-              page-break-inside: avoid;
-            }
-            .metric-card {
-              border: 1px solid #E2E8F0;
-              padding: 12px;
-              border-radius: 8px;
-              background: #F8FAFC;
-            }
-            .metric-label { font-size: 9pt; color: #64748B; text-transform: uppercase; }
-            .metric-val { font-size: 14pt; font-weight: 800; color: #0F172A; font-family: monospace; }
-            .footer {
-              margin-top: 40px;
-              border-top: 1px solid #E2E8F0;
-              padding-top: 16px;
-              font-size: 9pt;
-              color: #64748B;
-              display: flex;
-              justify-content: space-between;
-              page-break-inside: avoid;
-            }
-            .footer-contact { margin-top: 4px; font-size: 8.5pt; color: #0284C7; }
+            .letterhead { border-bottom: 2px solid #7C2D12; padding-bottom: 16px; margin-bottom: 24px; }
+            .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+            .brand-name { font-size: 22pt; font-weight: 900; color: #7C2D12; }
+            .brand-name span { color: #EA580C; }
+            .tagline { font-size: 10pt; color: #7C2D12; font-weight: 500; margin-top: 2px; }
+            .badge { background: #FCD34D; color: #7C2D12; border: 1px solid #7C2D12; padding: 4px 12px; border-radius: 6px; font-size: 9pt; font-weight: 800; }
+            .accent-bar { height: 2px; background: #EA580C; width: 100%; margin: 12px 0; }
+            .meta-row { display: flex; justify-content: space-between; font-size: 10pt; color: #7C2D12; }
+            .report-title { font-size: 16pt; font-weight: 800; margin: 20px 0 8px 0; color: #7C2D12; }
+            .summary-box { background: #FEF3C7; border: 1px solid #7C2D12; padding: 18px; border-radius: 10px; margin: 20px 0; }
+            .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+            .metric-card { border: 1px solid #7C2D12; padding: 12px; border-radius: 8px; background: #FEF3C7; }
+            .metric-label { font-size: 9pt; color: #7C2D12; text-transform: uppercase; }
+            .metric-val { font-size: 14pt; font-weight: 800; color: #7C2D12; font-family: monospace; }
+            .footer { margin-top: 40px; border-top: 1px solid #7C2D12; padding-top: 16px; font-size: 9pt; color: #7C2D12; display: flex; justify-content: space-between; }
           </style>
         </head>
         <body>
@@ -236,9 +159,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
                 <div class="brand-name">Trust<span>X</span> AI</div>
                 <div class="tagline">Digital Trust. Safer Tomorrow.</div>
               </div>
-              <div>
-                <span class="badge">OFFICIAL CERTIFIED</span>
-              </div>
+              <div><span class="badge">OFFICIAL CERTIFIED</span></div>
             </div>
             <div class="accent-bar"></div>
             <div class="meta-row">
@@ -247,53 +168,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
               <div>Evaluation Scope: <strong>${report.period}</strong></div>
             </div>
           </div>
-
           <h1 class="report-title">${report.title}</h1>
-
           <div class="summary-box">
-            <h3 style="margin-top: 0; font-size: 12pt; color: #0F172A;">Institutional Compliance Attestation</h3>
-            <p style="margin-bottom: 0; font-size: 10pt; color: #334155;">
+            <h3 style="margin-top: 0; font-size: 12pt;">Institutional Compliance Attestation</h3>
+            <p style="margin-bottom: 0; font-size: 10pt;">
               This audit report was generated under IEEE P2863 AI Governance guidelines and ISO/IEC 30107
-              anti-spoofing presentation attack defense criteria. All multi-modal forensic vectors (ELA compression,
-              biometric facial match, clone detection, and telemetry) have been sealed into the TrustX AI cryptographic audit ledger.
+              anti-spoofing presentation attack defense criteria.
             </p>
           </div>
-
           <div class="metrics-grid">
-            <div class="metric-card">
-              <div class="metric-label">Evaluated Cases</div>
-              <div class="metric-val">${report.casesAnalyzed}</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-label">Mean Trust Score</div>
-              <div class="metric-val" style="color: #059669;">${report.avgTrustScore} / 100</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-label">Compliance Rate</div>
-              <div class="metric-val" style="color: #0284C7;">${report.complianceRate}%</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-label">Flagged Anomalies</div>
-              <div class="metric-val" style="color: #D97706;">${report.flaggedRate}%</div>
-            </div>
+            <div class="metric-card"><div class="metric-label">Evaluated Cases</div><div class="metric-val">${report.casesAnalyzed}</div></div>
+            <div class="metric-card"><div class="metric-label">Mean Trust Score</div><div class="metric-val">${report.avgTrustScore} / 100</div></div>
+            <div class="metric-card"><div class="metric-label">Compliance Rate</div><div class="metric-val">${report.complianceRate}%</div></div>
+            <div class="metric-card"><div class="metric-label">Flagged Anomalies</div><div class="metric-val">${report.flaggedRate}%</div></div>
           </div>
-
-          <div class="summary-box" style="font-family: monospace; font-size: 9pt;">
-            <div>Audit Status: SHA-256 Ledger Certified & Sealed</div>
-            <div style="margin-top: 6px; word-break: break-all; color: #059669;">
-              Audit Ledger Hash: ${report.audit_block_hash || '3f786850e387550fdab836ed7e6dc881de23001b70e470b752be81fa32cf993e'}
-            </div>
-          </div>
-
           <div class="footer">
-            <div>
-              <strong>TrustX AI</strong> • Digital Trust. Safer Tomorrow.<br>
-              Lead Systems Architect & Contact: <span class="footer-contact">vijaysolankar.ce@gmail.com</span>
-            </div>
-            <div style="text-align: right; font-family: monospace;">
-              Officer Clearance: Dr. Aria Chen (AUTH-9921)<br>
-              Page 1 of 1
-            </div>
+            <div><strong>TrustX AI</strong> • Digital Trust. Safer Tomorrow.<br>Lead Systems Architect &amp; Contact: vijaysolankar.ce@gmail.com</div>
+            <div style="text-align: right; font-family: monospace;">Officer Clearance: ${officerName} (${officerBadgeId})<br>Page 1 of 1</div>
           </div>
         </body>
         </html>
@@ -306,37 +197,34 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
       <GlassCard variant="glow-blue" className="p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-primary to-[#21D4FD] p-0.5 shadow-lg">
-              <div className="w-full h-full rounded-[14px] bg-[#06101F] flex items-center justify-center">
-                <FileText className="w-6 h-6 text-[#21D4FD]" />
-              </div>
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] flex items-center justify-center shrink-0">
+              <FileText className="w-6 h-6" />
             </div>
-            <div>
-              <h2 className="text-xl font-extrabold text-white tracking-tight">
-                Forensic Audit & Compliance Reports
+            <div className="min-w-0">
+              <h2 className="text-xl font-extrabold text-[var(--tx-text)] tracking-tight">
+                Forensic Audit &amp; Compliance Reports
               </h2>
-              <p className="text-xs text-text-secondary mt-1 max-w-xl leading-relaxed">
+              <p className="text-xs text-[var(--tx-muted)] mt-1 max-w-xl leading-relaxed">
                 Generate, inspect, and export formal identity trust verification audits with SHA-256
                 ledger cryptographic certification.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 self-start md:self-auto">
-            {/* Scope Filter Pills */}
-            <div className="flex items-center gap-1 bg-[#06101F] p-1 rounded-xl border border-glass-border text-xs">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto shrink-0">
+            <div className="flex items-center gap-1 bg-[var(--tx-bg)] p-1 rounded-xl border border-[var(--tx-border)] text-xs w-full sm:w-auto">
               {(['ALL', 'APPROVED', 'FLAGGED'] as const).map((sc) => (
                 <button
                   key={sc}
+                  type="button"
                   onClick={() => setSelectedScope(sc)}
-                  className={`px-2.5 py-1 rounded-lg font-bold text-[10px] transition-all ${
+                  className={`flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg font-bold text-[10px] transition-all cursor-pointer ${
                     selectedScope === sc
-                      ? 'bg-primary text-white shadow-sm'
-                      : 'text-text-secondary hover:text-white'
+                      ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                      : 'text-[var(--tx-text)] hover:bg-[var(--tx-highlight)]'
                   }`}
                 >
                   {sc}
@@ -345,9 +233,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
             </div>
 
             <button
+              type="button"
               onClick={handleGenerateLiveReport}
               disabled={isGenerating}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-[#21D4FD] text-slate-950 font-extrabold text-xs shadow-md hover:brightness-110 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+              className="px-4 py-2.5 rounded-xl tx-btn-primary text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
             >
               {isGenerating ? (
                 <>
@@ -365,56 +254,66 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
         </div>
       </GlassCard>
 
-      {/* Available Reports Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {reports.map((report) => (
-          <GlassCard key={report.id} className="p-5 flex flex-col justify-between">
+      {reports.length === 0 ? (
+        <GlassCard className="p-8 text-center">
+          <FileText className="w-8 h-8 text-[var(--tx-muted)] mx-auto mb-2" />
+          <h3 className="text-sm font-bold text-[var(--tx-text)]">No Compliance Reports Generated Yet</h3>
+          <p className="text-xs text-[var(--tx-muted)] mt-1 max-w-md mx-auto">
+            Complete identity or document verifications, or click &ldquo;Generate Regulatory Report&rdquo; above to compile an audit summary from your real database records.
+          </p>
+        </GlassCard>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {reports.map((report) => (
+          <GlassCard key={report.id} className="p-5 flex flex-col justify-between min-w-0">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-primary/15 text-[#21D4FD] border border-[#21D4FD]/30">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] min-w-0 truncate">
                   {report.id}
                 </span>
-                <span className="text-[10px] text-text-secondary">{report.fileSize}</span>
+                <span className="text-[10px] text-[var(--tx-muted)] shrink-0 whitespace-nowrap">{report.fileSize}</span>
               </div>
 
-              <h3 className="text-sm font-bold text-text-primary leading-tight">
+              <h3 className="text-sm font-bold text-[var(--tx-text)] leading-tight">
                 {report.title}
               </h3>
-              <p className="text-xs text-text-secondary mt-1">
+              <p className="text-xs text-[var(--tx-muted)] mt-1">
                 {report.period}
               </p>
 
-              <div className="my-4 p-3 rounded-xl bg-[#06101F]/60 border border-glass-border space-y-2 text-xs">
-                <div className="flex justify-between text-text-secondary">
+              <div className="my-4 p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-2 text-xs">
+                <div className="flex justify-between gap-2 text-[var(--tx-muted)]">
                   <span>Cases Analyzed:</span>
-                  <strong className="text-text-primary font-mono">{report.casesAnalyzed}</strong>
+                  <strong className="text-[var(--tx-text)] font-mono shrink-0">{report.casesAnalyzed}</strong>
                 </div>
-                <div className="flex justify-between text-text-secondary">
+                <div className="flex justify-between gap-2 text-[var(--tx-muted)]">
                   <span>Mean Trust Score:</span>
-                  <strong className="text-emerald-400 font-mono">{report.avgTrustScore}</strong>
+                  <strong className="text-[var(--tx-text)] font-mono shrink-0">{report.avgTrustScore}</strong>
                 </div>
-                <div className="flex justify-between text-text-secondary">
+                <div className="flex justify-between gap-2 text-[var(--tx-muted)]">
                   <span>Compliance Attestation:</span>
-                  <strong className="text-[#21D4FD] font-mono">{report.complianceRate}%</strong>
+                  <strong className="text-[var(--tx-cta)] font-mono shrink-0">{report.complianceRate}%</strong>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 pt-3 border-t border-glass-border/40">
+            <div className="flex items-center gap-2 pt-3 border-t border-[var(--tx-border)]">
               <button
+                type="button"
                 onClick={() => {
                   setSelectedReport(report);
                   setShowPreviewModal(true);
                 }}
-                className="flex-1 py-2 rounded-xl glass-card text-xs font-semibold text-text-secondary hover:text-white flex items-center justify-center gap-1.5"
+                className="flex-1 py-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>Preview</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => handleDownloadReport(report)}
-                className="px-3.5 py-2 rounded-xl bg-primary/20 text-[#21D4FD] hover:bg-primary hover:text-white transition-all text-xs font-semibold flex items-center justify-center gap-1.5"
+                className="px-3.5 py-2 rounded-xl tx-btn-primary text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                 title="Download report"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -422,23 +321,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
               </button>
             </div>
           </GlassCard>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
-      {/* Preview Modal with Reusable TrustX Letterhead Component */}
       {showPreviewModal && selectedReport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md overflow-y-auto">
-          <div className="w-full max-w-3xl my-auto space-y-3">
-            <div className="flex justify-end">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Compliance report preview"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-md overflow-hidden"
+        >
+          <div className="w-full max-w-3xl max-h-[92dvh] flex flex-col glass-panel rounded-3xl border border-[var(--glass-border)] shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-[var(--tx-border)] shrink-0">
+              <span className="text-xs font-bold text-[var(--tx-text)] truncate">{selectedReport.title}</span>
               <button
+                type="button"
                 onClick={() => setShowPreviewModal(false)}
-                className="px-3 py-1.5 rounded-xl glass-card text-xs text-slate-300 hover:text-white flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] flex items-center gap-1.5 cursor-pointer shrink-0"
                 aria-label="Close report preview"
               >
                 <X className="w-4 h-4" />
                 <span>Close</span>
               </button>
             </div>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4">
 
             <TrustXLetterhead
               title={selectedReport.title}
@@ -446,69 +353,68 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ cases = [] }) => {
               documentRef={selectedReport.id}
               date={selectedReport.dateGenerated}
               statusBadge="OFFICIAL CERTIFIED"
-              officerName="Dr. Aria Chen"
-              badgeId="AUTH-9921"
+              officerName={officerName}
+              badgeId={officerBadgeId}
               showFooter={true}
             >
               <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#06101F]/80 border border-slate-200 dark:border-glass-border">
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500 mb-1.5">
+                <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--tx-muted)] mb-1.5">
                     Executive Compliance Attestation
                   </h4>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <p className="text-xs text-[var(--tx-text)] leading-relaxed">
                     This official identity verification audit report was synthesized in accordance with IEEE P2863 AI
-                    Governance recommendations and ISO/IEC 30107 Presentation Attack Detection specifications. All forensic artifacts,
-                    ELA noise divergence factors, biometric facial corroborations, and human trust officer sign-offs were
-                    cryptographically verified and recorded in the TrustX AI SHA-256 ledger.
+                    Governance recommendations and ISO/IEC 30107 Presentation Attack Detection specifications.
                   </p>
                 </div>
 
-                {/* Key Findings Metrics Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0A1930] border border-slate-200 dark:border-glass-border">
-                    <span className="text-[10px] text-slate-500 block">Evaluated Cases</span>
-                    <strong className="text-sm font-mono text-slate-900 dark:text-white">{selectedReport.casesAnalyzed}</strong>
+                  <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                    <span className="text-[10px] text-[var(--tx-muted)] block">Evaluated Cases</span>
+                    <strong className="text-sm font-mono text-[var(--tx-text)]">{selectedReport.casesAnalyzed}</strong>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0A1930] border border-slate-200 dark:border-glass-border">
-                    <span className="text-[10px] text-slate-500 block">Mean Trust Score</span>
-                    <strong className="text-sm font-mono text-emerald-600 dark:text-emerald-400">{selectedReport.avgTrustScore} / 100</strong>
+                  <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                    <span className="text-[10px] text-[var(--tx-muted)] block">Mean Trust Score</span>
+                    <strong className="text-sm font-mono text-[var(--tx-text)]">{selectedReport.avgTrustScore} / 100</strong>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0A1930] border border-slate-200 dark:border-glass-border">
-                    <span className="text-[10px] text-slate-500 block">Compliance Rate</span>
-                    <strong className="text-sm font-mono text-[#1687FF] dark:text-[#21D4FD]">{selectedReport.complianceRate}%</strong>
+                  <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                    <span className="text-[10px] text-[var(--tx-muted)] block">Compliance Rate</span>
+                    <strong className="text-sm font-mono text-[var(--tx-cta)]">{selectedReport.complianceRate}%</strong>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0A1930] border border-slate-200 dark:border-glass-border">
-                    <span className="text-[10px] text-slate-500 block">Flagged Anomalies</span>
-                    <strong className="text-sm font-mono text-amber-500 dark:text-amber-400">{selectedReport.flaggedRate}%</strong>
+                  <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                    <span className="text-[10px] text-[var(--tx-muted)] block">Flagged Anomalies</span>
+                    <strong className="text-sm font-mono text-[var(--tx-text)]">{selectedReport.flaggedRate}%</strong>
                   </div>
                 </div>
 
-                {/* Cryptographic Ledger Block */}
-                <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-[#06101F] border border-slate-200 dark:border-glass-border text-[11px] font-mono space-y-1">
-                  <div className="flex justify-between text-slate-500">
+                <div className="p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[11px] font-mono space-y-1">
+                  <div className="flex flex-wrap justify-between gap-2 text-[var(--tx-muted)]">
                     <span>Audit Mechanism:</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">SHA-256 Ledger Provenance Sealed</span>
+                    <span className="text-[var(--tx-text)] font-bold">SHA-256 Ledger Provenance Sealed</span>
                   </div>
-                  <div className="pt-1 text-[10px] break-all text-slate-600 dark:text-slate-400">
+                  <div className="pt-1 text-[10px] break-all text-[var(--tx-muted)]">
                     Block Hash: {selectedReport.audit_block_hash || '3f786850e387550fdab836ed7e6dc881de23001b70e470b752be81fa32cf993e'}
                   </div>
                 </div>
               </div>
             </TrustXLetterhead>
+            </div>
 
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex flex-wrap justify-end gap-3 px-4 sm:px-6 py-3 border-t border-[var(--tx-border)] shrink-0">
               <button
+                type="button"
                 onClick={() => setShowPreviewModal(false)}
-                className="px-4 py-2 rounded-xl glass-card text-xs text-slate-300 hover:text-white cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] cursor-pointer"
               >
                 Close
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setShowPreviewModal(false);
                   handleDownloadReport(selectedReport);
                 }}
-                className="px-4 py-2 rounded-xl bg-[#1687FF] hover:bg-blue-600 text-white text-xs font-bold flex items-center gap-2 shadow-lg cursor-pointer"
+                className="px-4 py-2 rounded-xl tx-btn-primary text-xs flex items-center gap-2 shadow-lg cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print Official Document (A4)</span>

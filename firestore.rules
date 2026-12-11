@@ -1,0 +1,646 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model — TrustX AI Cloud Firestore
+// ============================================================================
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID (userId)
+// Fields:
+//   - email: string (required, valid email format, <= 254 chars)
+//   - full_name: string (required, 1..120 chars)
+//   - id: string (optional, immutable on update, 1..128 chars)
+//   - uid: string (optional, must equal userId, immutable on update)
+//   - owner_uid: string (optional, must equal userId, immutable on update)
+//   - role: string (optional, non-admin enum on create unless admin claim, immutable on update)
+//   - badge_id: string | null (optional, <= 64 chars)
+//   - department: string | null (optional, <= 128 chars)
+//   - first: string | null (optional, <= 64 chars)
+//   - last: string | null (optional, <= 64 chars)
+//   - avatar_url / avatarUrl: string | null (optional, valid http(s) URL, <= 500 chars)
+//   - is_active: bool (optional, must be true on create, immutable on update)
+//   - created_at: timestamp | string (optional, immutable on update, 8..64 chars if string)
+//   - createdAt: timestamp (optional, immutable on update)
+//   - last_login: timestamp | string | null (optional, 8..64 chars if string)
+//   - updated_at: timestamp | string (optional, 8..64 chars if string)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: user_preferences/{userId}
+// Document ID: Firebase Auth UID (userId)
+// Fields:
+//   - owner_uid: string (optional, must equal userId, immutable on update)
+//   - theme: string (optional, enum: 'light', 'dark', 'system')
+//   - ocr_language: string (optional, 2..32 chars)
+//   - notifications_enabled: bool (optional)
+//   - email_alerts: bool (optional)
+//   - auto_sync_firestore: bool (optional)
+//   - viewport_mode: string (optional, enum: 'responsive', 'mobile-sim')
+//   - default_risk_threshold: number (optional, 0..100)
+//   - created_at / updated_at: timestamp | string (optional, created_at immutable)
+//   - createdAt / updatedAt: timestamp (optional, createdAt immutable)
+//
+// Collection: cases/{caseId}
+// Document ID: case_id (or auto-generated ID)
+// Fields:
+//   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
+//   - case_id: string (required, immutable, 1..128 chars)
+//   - created_at: timestamp | string (required, immutable, 8..64 chars if string)
+//   - applicant_id: string | null (optional, <= 128 chars)
+//   - dt_id: string | null (optional, <= 128 chars)
+//   - applicant_name: string (optional, 1..120 chars)
+//   - credential_type: string (optional, 1..80 chars)
+//   - status: string (optional, enum: PENDING, APPROVED, REJECTED, ESCALATED, REQUEST_ADDITIONAL_EVIDENCE)
+//   - assessment: map | null (optional, <= 30 keys)
+//   - identity_verification: map | null (optional, <= 30 keys)
+//   - reviewer_id: string | null (optional, <= 128 chars)
+//   - reviewer_notes: string | null (optional, <= 4000 chars)
+//   - decision_timestamp: timestamp | string | null (optional, 8..64 chars if string)
+//   - document_image_url: string | null (optional, <= 1024 chars)
+//   - selfie_image_url: string | null (optional, <= 1024 chars)
+//   - createdAt: timestamp (optional, immutable)
+//   - updatedAt / cloudSyncedAt / updated_at: timestamp | string (optional)
+//
+// Collection: documents/{docId}
+// Document ID: document_id (or auto-generated ID)
+// Fields:
+//   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
+//   - document_id: string (required, immutable, 1..128 chars)
+//   - case_id: string (required, 1..128 chars)
+//   - analyzed_at / created_at: timestamp | string (required at least one, immutable)
+//   - dt_id: string | null (optional, <= 128 chars)
+//   - filename: string (optional, 1..255 chars)
+//   - file_type: string (optional, 1..128 chars)
+//   - file_size_bytes: int (optional, 0..104857600)
+//   - category: string (optional, 1..128 chars)
+//   - authenticity_score / tamper_risk_score / ai_generation_probability: number (optional, 0..100)
+//   - is_ai_generated_suspect / is_tampered_suspect: bool (optional)
+//   - structure_findings / image_forensics / ocr_findings / source_verification: map (optional, <= 40 keys)
+//   - document_understanding: map | null (optional, <= 40 keys)
+//   - findings: list (optional, <= 100 items)
+//   - ela_heatmap_base64 / preview_image_base64: string | null (optional, <= 500000 chars)
+//   - recommended_action / limitations_disclaimer: string (optional, <= 4000 chars)
+//   - model_version: string (optional, <= 64 chars)
+//   - updated_at / updatedAt / cloudSyncedAt: timestamp | string (optional)
+//
+// Collection: media_reports/{reportId}
+// Document ID: report_id (or auto-generated ID)
+// Fields:
+//   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
+//   - report_id: string (required, immutable, 1..128 chars)
+//   - created_at: timestamp | string (required, immutable, 8..64 chars if string)
+//   - dt_id / analysis_id: string (optional, 1..128 chars)
+//   - filename: string (optional, 1..255 chars)
+//   - media_type: string (optional, enum: 'image', 'video', 'document')
+//   - file_format: string (optional, 1..32 chars)
+//   - file_size_bytes: int (optional, 0..524288000)
+//   - primary_category: string (optional, 1..128 chars)
+//   - multi_category_flags: list (optional, <= 5 allowed MediaCategory strings)
+//   - visual_category: string | null (optional, <= 128 chars)
+//   - visual_category_confidence / trust_score: number | null (optional, 0..100)
+//   - risk_tier: string (optional, enum: LOW_RISK_FAST_TRACK, MODERATE_RISK_REVIEW, HIGH_RISK_FLAG, CRITICAL_ANOMALY)
+//   - defensible_status: string (optional, <= 256 chars)
+//   - ai_detection / manipulation_detection / provenance: map (optional, <= 30 keys)
+//   - ocr_result / forensic_dimensions / video_forensics / identity_crosscheck: map | null (optional, <= 30 keys)
+//   - summary_findings / recommended_next_steps: list (optional, <= 50 items)
+//   - limitations_disclaimer: string (optional, <= 4000 chars)
+//   - review_status: string (optional, enum: PENDING, CONFIRMED_GENUINE, CONFIRMED_MANIPULATED, FLAGGED_SUSPICIOUS, DISMISSED)
+//   - review_notes: string | null (optional, <= 4000 chars)
+//   - reviewed_by: string | null (optional, <= 128 chars)
+//   - reviewed_at: timestamp | string | null (optional, 8..64 chars if string)
+//   - audit_block_index: int | null (optional, >= 0)
+//   - audit_block_hash: string | null (optional, <= 128 chars)
+//   - updated_at / updatedAt / cloudSyncedAt: timestamp | string (optional)
+//
+// Collection: processing_jobs/{jobId}
+// Document ID: job_id (or auto-generated ID)
+// Fields:
+//   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
+//   - job_id: string (required, immutable, 1..128 chars)
+//   - status: string (required, enum: QUEUED, PROCESSING, COMPLETED, FAILED; terminal states immutable)
+//   - progress_percent: number (optional, 0..100)
+//   - current_step: string (optional, <= 500 chars)
+//   - error_message: string | null (optional, <= 1000 chars)
+//   - report_id / case_id: string | null (optional, <= 128 chars)
+//   - created_at: timestamp | string (required, immutable, 8..64 chars if string)
+//   - updated_at: timestamp | string (required, 8..64 chars if string)
+//   - updatedAt / cloudSyncedAt: timestamp (optional)
+//
+// Collection: audit_ledger/{blockId} (Append-Only)
+// Document ID: block_{index} (or auto-generated ID)
+// Fields:
+//   - owner_uid: string (required, must equal request.auth.uid on create)
+//   - event_type: string (required, 1..128 chars)
+//   - case_id: string (required, 1..128 chars)
+//   - block_hash: string (required, 16..128 chars)
+//   - index: int (optional, >= 0)
+//   - timestamp: number | timestamp (optional, >= 0 if number)
+//   - iso_time / created_at: timestamp | string (optional, 8..64 chars if string)
+//   - cloudSyncedAt: timestamp (optional)
+//   - payload_hash / previous_hash / nonce: string (optional, <= 128 chars)
+//   - details: map (optional, <= 30 keys)
+//   - decision: string | null (optional, <= 64 chars)
+//   - reviewer_id: string | null (optional, <= 128 chars)
+//   - reviewer_notes: string | null (optional, <= 4000 chars)
+//   - override_reason: string | null (optional, <= 1000 chars)
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['System Admin', 'admin'])
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isSignedIn() &&
+        resource != null &&
+        'owner_uid' in resource.data &&
+        resource.data.owner_uid is string &&
+        resource.data.owner_uid == request.auth.uid;
+    }
+
+    function hasMatchingOwnerUid() {
+      return isSignedIn() &&
+        'owner_uid' in request.resource.data &&
+        request.resource.data.owner_uid is string &&
+        request.resource.data.owner_uid == request.auth.uid;
+    }
+
+    function ownerUidNotModified() {
+      return 'owner_uid' in request.resource.data &&
+        request.resource.data.owner_uid is string &&
+        request.resource.data.owner_uid == resource.data.owner_uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringValue(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        validStringValue(request.resource.data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalNullableString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        validStringValue(request.resource.data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 1024 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidTimestampValue(val) {
+      return val is timestamp ||
+        (val is string && val.size() >= 8 && val.size() <= 64);
+    }
+
+    function isValidOptionalTimestamp(field) {
+      return !(field in request.resource.data) ||
+        isValidTimestampValue(request.resource.data[field]);
+    }
+
+    function isValidOptionalNullableTimestamp(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        isValidTimestampValue(request.resource.data[field]);
+    }
+
+    function isValidOptionalBool(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] is bool;
+    }
+
+    function isValidOptionalScore(field) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is number &&
+         request.resource.data[field] >= 0 &&
+         request.resource.data[field] <= 100);
+    }
+
+    function isValidOptionalNullableScore(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        (request.resource.data[field] is number &&
+         request.resource.data[field] >= 0 &&
+         request.resource.data[field] <= 100);
+    }
+
+    function isValidOptionalMap(field, maxKeys) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is map &&
+         request.resource.data[field].size() <= maxKeys);
+    }
+
+    function isValidOptionalNullableMap(field, maxKeys) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        (request.resource.data[field] is map &&
+         request.resource.data[field].size() <= maxKeys);
+    }
+
+    function isValidOptionalList(field, maxItems) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is list &&
+         request.resource.data[field].size() <= maxItems);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUserProfile(data, userId) {
+      return hasRequiredFields(['email', 'full_name']) &&
+        hasOnlyAllowedFields([
+          'id', 'uid', 'owner_uid', 'email', 'full_name', 'role',
+          'badge_id', 'department', 'first', 'last', 'avatar_url',
+          'avatarUrl', 'is_active', 'created_at', 'createdAt',
+          'last_login', 'updated_at', 'updatedAt'
+        ]) &&
+        isValidEmail(data.email) &&
+        validStringValue(data.full_name, 1, 120) &&
+        isValidOptionalString('id', 1, 128) &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId)) &&
+        (!('owner_uid' in data) || (data.owner_uid is string && data.owner_uid == userId)) &&
+        (!('role' in data) || (
+          data.role is string &&
+          data.role.size() >= 1 &&
+          data.role.size() <= 64 &&
+          (data.role in ['Senior Trust Officer', 'Forensic Investigator', 'Compliance Auditor', 'Analyst', 'Officer', 'User'] || isAdmin())
+        )) &&
+        isValidOptionalNullableString('badge_id', 1, 64) &&
+        isValidOptionalNullableString('department', 1, 128) &&
+        isValidOptionalNullableString('first', 1, 64) &&
+        isValidOptionalNullableString('last', 1, 64) &&
+        (!('avatar_url' in data) || data.avatar_url == null || (isValidUrl(data.avatar_url) && data.avatar_url.size() <= 500)) &&
+        (!('avatarUrl' in data) || data.avatarUrl == null || (isValidUrl(data.avatarUrl) && data.avatarUrl.size() <= 500)) &&
+        isValidOptionalBool('is_active') &&
+        isValidOptionalTimestamp('created_at') &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        isValidOptionalNullableTimestamp('last_login') &&
+        isValidOptionalTimestamp('updated_at') &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().size() >= 1 &&
+        hasOnlyAllowedFields([
+          'owner_uid', 'theme', 'ocr_language', 'notifications_enabled',
+          'email_alerts', 'auto_sync_firestore', 'viewport_mode',
+          'default_risk_threshold', 'created_at', 'createdAt',
+          'updated_at', 'updatedAt'
+        ]) &&
+        (!('owner_uid' in data) || (data.owner_uid is string && data.owner_uid == userId)) &&
+        (!('theme' in data) || (data.theme is string && data.theme in ['light', 'dark', 'system'])) &&
+        isValidOptionalString('ocr_language', 2, 32) &&
+        isValidOptionalBool('notifications_enabled') &&
+        isValidOptionalBool('email_alerts') &&
+        isValidOptionalBool('auto_sync_firestore') &&
+        (!('viewport_mode' in data) || (data.viewport_mode is string && data.viewport_mode in ['responsive', 'mobile-sim'])) &&
+        isValidOptionalScore('default_risk_threshold') &&
+        isValidOptionalTimestamp('created_at') &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        isValidOptionalTimestamp('updated_at') &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidCase(data) {
+      return hasRequiredFields(['owner_uid', 'case_id', 'created_at']) &&
+        hasOnlyAllowedFields([
+          'owner_uid', 'case_id', 'applicant_id', 'dt_id', 'created_at',
+          'applicant_name', 'credential_type', 'status', 'assessment',
+          'identity_verification', 'reviewer_id', 'reviewer_notes',
+          'decision_timestamp', 'document_image_url', 'selfie_image_url',
+          'createdAt', 'updated_at', 'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        validStringValue(data.owner_uid, 1, 128) &&
+        validStringValue(data.case_id, 1, 128) &&
+        isValidTimestampValue(data.created_at) &&
+        isValidOptionalNullableString('applicant_id', 1, 128) &&
+        isValidOptionalNullableString('dt_id', 1, 128) &&
+        isValidOptionalString('applicant_name', 1, 120) &&
+        isValidOptionalString('credential_type', 1, 80) &&
+        (!('status' in data) || (
+          data.status is string &&
+          data.status in ['PENDING', 'APPROVED', 'REJECTED', 'ESCALATED', 'REQUEST_ADDITIONAL_EVIDENCE']
+        )) &&
+        isValidOptionalNullableMap('assessment', 30) &&
+        isValidOptionalNullableMap('identity_verification', 30) &&
+        isValidOptionalNullableString('reviewer_id', 1, 128) &&
+        isValidOptionalNullableString('reviewer_notes', 0, 4000) &&
+        isValidOptionalNullableTimestamp('decision_timestamp') &&
+        isValidOptionalNullableString('document_image_url', 1, 1024) &&
+        isValidOptionalNullableString('selfie_image_url', 1, 1024) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        isValidOptionalTimestamp('updated_at') &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+        (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp);
+    }
+
+    function isValidDocumentRecord(data) {
+      return hasRequiredFields(['owner_uid', 'document_id', 'case_id']) &&
+        (('analyzed_at' in data && isValidTimestampValue(data.analyzed_at)) ||
+         ('created_at' in data && isValidTimestampValue(data.created_at))) &&
+        hasOnlyAllowedFields([
+          'owner_uid', 'document_id', 'dt_id', 'case_id', 'filename',
+          'file_type', 'file_size_bytes', 'category', 'authenticity_score',
+          'tamper_risk_score', 'ai_generation_probability',
+          'is_ai_generated_suspect', 'is_tampered_suspect',
+          'structure_findings', 'image_forensics', 'ocr_findings',
+          'document_understanding', 'source_verification', 'findings',
+          'ela_heatmap_base64', 'preview_image_base64', 'recommended_action',
+          'limitations_disclaimer', 'model_version', 'analyzed_at',
+          'created_at', 'updated_at', 'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        validStringValue(data.owner_uid, 1, 128) &&
+        validStringValue(data.document_id, 1, 128) &&
+        validStringValue(data.case_id, 1, 128) &&
+        isValidOptionalNullableString('dt_id', 1, 128) &&
+        isValidOptionalString('filename', 1, 255) &&
+        isValidOptionalString('file_type', 1, 128) &&
+        (!('file_size_bytes' in data) || (data.file_size_bytes is int && data.file_size_bytes >= 0 && data.file_size_bytes <= 104857600)) &&
+        isValidOptionalString('category', 1, 128) &&
+        isValidOptionalScore('authenticity_score') &&
+        isValidOptionalScore('tamper_risk_score') &&
+        isValidOptionalScore('ai_generation_probability') &&
+        isValidOptionalBool('is_ai_generated_suspect') &&
+        isValidOptionalBool('is_tampered_suspect') &&
+        isValidOptionalMap('structure_findings', 40) &&
+        isValidOptionalMap('image_forensics', 40) &&
+        isValidOptionalMap('ocr_findings', 40) &&
+        isValidOptionalNullableMap('document_understanding', 40) &&
+        isValidOptionalMap('source_verification', 40) &&
+        isValidOptionalList('findings', 100) &&
+        isValidOptionalNullableString('ela_heatmap_base64', 0, 500000) &&
+        isValidOptionalNullableString('preview_image_base64', 0, 500000) &&
+        isValidOptionalString('recommended_action', 0, 4000) &&
+        isValidOptionalString('limitations_disclaimer', 0, 4000) &&
+        isValidOptionalString('model_version', 1, 64) &&
+        isValidOptionalTimestamp('analyzed_at') &&
+        isValidOptionalTimestamp('created_at') &&
+        isValidOptionalTimestamp('updated_at') &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+        (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp);
+    }
+
+    function isValidMediaReport(data) {
+      return hasRequiredFields(['owner_uid', 'report_id', 'created_at']) &&
+        hasOnlyAllowedFields([
+          'owner_uid', 'report_id', 'dt_id', 'analysis_id', 'filename',
+          'media_type', 'file_format', 'file_size_bytes', 'primary_category',
+          'multi_category_flags', 'visual_category', 'visual_category_confidence',
+          'trust_score', 'risk_tier', 'defensible_status', 'ai_detection',
+          'manipulation_detection', 'provenance', 'ocr_result',
+          'forensic_dimensions', 'video_forensics', 'identity_crosscheck',
+          'summary_findings', 'recommended_next_steps', 'limitations_disclaimer',
+          'created_at', 'review_status', 'review_notes', 'reviewed_by',
+          'reviewed_at', 'audit_block_index', 'audit_block_hash',
+          'updated_at', 'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        validStringValue(data.owner_uid, 1, 128) &&
+        validStringValue(data.report_id, 1, 128) &&
+        isValidTimestampValue(data.created_at) &&
+        isValidOptionalString('dt_id', 1, 128) &&
+        isValidOptionalString('analysis_id', 1, 128) &&
+        isValidOptionalString('filename', 1, 255) &&
+        (!('media_type' in data) || (data.media_type is string && data.media_type in ['image', 'video', 'document'])) &&
+        isValidOptionalString('file_format', 1, 32) &&
+        (!('file_size_bytes' in data) || (data.file_size_bytes is int && data.file_size_bytes >= 0 && data.file_size_bytes <= 524288000)) &&
+        isValidOptionalString('primary_category', 1, 128) &&
+        (!('multi_category_flags' in data) || (
+          data.multi_category_flags is list &&
+          data.multi_category_flags.size() <= 5 &&
+          data.multi_category_flags.hasOnly([
+            'Likely Camera-Captured / Original',
+            'Likely AI-Generated / Synthetic',
+            'Potentially Human-Edited / Manipulated',
+            'Potentially AI-Edited / Hybrid',
+            'Inconclusive / Requires Manual Review'
+          ])
+        )) &&
+        isValidOptionalNullableString('visual_category', 1, 128) &&
+        isValidOptionalNullableScore('visual_category_confidence') &&
+        isValidOptionalScore('trust_score') &&
+        (!('risk_tier' in data) || (
+          data.risk_tier is string &&
+          data.risk_tier in ['LOW_RISK_FAST_TRACK', 'MODERATE_RISK_REVIEW', 'HIGH_RISK_FLAG', 'CRITICAL_ANOMALY']
+        )) &&
+        isValidOptionalString('defensible_status', 0, 256) &&
+        isValidOptionalMap('ai_detection', 30) &&
+        isValidOptionalMap('manipulation_detection', 30) &&
+        isValidOptionalMap('provenance', 30) &&
+        isValidOptionalNullableMap('ocr_result', 30) &&
+        isValidOptionalNullableMap('forensic_dimensions', 20) &&
+        isValidOptionalNullableMap('video_forensics', 30) &&
+        isValidOptionalNullableMap('identity_crosscheck', 20) &&
+        isValidOptionalList('summary_findings', 50) &&
+        isValidOptionalList('recommended_next_steps', 50) &&
+        isValidOptionalString('limitations_disclaimer', 0, 4000) &&
+        (!('review_status' in data) || (
+          data.review_status is string &&
+          data.review_status in ['PENDING', 'CONFIRMED_GENUINE', 'CONFIRMED_MANIPULATED', 'FLAGGED_SUSPICIOUS', 'DISMISSED']
+        )) &&
+        isValidOptionalNullableString('review_notes', 0, 4000) &&
+        isValidOptionalNullableString('reviewed_by', 1, 128) &&
+        isValidOptionalNullableTimestamp('reviewed_at') &&
+        (!('audit_block_index' in data) || data.audit_block_index == null || (data.audit_block_index is int && data.audit_block_index >= 0)) &&
+        isValidOptionalNullableString('audit_block_hash', 1, 128) &&
+        isValidOptionalTimestamp('updated_at') &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+        (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp);
+    }
+
+    function isValidProcessingJob(data) {
+      return hasRequiredFields(['owner_uid', 'job_id', 'status', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields([
+          'owner_uid', 'job_id', 'status', 'progress_percent', 'current_step',
+          'error_message', 'report_id', 'case_id', 'created_at', 'updated_at',
+          'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        validStringValue(data.owner_uid, 1, 128) &&
+        validStringValue(data.job_id, 1, 128) &&
+        data.status is string &&
+        data.status in ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'] &&
+        isValidOptionalScore('progress_percent') &&
+        isValidOptionalString('current_step', 0, 500) &&
+        isValidOptionalNullableString('error_message', 0, 1000) &&
+        isValidOptionalNullableString('report_id', 1, 128) &&
+        isValidOptionalNullableString('case_id', 1, 128) &&
+        isValidTimestampValue(data.created_at) &&
+        isValidTimestampValue(data.updated_at) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+        (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp);
+    }
+
+    function isValidJobStatusTransition() {
+      return 'status' in resource.data &&
+        resource.data.status is string &&
+        'status' in request.resource.data &&
+        request.resource.data.status is string &&
+        (
+          (resource.data.status == 'QUEUED' && request.resource.data.status in ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED']) ||
+          (resource.data.status == 'PROCESSING' && request.resource.data.status in ['PROCESSING', 'COMPLETED', 'FAILED']) ||
+          (resource.data.status == 'COMPLETED' && request.resource.data.status == 'COMPLETED') ||
+          (resource.data.status == 'FAILED' && request.resource.data.status == 'FAILED')
+        );
+    }
+
+    function isValidAuditBlock(data) {
+      return hasRequiredFields(['owner_uid', 'event_type', 'case_id', 'block_hash']) &&
+        hasOnlyAllowedFields([
+          'owner_uid', 'index', 'timestamp', 'iso_time', 'created_at',
+          'cloudSyncedAt', 'event_type', 'case_id', 'payload_hash',
+          'previous_hash', 'nonce', 'block_hash', 'details', 'decision',
+          'reviewer_id', 'reviewer_notes', 'override_reason'
+        ]) &&
+        validStringValue(data.owner_uid, 1, 128) &&
+        validStringValue(data.event_type, 1, 128) &&
+        validStringValue(data.case_id, 1, 128) &&
+        validStringValue(data.block_hash, 16, 128) &&
+        (!('index' in data) || (data.index is int && data.index >= 0)) &&
+        (!('timestamp' in data) || (data.timestamp is timestamp) || (data.timestamp is number && data.timestamp >= 0)) &&
+        isValidOptionalTimestamp('iso_time') &&
+        isValidOptionalTimestamp('created_at') &&
+        (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp) &&
+        isValidOptionalString('payload_hash', 1, 128) &&
+        isValidOptionalString('previous_hash', 1, 128) &&
+        isValidOptionalString('nonce', 1, 128) &&
+        isValidOptionalMap('details', 30) &&
+        isValidOptionalNullableString('decision', 1, 64) &&
+        isValidOptionalNullableString('reviewer_id', 1, 128) &&
+        isValidOptionalNullableString('reviewer_notes', 0, 4000) &&
+        isValidOptionalNullableString('override_reason', 0, 1000);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User profiles — strictly private to owner; no client deletes or role escalation
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data, userId) &&
+        (!('is_active' in request.resource.data) || request.resource.data.is_active == true);
+      allow update: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data, userId) &&
+        (areImmutableFieldsUnchanged(['id', 'uid', 'owner_uid', 'role', 'is_active', 'created_at', 'createdAt']) || isAdmin());
+      allow delete: if false;
+    }
+
+    // 2. User preferences — strictly private to owner
+    match /user_preferences/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidUserPreferences(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        isValidUserPreferences(request.resource.data, userId) &&
+        areImmutableFieldsUnchanged(['owner_uid', 'created_at', 'createdAt']);
+      allow delete: if false;
+    }
+
+    // 3a. Identity verification cases — owner-scoped CRUD with immutable ownership & IDs
+    match /cases/{caseId} {
+      allow read: if isDocOwner();
+      allow create: if hasMatchingOwnerUid() &&
+        isValidCase(request.resource.data);
+      allow update: if isDocOwner() &&
+        ownerUidNotModified() &&
+        areImmutableFieldsUnchanged(['owner_uid', 'case_id', 'created_at', 'createdAt']) &&
+        isValidCase(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    // 3b. Forensic document analysis records — owner-scoped CRUD with immutable ownership & IDs
+    match /documents/{docId} {
+      allow read: if isDocOwner();
+      allow create: if hasMatchingOwnerUid() &&
+        isValidDocumentRecord(request.resource.data);
+      allow update: if isDocOwner() &&
+        ownerUidNotModified() &&
+        areImmutableFieldsUnchanged(['owner_uid', 'document_id', 'analyzed_at', 'created_at']) &&
+        isValidDocumentRecord(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    // 3c. Media authenticity forensic reports — owner-scoped CRUD with immutable ownership & IDs
+    match /media_reports/{reportId} {
+      allow read: if isDocOwner();
+      allow create: if hasMatchingOwnerUid() &&
+        isValidMediaReport(request.resource.data);
+      allow update: if isDocOwner() &&
+        ownerUidNotModified() &&
+        areImmutableFieldsUnchanged(['owner_uid', 'report_id', 'created_at']) &&
+        isValidMediaReport(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    // 3d. Asynchronous media processing jobs — owner-scoped CRUD with state transition validation
+    match /processing_jobs/{jobId} {
+      allow read: if isDocOwner();
+      allow create: if hasMatchingOwnerUid() &&
+        isValidProcessingJob(request.resource.data);
+      allow update: if isDocOwner() &&
+        ownerUidNotModified() &&
+        areImmutableFieldsUnchanged(['owner_uid', 'job_id', 'created_at']) &&
+        isValidJobStatusTransition() &&
+        isValidProcessingJob(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    // 4. Cryptographic audit ledger — append-only, owner-scoped read & create; update/delete denied
+    match /audit_ledger/{blockId} {
+      allow read: if isDocOwner();
+      allow create: if hasMatchingOwnerUid() &&
+        isValidAuditBlock(request.resource.data);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 5. Default Deny — explicitly deny all other paths (including _system_ping)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

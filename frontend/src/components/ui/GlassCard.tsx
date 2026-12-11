@@ -2,7 +2,7 @@ import React from 'react';
 
 interface GlassCardProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
-  variant?: 'default' | 'interactive' | 'panel' | 'glow-blue' | 'glow-cyan' | 'glow-purple';
+  variant?: 'default' | 'interactive' | 'panel' | 'navy' | 'glow-blue' | 'glow-cyan' | 'glow-purple';
   className?: string;
 }
 
@@ -18,12 +18,12 @@ export const GlassCard: React.FC<GlassCardProps> = ({
         return 'glass-card-interactive cursor-pointer';
       case 'panel':
         return 'glass-panel';
+      case 'navy':
+        return 'glass-navy';
       case 'glow-blue':
-        return 'glass-card shadow-glass-glow border-[rgba(22,135,255,0.35)]';
       case 'glow-cyan':
-        return 'glass-card shadow-glass-hover border-[rgba(33,212,253,0.35)]';
       case 'glow-purple':
-        return 'glass-card shadow-neon-purple border-[rgba(121,101,255,0.35)]';
+        return 'glass-card border-[var(--tx-cta)] shadow-glass-glow';
       default:
         return 'glass-card';
     }

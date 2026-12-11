@@ -9,12 +9,16 @@ import cv2
 import base64
 import numpy as np
 import subprocess
+from PIL import Image
 from typing import Dict, Any, List, Tuple, Optional
 from app.models.schemas import VideoForensicsResult, VideoFrameSample
 from app.services.ai_media_detection_service import ai_media_detection_service
 from app.services.image_manipulation_service import image_manipulation_service
+from app.services.gemini_ai_service import gemini_ai_service
+from app.services.ocr_pipeline_service import ocr_pipeline_service
 
 MAX_SAMPLE_FRAMES = 60
+MAX_GEMINI_KEYFRAMES = 10
 
 class VideoAnalysisService:
     def __init__(self):
@@ -81,11 +85,15 @@ class VideoAnalysisService:
             frame_diffs = []
             suspicious_count = 0
             findings: List[str] = []
+            gemini_keyframes: List[Dict[str, Any]] = []
+            keyframe_stride = max(1, len(frame_indices) // MAX_GEMINI_KEYFRAMES)
+            ocr_stride = max(1, len(frame_indices) // 4)
+            frame_ocr_snippets: List[Dict[str, Any]] = []
 
             for idx_count, frame_idx in enumerate(frame_indices):
                 if progress_callback:
-                    pct = int((idx_count / len(frame_indices)) * 80) + 10
-                    progress_callback(pct, f"Analyzing frame {idx_count + 1} of {len(frame_indices)}...")
+                    pct = int((idx_count / max(1, len(frame_indices))) * 72) + 10
+                    progress_callback(pct, f"Extracting and inspecting frame {idx_count + 1} of {len(frame_indices)}...")
 
                 cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
                 ret, frame = cap.read()
@@ -94,6 +102,37 @@ class VideoAnalysisService:
 
                 ts_sec = round(frame_idx / fps, 2)
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+                # Capture representative keyframes for Gemini video workflow & frame OCR
+                if len(gemini_keyframes) < MAX_GEMINI_KEYFRAMES and idx_count % keyframe_stride == 0:
+                    fh, fw = frame.shape[:2]
+                    if fw > 960:
+                        scale = 960.0 / fw
+                        kf_frame = cv2.resize(frame, (960, max(1, int(fh * scale))))
+                    else:
+                        kf_frame = frame
+                    ok_enc, kf_buf = cv2.imencode(".jpg", kf_frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
+                    if ok_enc:
+                        gemini_keyframes.append({
+                            "frame_index": int(frame_idx),
+                            "timestamp_sec": ts_sec,
+                            "jpeg_bytes": kf_buf.tobytes(),
+                        })
+
+                if len(frame_ocr_snippets) < 4 and idx_count % ocr_stride == 0:
+                    try:
+                        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                        ocr_out = ocr_pipeline_service.extract_text_from_image(
+                            Image.fromarray(rgb_frame), lang="eng", allow_gemini_fallback=False
+                        )
+                        f_text = (ocr_out.get("text") or "").strip()
+                        if len(f_text) >= 4:
+                            frame_ocr_snippets.append({
+                                "timestamp_sec": ts_sec,
+                                "text": f_text[:500],
+                            })
+                    except Exception:
+                        pass
 
                 # Inter-frame motion diff
                 if prev_gray is not None:
@@ -198,6 +237,31 @@ class VideoAnalysisService:
             if has_audio:
                 findings.append(f"Audio stream detected ({audio_meta.get('codec')}).")
 
+            if progress_callback:
+                progress_callback(86, "Analyzing representative keyframes with Gemini AI...")
+
+            video_meta = {
+                "duration_seconds": round(duration, 2),
+                "fps": round(fps, 2),
+                "total_frames": total_frames,
+                "resolution": f"{width}x{height}",
+                "codec": codec,
+                "has_audio": has_audio,
+                "temporal_consistency_score": round(temp_consistency, 2),
+                "frame_ocr_snippets": frame_ocr_snippets,
+            }
+            gemini_video_res = gemini_ai_service.analyze_video_frames(
+                frames=gemini_keyframes,
+                video_meta=video_meta,
+                filename=video_path.rsplit("/", 1)[-1],
+            )
+            if frame_ocr_snippets and not gemini_video_res.get("visible_text"):
+                gemini_video_res["visible_text"] = "\n".join(
+                    f"[{item['timestamp_sec']}s] {item['text']}" for item in frame_ocr_snippets
+                )
+            elif frame_ocr_snippets:
+                gemini_video_res["ocr_frame_snippets"] = frame_ocr_snippets
+
             return VideoForensicsResult(
                 is_video=True,
                 duration_seconds=round(duration, 2),
@@ -213,7 +277,8 @@ class VideoAnalysisService:
                 suspicious_intervals=suspicious_intervals,
                 temporal_consistency_score=round(temp_consistency, 2),
                 findings=findings,
-                sampled_frames=sampled_results
+                sampled_frames=sampled_results,
+                gemini_analysis=gemini_video_res,
             )
 
         finally:

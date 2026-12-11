@@ -161,3 +161,85 @@ def test_biometric_degraded_quality_handling():
     result = biometric_engine.evaluate_biometrics(flat_img, sample_img)
     assert result["is_poor_quality"] is True
     assert result["biometric_match_status"] in ["INCONCLUSIVE", "NOT_RUN", "MATCH"]
+
+
+def test_cors_allows_production_firebase_hosting_origin():
+    """Verify CORS explicitly allows https://trustx-ai.web.app and blocks arbitrary origins."""
+    allowed_res = client.options(
+        "/api/health",
+        headers={
+            "Origin": "https://trustx-ai.web.app",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Authorization,Content-Type,X-Firebase-AppCheck",
+        },
+    )
+    assert allowed_res.status_code == 200
+    assert allowed_res.headers.get("access-control-allow-origin") == "https://trustx-ai.web.app"
+    assert allowed_res.headers.get("access-control-allow-credentials") == "true"
+
+    blocked_res = client.options(
+        "/api/health",
+        headers={
+            "Origin": "https://untrusted-example.invalid",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert blocked_res.headers.get("access-control-allow-origin") is None
+
+
+def test_firebase_uid_isolation_on_documents_and_cases(monkeypatch):
+    """Verify Firebase-authenticated callers can only list and access their own records."""
+    import app.core.auth as auth_mod
+
+    user_a = {
+        "id": "firebase-uid-alpha",
+        "firebase_uid": "firebase-uid-alpha",
+        "email": "alpha@example.org",
+        "full_name": "Alpha Officer",
+        "role": "Senior Trust Officer",
+        "is_active": True,
+        "auth_provider": "firebase",
+    }
+    user_b = {
+        "id": "firebase-uid-beta",
+        "firebase_uid": "firebase-uid-beta",
+        "email": "beta@example.org",
+        "full_name": "Beta Officer",
+        "role": "Senior Trust Officer",
+        "is_active": True,
+        "auth_provider": "firebase",
+    }
+
+    monkeypatch.setattr(
+        auth_mod,
+        "verify_firebase_id_token",
+        lambda tok: user_a if tok == "tok-a" else (user_b if tok == "tok-b" else None),
+    )
+
+    img = Image.new("RGB", (200, 120), color=(245, 245, 245))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    buf.seek(0)
+
+    upload_res = client.post(
+        "/api/documents/analyze",
+        files={"file": ("alpha_doc.jpg", buf, "image/jpeg")},
+        headers={"Authorization": "Bearer tok-a"},
+    )
+    assert upload_res.status_code == 200
+    doc_id = upload_res.json()["document_id"]
+    assert upload_res.json()["owner_uid"] == "firebase-uid-alpha"
+
+    try:
+        # User B cannot see User A's document in list or retrieve/delete it
+        list_b = client.get("/api/documents", headers={"Authorization": "Bearer tok-b"})
+        assert list_b.status_code == 200
+        assert all(d["document_id"] != doc_id for d in list_b.json())
+
+        get_b = client.get(f"/api/documents/{doc_id}/report", headers={"Authorization": "Bearer tok-b"})
+        assert get_b.status_code == 403
+
+        del_b = client.delete(f"/api/documents/{doc_id}", headers={"Authorization": "Bearer tok-b"})
+        assert del_b.status_code == 403
+    finally:
+        client.delete(f"/api/documents/{doc_id}", headers={"Authorization": "Bearer tok-a"})

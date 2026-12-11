@@ -11,13 +11,10 @@ import {
   Sliders,
   ShieldCheck,
   ExternalLink,
-  HelpCircle,
   LogOut,
   Sparkles,
   Lock,
   Layers,
-  FileImage,
-  Video,
   History
 } from 'lucide-react';
 import { NavTab } from './DesktopSidebar';
@@ -48,11 +45,9 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
 }) => {
   const menuItems: { id: NavTab; label: string; icon: React.ReactNode; badge?: string }[] = [
     { id: 'overview', label: 'Overview Dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
-    { id: 'media-authenticity', label: 'Media Authenticity', icon: <Sparkles className="w-5 h-5 text-[#21D4FD]" />, badge: 'AI v2.4' },
-    { id: 'image-forensics', label: 'Image Forensics', icon: <FileImage className="w-5 h-5 text-cyan-400" /> },
-    { id: 'video-forensics', label: 'Video Forensics', icon: <Video className="w-5 h-5 text-purple-400" /> },
-    { id: 'doc-forensics', label: 'Document Integrity', icon: <Layers className="w-5 h-5 text-[#21D4FD]" />, badge: 'Core' },
-    { id: 'media-history', label: 'Analysis History', icon: <History className="w-5 h-5 text-emerald-400" /> },
+    { id: 'media-authenticity', label: 'AI Media & Document Analysis', icon: <Sparkles className="w-5 h-5" />, badge: 'Gemini' },
+    { id: 'doc-forensics', label: 'OCR & Document Integrity', icon: <Layers className="w-5 h-5" />, badge: 'Core' },
+    { id: 'media-history', label: 'Analysis History', icon: <History className="w-5 h-5" /> },
     { id: 'intake', label: 'Identity Intake', icon: <ShieldPlus className="w-5 h-5" />, badge: 'TKYC' },
     { id: 'cases', label: 'Verification Queue', icon: <FileCheck2 className="w-5 h-5" /> },
     { id: 'ai-engine', label: 'AI Forensics Engine', icon: <Cpu className="w-5 h-5" />, badge: 'Active' },
@@ -65,58 +60,56 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md"
+            className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-md"
           />
 
-          {/* Slide-out Drawer Panel */}
           <motion.div
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 280 }}
-            className="fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] bg-white/95 dark:bg-[#0A1930]/95 backdrop-blur-2xl border-r border-slate-200 dark:border-glass-border p-5 flex flex-col justify-between overflow-y-auto overscroll-contain shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation menu"
+            className="fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] glass-panel border-r border-[var(--glass-border)] px-5 pt-[max(env(safe-area-inset-top,0px),1.25rem)] pb-[max(env(safe-area-inset-bottom,0px),1.25rem)] flex flex-col justify-between gap-4 overflow-y-auto overscroll-contain shadow-2xl"
           >
             <div>
-              {/* Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-glass-border">
+              <div className="flex items-center justify-between pb-4 border-b border-[var(--tx-border)]">
                 <TrustXLogo variant="full" size="md" theme="auto" showTagline={false} />
 
                 <button
                   onClick={onClose}
-                  className="p-1.5 rounded-xl text-slate-500 dark:text-text-secondary hover:text-slate-900 dark:hover:text-white glass-card"
+                  className="p-1.5 rounded-xl text-[var(--tx-text)] bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)]"
                   aria-label="Close menu"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              {/* User Profile Card */}
-              <div className="my-4 p-3.5 rounded-xl glass-card border border-glass-border">
+              <div className="my-4 p-3.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)]">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#1687FF] to-[#7965FF] flex items-center justify-center text-white font-bold text-base shadow-sm">
+                  <div className="w-10 h-10 rounded-xl bg-[var(--tx-cta)] text-[var(--tx-cta-text)] flex items-center justify-center font-bold text-base border border-[var(--tx-border)]">
                     {userProfile.name.charAt(0)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-bold text-text-primary truncate">
+                    <div className="text-sm font-bold text-[var(--tx-text)] truncate">
                       {userProfile.name}
                     </div>
-                    <div className="text-xs text-[#21D4FD] font-medium">
+                    <div className="text-xs text-[var(--tx-cta)] font-bold">
                       {userProfile.role}
                     </div>
-                    <div className="text-[10px] text-text-secondary mt-0.5">
+                    <div className="text-[10px] text-[var(--tx-muted)] mt-0.5">
                       Badge: {userProfile.badgeId}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Navigation Destinations */}
               <nav className="space-y-1">
                 {menuItems.map((item) => {
                   const isActive = activeTab === item.id;
@@ -128,18 +121,20 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                         onSelectTab(item.id);
                         onClose();
                       }}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
                         isActive
-                          ? 'bg-gradient-to-r from-primary/30 to-[#21D4FD]/15 text-white border border-[#21D4FD]/40 shadow-sm'
-                          : 'text-text-secondary hover:text-text-primary hover:bg-glass-hover/40'
+                          ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] shadow-sm'
+                          : 'text-[var(--tx-text)] hover:bg-[var(--tx-highlight)]'
                       }`}
                     >
-                      <div className={isActive ? 'text-[#21D4FD]' : 'text-text-secondary'}>
-                        {item.icon}
-                      </div>
-                      <span className="flex-1 text-left">{item.label}</span>
+                      <div className="shrink-0">{item.icon}</div>
+                      <span className="flex-1 min-w-0 truncate text-left">{item.label}</span>
                       {item.badge && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-primary/20 text-[#21D4FD] border border-[#21D4FD]/30">
+                        <span className={`shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-[var(--tx-border)] ${
+                          isActive
+                            ? 'bg-[var(--tx-bg)] text-[var(--tx-text)]'
+                            : 'bg-[var(--tx-highlight)] text-[var(--tx-text)]'
+                        }`}>
                           {item.badge}
                         </span>
                       )}
@@ -148,9 +143,8 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                 })}
               </nav>
 
-              {/* Shortcuts */}
-              <div className="mt-4 pt-4 border-t border-glass-border space-y-2">
-                <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+              <div className="mt-4 pt-4 border-t border-[var(--tx-border)] space-y-2">
+                <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--tx-muted)]">
                   Special Modules
                 </div>
                 <button
@@ -158,10 +152,10 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                     onOpenDigiLocker();
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-gradient-to-r from-[#1687FF]/10 to-[#21D4FD]/10 border border-[#21D4FD]/30 text-xs font-semibold text-[#21D4FD] hover:border-[#21D4FD]/60"
+                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)]"
                 >
                   <span className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4" />
+                    <ShieldCheck className="w-4 h-4 text-[var(--tx-cta)]" />
                     DigiLocker Fast Check
                   </span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -172,10 +166,10 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                     onOpenBenchmarks();
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-gradient-to-r from-[#7965FF]/10 to-[#21D4FD]/10 border border-[#7965FF]/30 text-xs font-semibold text-[#a5b4fc] hover:border-[#7965FF]/60"
+                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)]"
                 >
                   <span className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#7965FF]" />
+                    <Sparkles className="w-4 h-4 text-[var(--tx-cta)]" />
                     Viva Benchmarks Specimen
                   </span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -183,11 +177,9 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
               </div>
             </div>
 
-            {/* Footer & Theme Controls */}
-            <div className="pt-4 border-t border-slate-200 dark:border-glass-border space-y-3">
-              {/* Theme Segmented Switcher */}
+            <div className="mt-4 pt-4 border-t border-[var(--tx-border)] space-y-3 shrink-0">
               <div className="space-y-1.5 px-0.5">
-                <div className="text-[10px] uppercase font-bold text-slate-500 dark:text-text-secondary">
+                <div className="text-[10px] uppercase font-bold text-[var(--tx-muted)]">
                   Appearance Theme
                 </div>
                 <ThemeToggle variant="segmented" size="sm" className="w-full justify-between" />
@@ -199,7 +191,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                     onClose();
                     onLogout();
                   }}
-                  className="w-full py-2.5 px-3 rounded-xl glass-card text-rose-600 dark:text-rose-300 hover:text-rose-700 dark:hover:text-rose-200 border border-rose-300 dark:border-rose-500/30 hover:bg-rose-500/15 flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-3 rounded-xl tx-btn-primary flex items-center justify-center gap-2 text-xs font-bold cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out Session</span>
@@ -207,11 +199,11 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
               )}
 
               <div className="text-center">
-                <div className="flex items-center justify-center gap-1.5 text-xs text-text-secondary">
-                  <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                <div className="flex items-center justify-center gap-1.5 text-xs text-[var(--tx-muted)]">
+                  <Lock className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
                   <span>AES-256 Verified Session</span>
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1">
+                <p className="text-[10px] text-[var(--tx-muted)] mt-1">
                   TrustX AI © 2026 Academic Research Prototype
                 </p>
               </div>

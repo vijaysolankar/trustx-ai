@@ -8,13 +8,14 @@ import os
 import time
 import uuid
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Query, Request, Depends, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Query, Request, Depends, status, Body
+from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 import pypdf
 
 from app.core.config import settings
 from app.core.security import calculate_sha256
+from app.core.app_check import verify_app_check_token
 from app.core.case_store import case_store
 from app.core.user_store import user_store, login_rate_limiter, recovery_rate_limiter
 from app.core.auth import (
@@ -69,6 +70,21 @@ from app.api.media_endpoints import router as media_router
 router = APIRouter(prefix="/api", tags=["TrustX AI"])
 router.include_router(media_router)
 
+
+def _firebase_scoped_uid(current_user: Optional[Dict[str, Any]]) -> Optional[str]:
+    if current_user and current_user.get("auth_provider") == "firebase":
+        return str(current_user.get("firebase_uid") or current_user.get("id") or "")
+    return None
+
+
+def _enforce_record_owner(record_owner_uid: Optional[str], current_user: Optional[Dict[str, Any]]):
+    scoped_uid = _firebase_scoped_uid(current_user)
+    if scoped_uid and record_owner_uid and record_owner_uid != scoped_uid:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: record belongs to a different authenticated user.",
+        )
+
 @router.get("/health")
 @router.get("/health/")
 def get_health():
@@ -81,11 +97,13 @@ def get_health():
     - Contextual Behavioral Dynamics & Bot Protection
     - Cryptographic Non-Repudiation Audit Ledger
     """
-    import shutil
-    from app.engines.doc_forensics import HAS_TESSERACT
-    
-    tesseract_bin = shutil.which("tesseract")
-    ocr_available = bool(HAS_TESSERACT and tesseract_bin)
+    from app.services.ocr_pipeline_service import ocr_pipeline_service
+    from app.services.gemini_ai_service import gemini_ai_service
+
+    ocr_status_info = ocr_pipeline_service.get_status()
+    gemini_status_info = gemini_ai_service.get_status()
+    ocr_available = bool(ocr_status_info.get("available"))
+    tesseract_bin = ocr_status_info.get("tesseract_bin")
     
     # Verify persistence storage accessibility
     persistence_ok = True
@@ -106,10 +124,20 @@ def get_health():
         },
         "ocr_engine": {
             "status": "online" if ocr_available else "unavailable",
-            "name": "Tesseract OCR & Layout Analysis",
-            "binary_path": tesseract_bin or "Not Found",
+            "name": ocr_status_info.get("active_engine", "RapidOCR & Multi-Engine OCR Pipeline"),
+            "binary_path": tesseract_bin or ocr_status_info.get("active_engine", "Not Found"),
             "available": ocr_available,
-            "details": "Installed and verified in PATH" if ocr_available else "tesseract binary missing; field extraction fallback mode active"
+            "engines_available": ocr_status_info.get("engines_available", []),
+            "pdf_engine": ocr_status_info.get("pdf_engine"),
+            "details": ocr_status_info.get("details") or ("OCR engine active" if ocr_available else "No OCR engine available")
+        },
+        "gemini_ai": {
+            "status": "online" if gemini_status_info.get("configured") else "fallback",
+            "name": "Google Gemini AI Analysis Service",
+            "model": gemini_status_info.get("model"),
+            "configured": bool(gemini_status_info.get("configured")),
+            "sdk_installed": bool(gemini_status_info.get("sdk_installed")),
+            "details": gemini_status_info.get("details"),
         },
         "biometrics_engine": {
             "status": "online",
@@ -146,6 +174,13 @@ def get_health():
         "ocr_available": ocr_available,
         "auth_available": True,
         "persistence_status": "online" if persistence_ok else "offline",
+        "app_check": {
+            "configured": True,
+            "project_id": settings.FIREBASE_PROJECT_ID,
+            "project_number": settings.FIREBASE_PROJECT_NUMBER,
+            "enforced": settings.FIREBASE_APP_CHECK_ENFORCE,
+            "jwks_url": settings.FIREBASE_APP_CHECK_JWKS_URL
+        },
         "ai_engines": ai_engines,
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
     }
@@ -260,12 +295,14 @@ def update_config(
     return get_config()
 
 @router.get("/dashboard", response_model=DashboardSummaryResponse)
-def get_dashboard_summary():
+def get_dashboard_summary(
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """
     Return comprehensive, verified real-time dashboard analytics,
     calculated strictly from authentic case data and the cryptographic ledger.
     """
-    cases = case_store.list_cases()
+    cases = case_store.list_cases(owner_uid=_firebase_scoped_uid(current_user))
     blocks = audit_chain.load_chain()
     verification = audit_chain.verify_ledger_integrity()
     
@@ -470,7 +507,8 @@ async def assess_identity(
     user_agent: Optional[str] = Form(None),
     keystroke_jitter_ms: Optional[float] = Form(58.0),
     is_pasted: Optional[bool] = Form(False),
-    form_time_seconds: Optional[float] = Form(24.0)
+    form_time_seconds: Optional[float] = Form(24.0),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
 ):
     """
     Run the end-to-end multi-modal trust assessment on uploaded credential and selfie.
@@ -677,7 +715,8 @@ async def assess_identity(
         assessment=assessment,
         identity_verification=id_result,
         document_image_url=doc_url,
-        selfie_image_url=selfie_url
+        selfie_image_url=selfie_url,
+        owner_uid=_firebase_scoped_uid(current_user),
     )
 
     case_store.save_case(case)
@@ -783,11 +822,15 @@ async def verify_cross_field(
     )
 
 @router.get("/cases/{case_id}/identity-verification", response_model=IdentityVerificationResult)
-def get_case_identity_verification(case_id: str):
+def get_case_identity_verification(
+    case_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """Retrieve detailed identity verification & cross-field consistency records for a case."""
     case = case_store.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail=f"Case {case_id} not found.")
+    _enforce_record_owner(case.owner_uid, current_user)
     if case.identity_verification:
         return case.identity_verification
     if case.assessment and case.assessment.identity_verification:
@@ -797,10 +840,15 @@ def get_case_identity_verification(case_id: str):
 @router.get("/cases", response_model=List[CaseRecord])
 def get_cases(
     status: Optional[str] = Query(None, description="Filter by review status"),
-    risk_tier: Optional[str] = Query(None, description="Filter by risk tier")
+    risk_tier: Optional[str] = Query(None, description="Filter by risk tier"),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
 ):
-    """Retrieve all verification cases."""
-    return case_store.list_cases(status=status, risk_tier=risk_tier)
+    """Retrieve verification cases scoped to the authenticated user."""
+    return case_store.list_cases(
+        status=status,
+        risk_tier=risk_tier,
+        owner_uid=_firebase_scoped_uid(current_user),
+    )
 
 @router.get("/cases/search", response_model=List[CaseRecord])
 def search_cases(
@@ -815,14 +863,22 @@ def search_cases(
     clean_q = q.strip()
     if not clean_q:
         return []
-    return case_store.search_cases(clean_q, limit=limit)
+    return case_store.search_cases(
+        clean_q,
+        limit=limit,
+        owner_uid=_firebase_scoped_uid(current_user),
+    )
 
 @router.get("/cases/{case_id}", response_model=CaseRecord)
-def get_case(case_id: str):
+def get_case(
+    case_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """Retrieve details of a single verification case."""
     case = case_store.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    _enforce_record_owner(case.owner_uid, current_user)
     return case
 
 @router.post("/cases/{case_id}/decision", response_model=CaseRecord)
@@ -838,6 +894,7 @@ def submit_case_decision(
     case = case_store.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    _enforce_record_owner(case.owner_uid, current_user)
 
     reviewer_id = request.reviewer_id or current_user.get("id")
     reviewer_name = current_user.get("full_name") or request.reviewer_id
@@ -870,8 +927,10 @@ def submit_case_decision(
     return updated_case
 
 @router.get("/audit/chain", response_model=List[AuditBlock])
-def get_audit_chain():
-    """Retrieve the full tamper-evident audit ledger."""
+def get_audit_chain(
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
+    """Retrieve the tamper-evident audit ledger."""
     return audit_chain.load_chain()
 
 @router.post("/audit/verify")
@@ -1426,57 +1485,73 @@ def reset_password(req: ResetPasswordRequest, request: Request):
 @router.post("/documents/analyze", response_model=DocumentAnalysisResponse)
 async def analyze_document(
     file: UploadFile = File(...),
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_user)
+    ocr_lang: str = Form("eng"),
+    client_ocr_json: Optional[str] = Form(None),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer)
 ):
     """
-    Deep AI Document Authenticity & Forensic Analysis.
+    Deep AI Document Authenticity, OCR & Document Understanding Analysis.
     Performs format validation, PDF structure integrity, thermal ELA heatmap,
     block noise variance, copy-move clone detection, 2D FFT synthetic artifact detection,
-    and Tesseract OCR field extraction.
+    multi-page PDF/image OCR extraction, and structured document understanding.
     """
+    import json
+
     file_bytes = await file.read()
     if len(file_bytes) == 0:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     if len(file_bytes) > 25 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="File size exceeds maximum permitted 25MB.")
 
-    filename = file.filename or "uploaded_document"
+    filename = os.path.basename(file.filename or "uploaded_document")
     doc_id = f"DOC-{uuid.uuid4().hex[:8].upper()}"
 
-    # Save to uploads dir
+    parsed_client_ocr: Optional[Dict[str, Any]] = None
+    if client_ocr_json:
+        try:
+            parsed_client_ocr = json.loads(client_ocr_json)
+        except Exception:
+            parsed_client_ocr = None
+
+    # Save to uploads dir with sanitized filename
     os.makedirs(settings.DATA_DIR / "uploads", exist_ok=True)
-    saved_path = settings.DATA_DIR / "uploads" / f"{doc_id}_{filename}"
+    safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in filename)[:80]
+    saved_path = settings.DATA_DIR / "uploads" / f"{doc_id}_{safe_name}"
     with open(saved_path, "wb") as f:
         f.write(file_bytes)
 
-    # Run complete forensic analysis pipeline
+    # Run complete forensic + understanding pipeline
     try:
         report_dict = doc_forensics_engine.analyze_document_pipeline(
             file_bytes=file_bytes,
             filename=filename,
-            doc_id=doc_id
+            doc_id=doc_id,
+            ocr_lang=ocr_lang,
+            client_ocr_override=parsed_client_ocr
         )
         clean_doc_suffix = doc_id.replace("DOC-", "")[:8]
         report_dict["dt_id"] = f"DT-{clean_doc_suffix[:4]}-{clean_doc_suffix[4:8]}" if len(clean_doc_suffix) >= 8 else f"DT-{uuid.uuid4().hex[:4].upper()}-{uuid.uuid4().hex[4:8].upper()}"
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Document forensic analysis failed: {str(e)}")
+        owner_uid = _firebase_scoped_uid(current_user)
+        if owner_uid:
+            report_dict["owner_uid"] = owner_uid
+    except Exception:
+        raise HTTPException(status_code=500, detail="Document forensic analysis failed due to an internal processing error.")
 
-    # Store in persistent document store
+    # Store in persistent document store without logging extracted PII
     saved_report = document_store.save_document(report_dict)
 
-    # Record in cryptographic audit ledger
     audit_chain.record_event(
         event_type="DOCUMENT_FORENSIC_ANALYSIS",
         case_id=doc_id,
         payload={
-            "filename": filename,
+            "filename": safe_name,
             "authenticity_score": saved_report["authenticity_score"],
             "category": saved_report["category"],
             "sha256": calculate_sha256(file_bytes),
             "findings_count": len(saved_report["findings"])
         },
         details={
-            "submitted_by": current_user["email"] if current_user else "officer.chen@trustx.ai",
+            "submitted_by": current_user.get("email", "officer.chen@trustx.ai"),
             "file_size": len(file_bytes)
         }
     )
@@ -1484,19 +1559,146 @@ async def analyze_document(
     return DocumentAnalysisResponse(**saved_report)
 
 
+@router.post("/documents/understand")
+def understand_extracted_document(
+    payload: Dict[str, Any] = Body(...),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer)
+):
+    """
+    Run TrustX AI Document Understanding, Dynamic Field Extraction, and Summary
+    generation on OCR-extracted text without logging sensitive personal data.
+    """
+    from app.services.document_intelligence_service import document_intelligence_service
+
+    text = str(payload.get("text") or "")
+    ocr_confidence = payload.get("confidence_score")
+    page_results = payload.get("page_results") if isinstance(payload.get("page_results"), list) else []
+    visual_category = str(payload.get("visual_category") or "Scanned document")
+    file_format = str(payload.get("file_format") or "")
+
+    redacted_fields, _ = document_intelligence_service.extract_structured_fields(text)
+    understanding = document_intelligence_service.generate_document_understanding(
+        extracted_text=text,
+        visual_category=visual_category,
+        detected_fields=redacted_fields,
+        ocr_confidence=float(ocr_confidence) if ocr_confidence is not None else None,
+        page_results=page_results,
+        file_format=file_format
+    )
+    return {
+        "success": True,
+        "detected_fields": redacted_fields,
+        "document_understanding": understanding
+    }
+
+
 @router.get("/documents", response_model=List[DocumentAnalysisResponse])
-def list_documents(limit: int = Query(50, ge=1, le=100)):
-    """List recent analyzed documents."""
-    docs = document_store.list_documents(limit=limit)
+def list_documents(
+    limit: int = Query(50, ge=1, le=100),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer)
+):
+    """List recent analyzed documents scoped to the authenticated user."""
+    docs = document_store.list_documents(limit=limit, owner_uid=_firebase_scoped_uid(current_user))
     return [DocumentAnalysisResponse(**d) for d in docs]
 
 
 @router.get("/documents/{doc_id}/report", response_model=DocumentAnalysisResponse)
-def get_document_report(doc_id: str):
+def get_document_report(
+    doc_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer)
+):
     """Retrieve full forensic report for a specific document."""
     doc = document_store.get_document(doc_id)
     if not doc:
         raise HTTPException(status_code=404, detail=f"Document report with ID '{doc_id}' not found.")
+    _enforce_record_owner(doc.get("owner_uid"), current_user)
     return DocumentAnalysisResponse(**doc)
+
+
+@router.delete("/documents/{doc_id}")
+def delete_document_report(
+    doc_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer)
+):
+    """Delete a stored document report and purge its uploaded temporary file on disk."""
+    existing = document_store.get_document(doc_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail=f"Document report with ID '{doc_id}' not found.")
+    _enforce_record_owner(existing.get("owner_uid"), current_user)
+    deleted = document_store.delete_document(doc_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Document report with ID '{doc_id}' not found.")
+
+    uploads_dir = settings.DATA_DIR / "uploads"
+    if uploads_dir.exists():
+        for fpath in uploads_dir.glob(f"{doc_id}_*"):
+            try:
+                fpath.unlink()
+            except Exception:
+                pass
+
+    audit_chain.record_event(
+        event_type="DOCUMENT_RECORD_PURGED",
+        case_id=doc_id,
+        payload={"document_id": doc_id, "purged_by": current_user.get("email", "officer")},
+        details={"retention_action": "user_requested_delete"}
+    )
+    return {"success": True, "document_id": doc_id, "message": "Document record and uploaded file deleted."}
+
+
+# ==============================================================================
+# Firebase App Check Custom Backend Verification Endpoints
+# ==============================================================================
+
+@router.get("/security/app-check/status")
+def get_app_check_status(request: Request):
+    """
+    Report Firebase App Check configuration and verify X-Firebase-AppCheck header if supplied.
+    """
+    token = request.headers.get("X-Firebase-AppCheck")
+    verification = verify_app_check_token(token) if token else None
+    return {
+        "project_id": settings.FIREBASE_PROJECT_ID,
+        "project_number": settings.FIREBASE_PROJECT_NUMBER,
+        "enforced": settings.FIREBASE_APP_CHECK_ENFORCE,
+        "jwks_url": settings.FIREBASE_APP_CHECK_JWKS_URL,
+        "token_present": bool(token),
+        "verification": verification,
+    }
+
+
+@router.post("/security/app-check/verify")
+def verify_app_check_endpoint(
+    request: Request,
+    payload: Optional[Dict[str, Any]] = Body(default=None)
+):
+    """
+    Cryptographically verify a Firebase App Check token against Google's JWKS.
+    Accepts token via 'X-Firebase-AppCheck' header or JSON body { "token": "..." }.
+    Returns 401 if missing or invalid so clients never see a fake success result.
+    """
+    header_token = request.headers.get("X-Firebase-AppCheck")
+    body_token = payload.get("token") if isinstance(payload, dict) else None
+    token = header_token or body_token
+
+    result = verify_app_check_token(token)
+    if not result.get("verified"):
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={
+                "verified": False,
+                "project_id": settings.FIREBASE_PROJECT_ID,
+                "project_number": settings.FIREBASE_PROJECT_NUMBER,
+                "error": result.get("error", "App Check verification failed."),
+            },
+        )
+
+    return {
+        "verified": True,
+        "project_id": settings.FIREBASE_PROJECT_ID,
+        "project_number": settings.FIREBASE_PROJECT_NUMBER,
+        **result,
+    }
+
 
 

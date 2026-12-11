@@ -11,6 +11,8 @@ import {
   ForgotPasswordResponse,
   ResetPasswordResponse,
   DocumentAnalysisReport,
+  DocumentUnderstandingResult,
+  OcrExtractionResult,
   CrossFieldVerifyResponse,
   IdentityVerificationResult,
   MediaAnalysisReport,
@@ -19,19 +21,34 @@ import {
   MediaReviewResponse
 } from './types';
 import {
-  MOCK_USERS,
-  INITIAL_MOCK_CASES,
-  INITIAL_MOCK_AUDIT_CHAIN,
   MOCK_SYNTHETIC_PERSONAS
 } from './mockData';
 import {
+  firebaseAuth,
+  waitForAuthInit,
+  setAuthSessionPersistence,
+  ensureUserProfileDocument,
   syncCaseToFirestore,
+  syncDocumentReportToFirestore,
+  deleteDocumentFromFirestore,
   syncMediaReportToFirestore,
+  deleteMediaReportFromFirestore,
+  saveAnalysisHistoryToRtdb,
+  deleteAnalysisHistoryFromRtdb,
   syncUserProfileToFirestore,
-  logAuditToFirestore
+  syncUserProfileToRtdb,
+  logAuditToFirestore,
+  uploadDocumentToFirebaseStorage,
+  setProcessingStatusInRtdb,
+  getAppCheckTokenSafe,
+  signInFirebaseEmail,
+  registerFirebaseEmail,
+  sendFirebaseResetEmail,
+  signOutFirebase
 } from './firebase';
 import {
-  runAlternativeMediaModel,
+  computeElaHeatmap,
+  computeFileDigests,
   getCachedMediaReports,
   saveReportToLocalCache,
   deleteReportFromLocalCache,
@@ -142,7 +159,8 @@ async function requestJson<T>(
     cleanEndpoint.startsWith('/cases/search') ||
     cleanEndpoint === '/health' ||
     options.method === 'POST' ||
-    options.method === 'PUT';
+    options.method === 'PUT' ||
+    options.method === 'DELETE';
 
   if (_isDemoMode && !getCustomApiUrl() && !isPriorityLiveEndpoint) {
     return await fallback();
@@ -151,20 +169,44 @@ async function requestJson<T>(
   let res: Response;
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const isLongRunning =
+      isMedia ||
+      cleanEndpoint.startsWith('/analysis') ||
+      cleanEndpoint.startsWith('/documents') ||
+      cleanEndpoint === '/assess' ||
+      cleanEndpoint.startsWith('/verify');
+    const timeoutId = setTimeout(() => controller.abort(), isLongRunning ? 60000 : 30000);
+
+    // Attach fresh Firebase ID token (avoids 1-hour expiry) and App Check token when signed in
+    const mergedHeaders = new Headers(options.headers || {});
+    if (mergedHeaders.has('Authorization') && firebaseAuth?.currentUser) {
+      const freshIdToken = await firebaseAuth.currentUser.getIdToken().catch(() => null);
+      if (freshIdToken) {
+        const remember = Boolean(typeof window !== 'undefined' && localStorage.getItem('trustx_token'));
+        setAuthToken(freshIdToken, remember);
+        mergedHeaders.set('Authorization', `Bearer ${freshIdToken}`);
+      }
+    }
+    if (!mergedHeaders.has('X-Firebase-AppCheck')) {
+      const appCheckToken = await getAppCheckTokenSafe().catch(() => null);
+      if (appCheckToken?.ok && appCheckToken.token) {
+        mergedHeaders.set('X-Firebase-AppCheck', appCheckToken.token);
+      }
+    }
 
     res = await fetch(url, {
       ...options,
+      headers: mergedHeaders,
       signal: controller.signal
     });
     clearTimeout(timeoutId);
   } catch (netErr: any) {
     if (netErr.name === 'AbortError') {
-      console.warn(`[TrustX AI] Request to '${url}' timed out. Engaging Alternative Model.`);
+      console.warn(`[TrustX AI] Request to '${url}' timed out.`);
       _isDemoMode = true;
       return await fallback();
     }
-    console.warn(`[TrustX AI] Network connection to '${url}' unavailable: ${netErr.message}. Engaging Alternative Model.`);
+    console.warn(`[TrustX AI] Network connection to '${url}' unavailable: ${netErr.message}.`);
     _isDemoMode = true;
     return await fallback();
   }
@@ -174,7 +216,7 @@ async function requestJson<T>(
   // If server returned HTML (Firebase Hosting SPA rewrite returning index.html for missing backend)
   if (contentType.includes('text/html')) {
     console.warn(
-      `[TrustX AI] Endpoint '${endpoint}' returned HTML (SPA fallback on this origin). Engaging Alternative Model.`
+      `[TrustX AI] Endpoint '${endpoint}' returned HTML (SPA fallback on this origin).`
     );
     _isDemoMode = true;
     return await fallback();
@@ -187,18 +229,13 @@ async function requestJson<T>(
     text.toLowerCase().includes('<html')
   ) {
     console.warn(
-      `[TrustX AI] Endpoint '${endpoint}' returned HTML body. Engaging Alternative Model.`
+      `[TrustX AI] Endpoint '${endpoint}' returned HTML body.`
     );
     _isDemoMode = true;
     return await fallback();
   }
 
   if (!res.ok) {
-    if (isMedia) {
-      console.warn(`[TrustX AI] Backend returned ${res.status} for '${endpoint}'. Engaging Alternative Model.`);
-      _isDemoMode = true;
-      return await fallback();
-    }
     let errDetail = `${res.status} ${res.statusText}`;
     try {
       const parsed = JSON.parse(text);
@@ -216,49 +253,70 @@ async function requestJson<T>(
   return JSON.parse(text) as T;
 }
 
-// ==================== LOCAL STORAGE PERSISTENCE HELPERS FOR DEMO MODE ====================
+// ==================== USER-SCOPED CACHE HELPERS (NO FAKE PRODUCTION SEEDING) ====================
+
+const AUTH_USER_STORAGE_KEY = 'trustx_auth_user';
+const USER_CASES_STORAGE_KEY = 'trustx_user_cases';
+const USER_AUDIT_STORAGE_KEY = 'trustx_user_audit';
+const USER_DOCS_STORAGE_KEY = 'trustx_user_docs';
+
+export function clearSessionCaches() {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+  localStorage.removeItem('trustx_demo_user');
+  localStorage.removeItem(USER_CASES_STORAGE_KEY);
+  localStorage.removeItem(USER_AUDIT_STORAGE_KEY);
+  localStorage.removeItem(USER_DOCS_STORAGE_KEY);
+}
 
 export function getStoredCases(): CaseRecord[] {
-  if (typeof window === 'undefined') return INITIAL_MOCK_CASES;
-  const stored = localStorage.getItem('trustx_demo_cases');
+  if (typeof window === 'undefined') return [];
+  const stored = localStorage.getItem(USER_CASES_STORAGE_KEY);
   if (stored) {
     try {
-      return JSON.parse(stored);
-    } catch {}
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
-  localStorage.setItem('trustx_demo_cases', JSON.stringify(INITIAL_MOCK_CASES));
-  return INITIAL_MOCK_CASES;
+  return [];
 }
 
 export function saveStoredCases(cases: CaseRecord[]) {
   if (typeof window === 'undefined') return;
-  localStorage.setItem('trustx_demo_cases', JSON.stringify(cases));
+  localStorage.setItem(USER_CASES_STORAGE_KEY, JSON.stringify(cases));
 }
 
 export function getStoredAuditChain(): AuditBlock[] {
-  if (typeof window === 'undefined') return INITIAL_MOCK_AUDIT_CHAIN;
-  const stored = localStorage.getItem('trustx_demo_audit');
+  if (typeof window === 'undefined') return [];
+  const stored = localStorage.getItem(USER_AUDIT_STORAGE_KEY);
   if (stored) {
     try {
-      return JSON.parse(stored);
-    } catch {}
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
-  localStorage.setItem('trustx_demo_audit', JSON.stringify(INITIAL_MOCK_AUDIT_CHAIN));
-  return INITIAL_MOCK_AUDIT_CHAIN;
+  return [];
 }
 
 export function saveStoredAuditChain(chain: AuditBlock[]) {
   if (typeof window === 'undefined') return;
-  localStorage.setItem('trustx_demo_audit', JSON.stringify(chain));
+  localStorage.setItem(USER_AUDIT_STORAGE_KEY, JSON.stringify(chain));
 }
 
 function getStoredDocuments(): DocumentAnalysisReport[] {
   if (typeof window === 'undefined') return [];
-  const stored = localStorage.getItem('trustx_demo_docs');
+  const stored = localStorage.getItem(USER_DOCS_STORAGE_KEY);
   if (stored) {
     try {
-      return JSON.parse(stored);
-    } catch {}
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
   return [];
 }
@@ -267,10 +325,78 @@ function saveStoredDocument(doc: DocumentAnalysisReport) {
   if (typeof window === 'undefined') return;
   const current = getStoredDocuments();
   const updated = [doc, ...current.filter((d) => d.document_id !== doc.document_id)];
-  localStorage.setItem('trustx_demo_docs', JSON.stringify(updated.slice(0, 30)));
+  localStorage.setItem(USER_DOCS_STORAGE_KEY, JSON.stringify(updated.slice(0, 30)));
+}
+
+function deleteStoredDocument(documentId: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const current = getStoredDocuments();
+  const updated = current.filter((d) => d.document_id !== documentId);
+  localStorage.setItem(USER_DOCS_STORAGE_KEY, JSON.stringify(updated));
+  return updated.length !== current.length;
 }
 
 // ==================== SYSTEM TELEMETRY & HEALTH ====================
+
+export async function verifyBackendAppCheck(): Promise<{
+  verified: boolean;
+  backendOnline: boolean;
+  app_id?: string;
+  expires_at?: number;
+  project_id?: string;
+  error?: string;
+}> {
+  const tokenRes = await getAppCheckTokenSafe();
+  if (!tokenRes.ok || !tokenRes.token) {
+    return {
+      verified: false,
+      backendOnline: false,
+      error: tokenRes.error || 'Unable to acquire a Firebase App Check token from client provider.'
+    };
+  }
+
+  const base = getApiBase();
+  const url = `${base}/security/app-check/verify`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Firebase-AppCheck': tokenRes.token
+      },
+      body: JSON.stringify({ token: tokenRes.token })
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('text/html')) {
+      return {
+        verified: false,
+        backendOnline: false,
+        error: `Custom backend unreachable at '${base}' (returned SPA HTML).`
+      };
+    }
+    const data = await res.json();
+    if (!res.ok || !data?.verified) {
+      return {
+        verified: false,
+        backendOnline: true,
+        error: data?.error || data?.detail || `Backend rejected App Check token (HTTP ${res.status}).`
+      };
+    }
+    return {
+      verified: true,
+      backendOnline: true,
+      app_id: data.app_id,
+      expires_at: data.expires_at,
+      project_id: data.project_id
+    };
+  } catch (err: any) {
+    return {
+      verified: false,
+      backendOnline: false,
+      error: err?.message || 'Failed to connect to custom backend App Check endpoint.'
+    };
+  }
+}
 
 export async function fetchHealth(): Promise<HealthInfo> {
   return requestJson<HealthInfo>('/health', { headers: getAuthHeaders() }, () => {
@@ -280,15 +406,20 @@ export async function fetchHealth(): Promise<HealthInfo> {
       status: 'offline',
       backend_healthy: false,
       is_connected: false,
-      app_name: 'TrustX AI (Offline / Standalone Demo)',
-      version: '2.4.0',
-      environment: 'offline_demo',
+      app_name: 'TrustX AI',
+      version: '1.0.0',
+      environment: 'offline',
       audit_blocks_count: chain.length,
       total_cases_count: cases.length,
-      ocr_available: false,
+      ocr_available: true,
       ai_engines: {
         document_forensics: { status: 'offline', available: false },
-        ocr_engine: { status: 'offline', available: false },
+        ocr_engine: {
+          status: 'online',
+          name: 'Browser Tesseract.js & PDF.js OCR',
+          available: true,
+          details: 'Client-side OCR & multi-page PDF processing active'
+        },
         biometrics_engine: { status: 'offline', available: false },
         context_engine: { status: 'offline', available: false },
         sovereign_digilocker: { status: 'not_configured', available: false }
@@ -298,60 +429,133 @@ export async function fetchHealth(): Promise<HealthInfo> {
   });
 }
 
-// ==================== AUTHENTICATION API ====================
+// ==================== AUTHENTICATION API (FIREBASE AUTH + BACKEND JWT) ====================
+
+function formatFirebaseAuthError(code?: string, fallbackMsg?: string): string {
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/user-not-found' ||
+    code === 'auth/wrong-password'
+  ) {
+    return 'Invalid email address or password. Please verify your credentials and try again.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Please enter a valid email address.';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'This account has been disabled. Contact your security administrator.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many failed sign-in attempts. Please wait a few minutes or reset your password.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'An account with this email address already exists. Please sign in instead.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password is too weak. Use at least 8 characters with uppercase, numbers, and symbols.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while reaching Firebase Authentication. Check your connection and retry.';
+  }
+  return fallbackMsg || 'Authentication failed. Please verify your email and password.';
+}
+
+function buildAuthUserFromFirebase(
+  uid: string,
+  email: string,
+  displayName?: string | null,
+  fallbackProfile?: Partial<AuthUser>
+): AuthUser {
+  const cleanName =
+    displayName ||
+    fallbackProfile?.full_name ||
+    email
+      .split('@')[0]
+      .replace(/[-_.]+/g, ' ')
+      .replace(/\b\w/g, (l) => l.toUpperCase()) ||
+    'TrustX Officer';
+
+  return {
+    id: uid,
+    email,
+    full_name: cleanName,
+    role: fallbackProfile?.role || 'Senior Trust Officer',
+    badge_id: fallbackProfile?.badge_id || `TX-${uid.slice(0, 6).toUpperCase()}`,
+    department: fallbackProfile?.department || 'Digital Trust Forensic Unit',
+    created_at: fallbackProfile?.created_at || new Date().toISOString(),
+    is_active: true,
+    last_login: new Date().toISOString()
+  };
+}
 
 export async function loginUser(
   email: string,
   password: string,
-  rememberMe: boolean = false
+  rememberMe: boolean = true
 ): Promise<TokenResponse> {
-  const res = await requestJson<TokenResponse>(
-    '/auth/login',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, remember_me: rememberMe })
-    },
-    () => {
-      const normalizedEmail = email.trim().toLowerCase();
-      let matchedUser = MOCK_USERS[normalizedEmail];
+  const cleanEmail = email.trim();
+  if (!cleanEmail || !password) {
+    throw new Error('Email address and password are required.');
+  }
 
-      if (!matchedUser) {
-        // Fallback demo profile for any user logging in during offline/demo evaluation
-        const cleanName = email
-          .split('@')[0]
-          .replace(/[-_.]+/g, ' ')
-          .replace(/\b\w/g, (l) => l.toUpperCase());
+  await setAuthSessionPersistence(rememberMe).catch(() => {});
 
-        matchedUser = {
-          id: `USR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-          email: email.trim(),
-          full_name: cleanName || 'Academic Evaluator',
-          role: 'Senior Trust Officer',
-          badge_id: `AUTH-${Math.floor(1000 + Math.random() * 9000)}`,
-          department: 'Digital Trust Forensic Unit',
-          created_at: new Date().toISOString(),
-          is_active: true,
-          last_login: new Date().toISOString()
-        };
-      }
-
-      const token = `trustx-demo-jwt-${matchedUser.id}-${Date.now()}`;
-      setAuthToken(token, rememberMe);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('trustx_demo_user', JSON.stringify(matchedUser));
-      }
-
-      return {
-        access_token: token,
-        token_type: 'bearer',
-        user: matchedUser
-      };
+  const loginViaFirebase = async (): Promise<TokenResponse> => {
+    const fbRes = await signInFirebaseEmail(cleanEmail, password, rememberMe);
+    if (!fbRes.success || !fbRes.idToken || !fbRes.uid) {
+      throw new Error(formatFirebaseAuthError(fbRes.code, fbRes.error));
     }
-  );
 
+    const matchedUser = buildAuthUserFromFirebase(
+      fbRes.uid,
+      fbRes.email || cleanEmail,
+      fbRes.displayName
+    );
+
+    setAuthToken(fbRes.idToken, rememberMe);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(matchedUser));
+    }
+
+    return {
+      access_token: fbRes.idToken,
+      token_type: 'bearer',
+      user: matchedUser
+    };
+  };
+
+  let res: TokenResponse;
+  try {
+    // Firebase Auth is the primary cross-device identity source
+    res = await loginViaFirebase();
+  } catch (fbErr: any) {
+    // Allow fallback to backend JWT only when a remote/local backend is reachable and Firebase rejected/was unavailable
+    try {
+      res = await requestJson<TokenResponse>(
+        '/auth/login',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanEmail, password, remember_me: rememberMe })
+        },
+        () => {
+          throw fbErr;
+        }
+      );
+    } catch {
+      throw fbErr;
+    }
+  }
+
+  if (res?.access_token) {
+    setAuthToken(res.access_token, rememberMe);
+  }
   if (res?.user) {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(res.user));
+    }
     syncUserProfileToFirestore(res.user).catch((e) => console.warn('[Firestore] Sync warning:', e));
+    syncUserProfileToRtdb(res.user.id, res.user).catch(() => {});
   }
 
   return res;
@@ -364,53 +568,154 @@ export async function registerUser(payload: {
   terms_accepted: boolean;
   role?: string;
 }): Promise<TokenResponse> {
-  return requestJson<TokenResponse>(
-    '/auth/register',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    },
-    () => {
-      const newUser: AuthUser = {
-        id: `USR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-        email: payload.email.trim(),
-        full_name: payload.full_name,
-        role: payload.role || 'Senior Trust Officer',
-        badge_id: `AUTH-${Math.floor(1000 + Math.random() * 9000)}`,
-        department: 'Digital Trust Forensic Unit',
-        created_at: new Date().toISOString(),
-        is_active: true,
-        last_login: new Date().toISOString()
-      };
+  const cleanEmail = payload.email.trim();
+  const cleanName = payload.full_name.trim();
+  if (!cleanName || !cleanEmail || !payload.password) {
+    throw new Error('Full name, email, and password are required.');
+  }
+  if (!payload.terms_accepted) {
+    throw new Error('You must accept the terms of service and security policy.');
+  }
 
-      const token = `trustx-demo-jwt-${newUser.id}-${Date.now()}`;
-      setAuthToken(token, true);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('trustx_demo_user', JSON.stringify(newUser));
-      }
+  await setAuthSessionPersistence(true).catch(() => {});
 
-      return {
-        access_token: token,
-        token_type: 'bearer',
-        user: newUser
-      };
+  const registerViaFirebase = async (): Promise<TokenResponse> => {
+    const fbRes = await registerFirebaseEmail(cleanEmail, payload.password, cleanName, true);
+    if (!fbRes.success || !fbRes.idToken || !fbRes.uid) {
+      throw new Error(formatFirebaseAuthError(fbRes.code, fbRes.error));
     }
-  );
+
+    const newUser: AuthUser = {
+      id: fbRes.uid,
+      email: fbRes.email || cleanEmail,
+      full_name: cleanName,
+      role: payload.role || 'Senior Trust Officer',
+      badge_id: `TX-${fbRes.uid.slice(0, 6).toUpperCase()}`,
+      department: 'Digital Trust Forensic Unit',
+      created_at: new Date().toISOString(),
+      is_active: true,
+      last_login: new Date().toISOString()
+    };
+
+    setAuthToken(fbRes.idToken, true);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(newUser));
+    }
+
+    return {
+      access_token: fbRes.idToken,
+      token_type: 'bearer',
+      user: newUser
+    };
+  };
+
+  let res: TokenResponse;
+  try {
+    // Primary cross-device registration via Firebase Auth
+    res = await registerViaFirebase();
+  } catch (fbErr: any) {
+    try {
+      res = await requestJson<TokenResponse>(
+        '/auth/register',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        () => {
+          throw fbErr;
+        }
+      );
+    } catch {
+      throw fbErr;
+    }
+  }
+
+  if (res?.access_token) {
+    setAuthToken(res.access_token, true);
+  }
+  if (res?.user) {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(res.user));
+    }
+    syncUserProfileToFirestore(res.user).catch((e) => console.warn('[Firestore] Sync warning:', e));
+    syncUserProfileToRtdb(res.user.id, res.user).catch(() => {});
+  }
+
+  return res;
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
-  return requestJson<AuthUser>('/auth/me', { headers: getAuthHeaders() }, () => {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('trustx_demo_user');
+  await waitForAuthInit(3500).catch(() => null);
+
+  const token = getAuthToken();
+  const fbCurrent = firebaseAuth?.currentUser || null;
+  if (!token && !fbCurrent) {
+    throw new Error('No active authenticated session found.');
+  }
+
+  const resolveFromFirebaseOrCache = async (): Promise<AuthUser> => {
+    const fbUser = firebaseAuth?.currentUser;
+    if (fbUser) {
+      const freshToken = await fbUser.getIdToken().catch(() => null);
+      if (freshToken) {
+        setAuthToken(freshToken, Boolean(typeof window !== 'undefined' && localStorage.getItem('trustx_token')));
+      }
+      const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem(AUTH_USER_STORAGE_KEY) : null;
+      let cachedProfile: Partial<AuthUser> = {};
+      if (cachedRaw) {
+        try {
+          cachedProfile = JSON.parse(cachedRaw);
+        } catch {
+          cachedProfile = {};
+        }
+      }
+      const { profile: firestoreProfile } = await ensureUserProfileDocument(fbUser, {
+        full_name: cachedProfile.full_name,
+        role: cachedProfile.role,
+        badge_id: cachedProfile.badge_id,
+        department: cachedProfile.department
+      }).catch(() => ({ profile: null }));
+
+      const merged = buildAuthUserFromFirebase(
+        fbUser.uid,
+        fbUser.email || firestoreProfile?.email || cachedProfile.email || '',
+        firestoreProfile?.full_name || fbUser.displayName,
+        {
+          ...cachedProfile,
+          role: firestoreProfile?.role || cachedProfile.role,
+          badge_id: firestoreProfile?.badge_id || cachedProfile.badge_id,
+          department: firestoreProfile?.department || cachedProfile.department
+        }
+      );
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(merged));
+      }
+      return merged;
+    }
+
+    if (typeof window !== 'undefined' && token) {
+      const stored = localStorage.getItem(AUTH_USER_STORAGE_KEY);
       if (stored) {
         try {
           return JSON.parse(stored);
-        } catch {}
+        } catch {
+          // Corrupted profile cache
+        }
       }
     }
-    return MOCK_USERS['officer.chen@trustx.ai'];
-  });
+    throw new Error('Session expired or invalid. Please sign in again.');
+  };
+
+  try {
+    return await requestJson<AuthUser>('/auth/me', { headers: getAuthHeaders() }, resolveFromFirebaseOrCache);
+  } catch (err) {
+    if (firebaseAuth?.currentUser) {
+      return await resolveFromFirebaseOrCache();
+    }
+    setAuthToken(null);
+    throw err;
+  }
 }
 
 export async function logoutUser(): Promise<void> {
@@ -424,26 +729,43 @@ export async function logoutUser(): Promise<void> {
       () => {}
     );
   } finally {
+    await signOutFirebase().catch(() => {});
     setAuthToken(null);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('trustx_demo_user');
-    }
+    clearSessionCaches();
   }
 }
 
 export async function requestPasswordReset(email: string): Promise<ForgotPasswordResponse> {
+  const cleanEmail = email.trim();
+  if (!cleanEmail) {
+    throw new Error('Please enter your registered email address.');
+  }
   return requestJson<ForgotPasswordResponse>(
     '/auth/forgot-password',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email })
+      body: JSON.stringify({ email: cleanEmail })
     },
-    () => ({
-      message: `Password reset instructions dispatched to ${email}`,
-      reset_token: 'demo-reset-token-' + Math.random().toString(36).substring(2, 10),
-      delivery_method: 'Email Dispatch Simulation'
-    })
+    async () => {
+      const fbRes = await sendFirebaseResetEmail(cleanEmail);
+      if (!fbRes.success) {
+        // Avoid exposing whether an email exists if user-not-found
+        if (fbRes.code === 'auth/user-not-found') {
+          return {
+            message: 'If an account is registered for this email, a password reset link has been sent.',
+            reset_token: '',
+            delivery_method: 'Firebase Authentication Email'
+          };
+        }
+        throw new Error(formatFirebaseAuthError(fbRes.code, fbRes.error));
+      }
+      return {
+        message: 'If an account is registered for this email, a password reset link has been sent via Firebase Authentication.',
+        reset_token: '',
+        delivery_method: 'Firebase Authentication Email'
+      };
+    }
   );
 }
 
@@ -459,20 +781,50 @@ export async function confirmPasswordReset(payload: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     },
-    () => ({
-      message: 'Passcode successfully updated. You may now sign in.',
-      success: true
-    })
+    () => {
+      throw new Error(
+        'Token-based password reset requires the live FastAPI backend. If using Firebase Authentication, follow the link sent to your email.'
+      );
+    }
   );
 }
 
 // ==================== DOCUMENT FORENSICS API ====================
 
-export async function analyzeDocumentFile(file: File): Promise<DocumentAnalysisReport> {
+export async function analyzeDocumentFile(
+  file: File,
+  options?: {
+    ocrLang?: string;
+    clientOcr?: OcrExtractionResult;
+    understanding?: DocumentUnderstandingResult;
+    previewBase64?: string;
+  }
+): Promise<DocumentAnalysisReport> {
   const formData = new FormData();
   formData.append('file', file);
+  if (options?.ocrLang) {
+    formData.append('ocr_lang', options.ocrLang);
+  }
+  if (options?.clientOcr) {
+    formData.append(
+      'client_ocr_json',
+      JSON.stringify({
+        text: options.clientOcr.fullText,
+        confidence: options.clientOcr.confidence,
+        page_results: options.clientOcr.pages.map((p) => ({
+          page_number: p.pageNumber,
+          method: p.method,
+          status: p.status,
+          text: p.text,
+          character_count: p.characterCount,
+          confidence: p.confidence,
+          error: p.error || null
+        }))
+      })
+    );
+  }
 
-  return requestJson<DocumentAnalysisReport>(
+  const report = await requestJson<DocumentAnalysisReport>(
     '/documents/analyze',
     {
       method: 'POST',
@@ -480,72 +832,149 @@ export async function analyzeDocumentFile(file: File): Promise<DocumentAnalysisR
       body: formData
     },
     async () => {
-      // Perform simulated client-side forensic analysis
-      const isSuspect = file.name.toLowerCase().includes('tampered') || file.name.toLowerCase().includes('spoof');
-      const authenticityScore = isSuspect ? 42.5 : 94.2;
-      const tamperRisk = isSuspect ? 68.0 : 12.5;
-      const docId = `DOC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-      const dtId = `DT-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+      const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      const [{ sha256 }, ela] = await Promise.all([
+        computeFileDigests(file),
+        isPdf
+          ? Promise.resolve({
+              heatmapBase64: null as string | null,
+              maxDivergence: 4.5,
+              anomalyDetected: false,
+              noiseScore: 8.0,
+              clonesDetected: false,
+              clonesCount: 0
+            })
+          : computeElaHeatmap(file)
+      ]);
+
+      const tamperRisk = isPdf
+        ? 12.0
+        : Math.min(
+            98,
+            Math.max(5, Number((ela.noiseScore * 0.65 + (ela.anomalyDetected ? 30 : 0)).toFixed(1)))
+          );
+      const authenticityScore = Number(Math.max(5, Math.min(96.0, 100 - tamperRisk)).toFixed(1));
+      const docId = `DOC-${sha256.slice(0, 8).toUpperCase()}`;
+      const dtId = `DT-${sha256.slice(8, 12).toUpperCase()}-${sha256.slice(12, 16).toUpperCase()}`;
+
+      const clientOcr = options?.clientOcr;
+      const understanding = options?.understanding;
+      const extractedFieldMap: Record<string, any> = {};
+      if (understanding?.extractedFields) {
+        for (const f of understanding.extractedFields) {
+          extractedFieldMap[f.key] = f.value;
+        }
+      }
 
       const report: DocumentAnalysisReport = {
         document_id: docId,
         dt_id: dtId,
-        case_id: `CASE-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+        case_id: `CASE-${sha256.slice(16, 24).toUpperCase()}`,
         filename: file.name,
-        file_type: file.type || 'image/jpeg',
+        file_type: file.type || (isPdf ? 'application/pdf' : 'image/jpeg'),
         file_size_bytes: file.size,
-        category: isSuspect ? 'Potentially Manipulated' : 'No Significant Anomalies Detected',
+        category: ela.anomalyDetected ? 'Potentially Manipulated' : 'Needs Human Review',
         authenticity_score: authenticityScore,
         tamper_risk_score: tamperRisk,
-        ai_generation_probability: isSuspect ? 0.35 : 0.04,
+        ai_generation_probability: ela.anomalyDetected ? 12.0 : 4.0,
         is_ai_generated_suspect: false,
-        is_tampered_suspect: isSuspect,
-        structure_findings: {
-          aspect_ratio_valid: true,
-          resolution: '1920x1080',
-          compression_ratio: '0.85'
-        },
+        is_tampered_suspect: ela.anomalyDetected,
+        structure_findings: isPdf
+          ? {
+              is_pdf: true,
+              page_count: clientOcr?.totalPages || 1,
+              sha256_prefix: sha256.slice(0, 16),
+              client_pdfjs_extracted: true
+            }
+          : {
+              is_pdf: false,
+              sha256_prefix: sha256.slice(0, 16),
+              client_ela_executed: true
+            },
         image_forensics: {
-          ela_max_divergence: isSuspect ? 38.4 : 8.2,
-          ela_mean_divergence: isSuspect ? 18.2 : 3.4,
-          ela_anomaly_detected: isSuspect,
-          noise_inconsistency_ratio: isSuspect ? 2.4 : 1.1,
-          noise_risk_score: isSuspect ? 55.0 : 14.0,
-          copy_move_cloning_detected: false,
-          ai_generation_probability: isSuspect ? 0.35 : 0.04
+          ela_max_divergence: ela.maxDivergence,
+          ela_mean_divergence: Number((ela.noiseScore / 6).toFixed(2)),
+          ela_anomaly_detected: ela.anomalyDetected,
+          noise_inconsistency_ratio: Number((1 + ela.noiseScore / 50).toFixed(2)),
+          noise_risk_score: ela.noiseScore,
+          copy_move_cloning_detected: ela.clonesDetected,
+          cloned_patches_count: ela.clonesCount || 0,
+          ela_heatmap_base64: ela.heatmapBase64 || undefined,
+          ai_generation_probability: ela.anomalyDetected ? 12.0 : 4.0
         },
         ocr_findings: {
-          text: `Sample extraction from ${file.name}`,
-          detected_fields: {
-            dates: ['2026-10-16'],
-            document_type: 'National Credential'
-          }
+          text: clientOcr?.fullText || '',
+          character_count: clientOcr?.characterCount || 0,
+          confidence_score: clientOcr?.confidence ?? null,
+          language: clientOcr?.language || options?.ocrLang || 'eng',
+          page_results: clientOcr?.pages || [],
+          detected_fields: extractedFieldMap,
+          ocr_available: Boolean(clientOcr),
+          ocr_status: clientOcr ? 'AVAILABLE' : 'UNAVAILABLE'
         },
+        document_understanding: understanding
+          ? {
+              document_type: understanding.documentType,
+              extracted_fields: understanding.extractedFields,
+              summary: {
+                document_type: understanding.summary.documentType,
+                detected_information: understanding.summary.detectedInformation,
+                content_overview: understanding.summary.contentOverview,
+                important_information: understanding.summary.importantInformation,
+                is_uncertain: understanding.summary.isUncertain,
+                uncertainty_notes: understanding.summary.uncertaintyNotes
+              },
+              image_understanding: understanding.imageUnderstanding
+                ? {
+                    visual_type: understanding.imageUnderstanding.visualType,
+                    confidence: understanding.imageUnderstanding.confidence,
+                    description: understanding.imageUnderstanding.description,
+                    visual_elements: understanding.imageUnderstanding.visualElements,
+                    text_present: understanding.imageUnderstanding.textPresent
+                  }
+                : null,
+              authenticity_note: understanding.authenticityNote
+            }
+          : null,
         source_verification: {
-          digital_signature_present: !isSuspect,
-          trusted_authority_matched: true,
-          digilocker_compatible: true
+          digital_signature_present: false,
+          trusted_authority_matched: false,
+          digilocker_compatible: Boolean(extractedFieldMap.document_number)
         },
         findings: [
+          isPdf
+            ? {
+                title: 'PDF Text & Page Extraction Completed (Client PDF.js)',
+                severity: 'info',
+                description: `Processed ${clientOcr?.totalPages || 1} PDF page(s). Connect FastAPI backend for deep %%EOF revision & PKCS#7 digital signature verification.`,
+                evidence: `SHA-256: ${sha256.slice(0, 16)}...`
+              }
+            : {
+                title: ela.anomalyDetected
+                  ? 'Localized Compression Anomaly (Client ELA)'
+                  : 'Uniform Error Level Analysis (Client ELA)',
+                severity: ela.anomalyDetected ? 'warning' : 'success',
+                description: ela.anomalyDetected
+                  ? `Canvas ELA measured max pixel divergence ${ela.maxDivergence} and noise index ${ela.noiseScore}/100.`
+                  : `Canvas ELA measured uniform JPEG re-compression across image pixels (max divergence ${ela.maxDivergence}).`,
+                evidence: `SHA-256: ${sha256.slice(0, 16)}... | ELA Max: ${ela.maxDivergence}`
+              },
           {
-            title: isSuspect ? 'Localized Compression Anomaly' : 'Uniform Error Level Analysis',
-            severity: isSuspect ? 'warning' : 'success',
-            description: isSuspect
-              ? 'Divergence observed in high-frequency quantized frequency DCT coefficients.'
-              : 'Consistent Error Level Analysis across all pixel blocks.',
-            evidence: isSuspect ? 'ELA Delta: 38.4%' : 'Uniform noise distribution'
-          },
-          {
-            title: 'EXIF Metadata Integrity',
+            title: 'OCR & Authenticity Separation Notice',
             severity: 'info',
-            description: 'No known graphic editing software tags identified in header.',
-            evidence: 'Header integrity consistent with native capture device.'
+            description:
+              'OCR text extraction reads visible text only and does not certify document authenticity. Independent forensic verification is required.',
+            evidence: `OCR Engine: ${clientOcr?.engineName || 'Browser OCR'}`
           }
         ],
-        recommended_action: isSuspect ? 'Mandatory Senior Officer Review' : 'Fast-Track Certified',
+        ela_heatmap_base64: ela.heatmapBase64 || null,
+        preview_image_base64: options?.previewBase64 || clientOcr?.previewUrls?.[0] || null,
+        recommended_action: ela.anomalyDetected
+          ? 'Mandatory Senior Officer Review'
+          : 'Independent Officer & Registry Review Recommended',
         limitations_disclaimer:
-          'Forensic assessment produced by TrustX AI multi-modal detection engine for academic evaluation.',
-        model_version: 'v2.4-lite-simulation',
+          'OCR and client-side Canvas ELA assist officer inspection. Successful OCR does not verify document authenticity; connect FastAPI backend for full PDF PKCS#7 and 2D-FFT checks.',
+        model_version: 'trustx-ocr-client-v3.0',
         analyzed_at: new Date().toISOString()
       };
 
@@ -553,6 +982,65 @@ export async function analyzeDocumentFile(file: File): Promise<DocumentAnalysisR
       return report;
     }
   );
+
+  if (report) {
+    saveStoredDocument(report);
+    const activeUid = firebaseAuth?.currentUser?.uid;
+    if (activeUid) {
+      saveAnalysisHistoryToRtdb(activeUid, report).catch((err) =>
+        console.warn('[RTDB] Document history sync warning:', err)
+      );
+      uploadDocumentToFirebaseStorage(activeUid, report.document_id, file)
+        .then((storageRes) => {
+          const enriched: DocumentAnalysisReport = storageRes?.success
+            ? ({ ...report, storage_path: storageRes.storagePath, storage_url: storageRes.downloadUrl } as any)
+            : report;
+          saveStoredDocument(enriched);
+          return syncDocumentReportToFirestore(enriched);
+        })
+        .catch((err) => console.warn('[Firebase] Document storage/Firestore sync warning:', err));
+
+      setProcessingStatusInRtdb(activeUid, report.document_id, {
+        status: 'COMPLETED',
+        stage: 'completed',
+        progress_percent: 100,
+        filename: file.name,
+        updatedAt: new Date().toISOString()
+      }).catch((err) => console.warn('[RTDB] Document processing status warning:', err));
+    } else {
+      syncDocumentReportToFirestore(report).catch((err) =>
+        console.warn('[Firestore] Document sync warning:', err)
+      );
+    }
+  }
+
+  return report;
+}
+
+export async function deleteDocumentReport(documentId: string): Promise<{ success: boolean; message: string }> {
+  const res = await requestJson<{ success: boolean; message: string }>(
+    `/documents/${encodeURIComponent(documentId)}`,
+    {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    },
+    () => {
+      deleteStoredDocument(documentId);
+      return {
+        success: true,
+        message: 'Document record purged from local workspace cache.'
+      };
+    }
+  );
+  deleteStoredDocument(documentId);
+  deleteDocumentFromFirestore(documentId).catch((err) =>
+    console.warn('[Firestore] Document delete warning:', err)
+  );
+  const uid = firebaseAuth?.currentUser?.uid;
+  if (uid) {
+    deleteAnalysisHistoryFromRtdb(uid, documentId).catch(() => {});
+  }
+  return res;
 }
 
 export async function fetchDocuments(limit: number = 50): Promise<DocumentAnalysisReport[]> {
@@ -762,11 +1250,38 @@ export async function verifyAuditLedger(): Promise<{
     },
     () => {
       const chain = getStoredAuditChain();
+      if (!chain || chain.length === 0) {
+        return {
+          is_valid: false,
+          total_blocks: 0,
+          broken_at_index: 0,
+          message: 'Audit ledger is empty; no genesis block found.'
+        };
+      }
+      for (let i = 0; i < chain.length; i++) {
+        const block = chain[i];
+        if (!block.block_hash || block.index !== i) {
+          return {
+            is_valid: false,
+            total_blocks: chain.length,
+            broken_at_index: i,
+            message: `Chain integrity failure at block #${i}: invalid index or missing block hash.`
+          };
+        }
+        if (i > 0 && block.previous_hash !== chain[i - 1].block_hash) {
+          return {
+            is_valid: false,
+            total_blocks: chain.length,
+            broken_at_index: i,
+            message: `Hash link mismatch at block #${i}: previous_hash does not match block #${i - 1}.`
+          };
+        }
+      }
       return {
         is_valid: true,
         total_blocks: chain.length,
         broken_at_index: null,
-        message: `Cryptographic SHA-256 Audit Chain verified intact (${chain.length} immutable blocks).`
+        message: `Local hash-link sequence verified intact across ${chain.length} cached blocks (FastAPI backend offline for full server-side HMAC verification).`
       };
     }
   );
@@ -805,15 +1320,14 @@ export async function generateAllScenarios(): Promise<{ message: string; case_id
       method: 'POST',
       headers: getAuthHeaders()
     },
-    () => ({
-      message: 'Generated 4 synthetic benchmark scenarios in demo storage.',
-      case_ids: ['SYNTH-ELENA-01', 'SYNTH-MARCUS-02', 'SYNTH-ARIA-03', 'SYNTH-VIKRAM-04']
-    })
+    () => {
+      throw new Error('Live FastAPI backend is offline. Connect your backend URL in Settings → Backend API Gateway.');
+    }
   );
 }
 
 export async function submitAssessment(formData: FormData): Promise<CaseRecord> {
-  return requestJson<CaseRecord>(
+  const createdCase = await requestJson<CaseRecord>(
     '/assess',
     {
       method: 'POST',
@@ -821,116 +1335,33 @@ export async function submitAssessment(formData: FormData): Promise<CaseRecord> 
       body: formData
     },
     () => {
-      const name = (formData.get('applicant_name') as string) || 'Applicant ' + Math.floor(100 + Math.random() * 900);
-      const docType = (formData.get('credential_type') as string) || 'National ID';
-      const caseId = `CASE-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-      const dtId = `DT-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-      const now = new Date().toISOString();
-
-      const newCase: CaseRecord = {
-        case_id: caseId,
-        dt_id: dtId,
-        created_at: now,
-        applicant_name: name,
-        credential_type: docType,
-        status: 'PENDING',
-        assessment: {
-          case_id: caseId,
-          timestamp: now,
-          digital_trust_score: 87.5,
-          risk_tier: 'LOW_RISK_FAST_TRACK',
-          confidence_interval: {
-            ci_lower: 83.2,
-            ci_upper: 91.8,
-            margin: 4.3,
-            confidence_level: '95%',
-            formula: 'Wilson Score Interval'
-          },
-          recommended_action: 'Fast-Track Acceptance Recommended',
-          human_review_required: false,
-          natural_language_explanation: `${name} presented genuine ${docType} credentials with high biometric liveness correspondence and minimal contextual risk.`,
-          waterfall_breakdown: [
-            {
-              factor_name: 'Baseline Trust',
-              category: 'Baseline',
-              impact_value: 50.0,
-              cumulative_score: 50.0,
-              description: 'Neutral prior probability score'
-            },
-            {
-              factor_name: 'Document Authenticity',
-              category: 'Forensics',
-              impact_value: 20.5,
-              cumulative_score: 70.5,
-              description: 'Uniform ELA compression error'
-            },
-            {
-              factor_name: 'Biometric Liveness',
-              category: 'Biometrics',
-              impact_value: 12.0,
-              cumulative_score: 82.5,
-              description: 'Passive spectral frequency natural'
-            },
-            {
-              factor_name: 'Contextual Integrity',
-              category: 'Context',
-              impact_value: 5.0,
-              cumulative_score: 87.5,
-              description: 'Clean residential telemetry'
-            }
-          ],
-          radar_scores: {
-            document_authenticity: 92.0,
-            facial_consistency: 89.0,
-            liveness_integrity: 94.0,
-            metadata_validity: 88.0,
-            contextual_trust: 85.0
-          },
-          document_forensics: {
-            tamper_risk_score: 12.0,
-            ela_anomaly_detected: false,
-            ela_max_divergence: 6.4,
-            noise_inconsistency_score: 10.0,
-            metadata_risk_score: 5.0,
-            metadata_software_detected: [],
-            compression_resave_detected: false,
-            text_boundary_anomaly: false,
-            findings: ['Uniform error level distribution across credential'],
-            confidence_score: 0.94
-          },
-          biometric_verification: {
-            biometric_match_confidence: 91.5,
-            liveness_risk_score: 8.0,
-            passive_liveness_verdict: 'AUTHENTIC_LIVE_SUBJECT',
-            frequency_spectrum_anomaly: 4.2,
-            specular_glare_score: 5.0,
-            facial_boundary_blur_score: 3.1,
-            cosine_similarity: 0.915,
-            findings: ['Natural 2D FFT spectral decay curve'],
-            confidence_score: 0.92
-          },
-          contextual_risk: {
-            context_risk_score: 10.0,
-            ip_risk_score: 5.0,
-            device_integrity_score: 95.0,
-            keystroke_anomaly_detected: false,
-            paste_anomaly_detected: false,
-            submission_speed_risk: 8.0,
-            synthetic_identity_flag: false,
-            findings: ['Residential ISP connection verified']
-          },
-          audit_hash: 'blk-' + Math.random().toString(36).substring(2, 14),
-          disclaimer: 'Generated for academic prototype viva evaluation.'
-        }
-      };
-
-      const cases = getStoredCases();
-      cases.unshift(newCase);
-      saveStoredCases(cases);
-
-      return newCase;
+      throw new Error(
+        'Live FastAPI forensic backend is offline. Connect your backend URL in Settings → Backend API Gateway to run real biometric matching, OCR, and multi-modal trust assessment (simulated scores disabled).'
+      );
     }
   );
+
+  if (createdCase?.case_id) {
+    const existing = getStoredCases();
+    saveStoredCases([createdCase, ...existing.filter((c) => c.case_id !== createdCase.case_id)]);
+    syncCaseToFirestore(createdCase).catch((e) => console.warn('[Firestore] New case sync warning:', e));
+    const uid = firebaseAuth?.currentUser?.uid;
+    if (uid) {
+      saveAnalysisHistoryToRtdb(uid, {
+        ...createdCase,
+        report_id: createdCase.case_id,
+        filename: `${createdCase.applicant_name} (${createdCase.credential_type})`,
+        media_type: 'identity_verification',
+        primary_category: createdCase.assessment?.risk_tier || 'PENDING',
+        trust_score: createdCase.assessment?.digital_trust_score ?? 0,
+        summary_findings: createdCase.assessment?.natural_language_explanation
+          ? [createdCase.assessment.natural_language_explanation]
+          : []
+      }).catch(() => {});
+    }
+  }
+
+  return createdCase;
 }
 
 export async function verifyCrossField(formData: FormData): Promise<CrossFieldVerifyResponse> {
@@ -942,106 +1373,9 @@ export async function verifyCrossField(formData: FormData): Promise<CrossFieldVe
       body: formData
     },
     () => {
-      const applicantName = (formData.get('applicant_name') as string) || 'Test Candidate';
-      const credentialType = (formData.get('credential_type') as string) || 'National ID';
-      const docNumber = (formData.get('document_number') as string) || 'DOC-772910';
-      const dob = (formData.get('date_of_birth') as string) || '1995-04-12';
-      const now = new Date().toISOString();
-
-      return {
-        success: true,
-        verification: {
-          verification_id: `VERIFY-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
-          dt_id: `DT-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
-          case_id: `CASE-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
-          timestamp: now,
-          consent_recorded: true,
-          consent_timestamp: now,
-          dimensions: {
-            face_similarity_score: 91.5,
-            face_match_verdict: 'Confident Biometric Match',
-            liveness_integrity_score: 93.4,
-            liveness_verdict: 'Likely Authentic Live Capture',
-            document_authenticity_score: 94.2,
-            document_forensic_verdict: 'Tamper-Free Document Integrity',
-            cross_field_consistency_score: 100.0,
-            consistency_verdict: 'Full Cross-Field Consistency',
-            authoritative_attestation_present: false,
-            authoritative_attestation_status: 'Authoritative Attestation Not Linked'
-          },
-          field_results: [
-            {
-              field_name: 'Full Name',
-              expected_value: applicantName,
-              observed_value: applicantName,
-              normalized_expected: applicantName.toLowerCase(),
-              normalized_observed: applicantName.toLowerCase(),
-              match_status: 'MATCH',
-              similarity_score: 1.0,
-              discrepancy_type: 'EXACT_MATCH',
-              evidence_source: 'Primary Document OCR',
-              explanation: 'Exact normalized name match verified on document face.',
-              confidence: 0.94
-            },
-            {
-              field_name: 'Document Identifier',
-              expected_value: docNumber,
-              observed_value: docNumber,
-              normalized_expected: docNumber.toUpperCase(),
-              normalized_observed: docNumber.toUpperCase(),
-              match_status: 'MATCH',
-              similarity_score: 1.0,
-              discrepancy_type: 'EXACT_MATCH',
-              evidence_source: 'Primary Document OCR',
-              explanation: 'Credential serial number verified against physical document header.',
-              confidence: 0.96
-            },
-            {
-              field_name: 'Date of Birth',
-              expected_value: dob,
-              observed_value: dob,
-              normalized_expected: dob,
-              normalized_observed: dob,
-              match_status: 'MATCH',
-              similarity_score: 1.0,
-              discrepancy_type: 'EXACT_MATCH',
-              evidence_source: 'Primary Document OCR',
-              explanation: `Calendar date parsed and verified (${dob}).`,
-              confidence: 0.92
-            }
-          ],
-          overall_field_match_rate: 1.0,
-          total_fields_checked: 3,
-          matched_fields_count: 3,
-          mismatched_fields_count: 0,
-          missing_fields_count: 0,
-          inconclusive_fields_count: 0,
-          contradictions: [],
-          field_provenance: {
-            name: 'Primary Identity Document (OCR)',
-            id_number: 'Primary Identity Document (OCR)',
-            dob: 'Primary Identity Document (OCR)'
-          },
-          image_quality: {
-            resolution: '1920x1080',
-            megapixels: 2.07,
-            sharpness_variance: 245.8,
-            mean_luminance: 142.3,
-            contrast_std: 58.4,
-            quality_score: 95.0,
-            quality_verdict: 'EXCELLENT',
-            quality_findings: []
-          },
-          risk_impact_score: 3.0,
-          risk_findings: ['100% agreement between declared identity and physical document.'],
-          requires_human_review: false,
-          review_reasons: [],
-          recommended_action: 'FAST_TRACK_VERIFICATION_CERTIFIED',
-          limitations_disclaimer:
-            'Identity verification notice: Cross-field consistency and facial comparison are probabilistic decision-support indicators. OCR and AI forensic scores alone do not constitute government legal certification.',
-          model_version: 'TrustX-IDVerify-v2.5'
-        }
-      };
+      throw new Error(
+        'Live FastAPI forensic backend is offline. Cross-field OCR & biometric verification requires the backend server (simulated 100% match disabled).'
+      );
     }
   );
 }
@@ -1074,8 +1408,31 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
       const verified = cases.filter((c) => c.status === 'APPROVED').length;
       const flagged = cases.filter((c) => c.status === 'REJECTED' || c.assessment?.risk_tier === 'CRITICAL_ANOMALY').length;
 
-      const sumScores = cases.reduce((acc, c) => acc + (c.assessment?.digital_trust_score || 70), 0);
-      const avg = total > 0 ? Number((sumScores / total).toFixed(1)) : 82.4;
+      const sumScores = cases.reduce((acc, c) => acc + (c.assessment?.digital_trust_score ?? 0), 0);
+      const avg = total > 0 ? Number((sumScores / total).toFixed(1)) : 0;
+
+      // Build real trend series grouped by ISO date from actual cases
+      const buckets = new Map<string, { totalScore: number; verified: number; flagged: number; count: number }>();
+      for (const c of cases) {
+        const rawDate = c.created_at || (c as any).timestamp || new Date().toISOString();
+        const dateKey = String(rawDate).slice(0, 10);
+        const existing = buckets.get(dateKey) || { totalScore: 0, verified: 0, flagged: 0, count: 0 };
+        existing.count += 1;
+        existing.totalScore += c.assessment?.digital_trust_score ?? 0;
+        if (c.status === 'APPROVED') existing.verified += 1;
+        if (c.status === 'REJECTED' || c.assessment?.risk_tier === 'CRITICAL_ANOMALY') existing.flagged += 1;
+        buckets.set(dateKey, existing);
+      }
+
+      const trend_series = Array.from(buckets.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-7)
+        .map(([date, stats]) => ({
+          date,
+          trustScore: Number((stats.totalScore / Math.max(1, stats.count)).toFixed(1)),
+          verifiedCount: stats.verified,
+          anomalyCount: stats.flagged
+        }));
 
       return {
         total_cases: total,
@@ -1083,15 +1440,7 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
         verified_cases: verified,
         flagged_cases: flagged,
         average_trust_score: avg,
-        trend_series: [
-          { date: '10 Oct', trustScore: 84.2, verifiedCount: 14, anomalyCount: 2 },
-          { date: '11 Oct', trustScore: 86.1, verifiedCount: 18, anomalyCount: 1 },
-          { date: '12 Oct', trustScore: 81.5, verifiedCount: 12, anomalyCount: 4 },
-          { date: '13 Oct', trustScore: 88.0, verifiedCount: 22, anomalyCount: 2 },
-          { date: '14 Oct', trustScore: 85.4, verifiedCount: 19, anomalyCount: 3 },
-          { date: '15 Oct', trustScore: 89.2, verifiedCount: 26, anomalyCount: 1 },
-          { date: '16 Oct', trustScore: avg, verifiedCount: verified, anomalyCount: flagged }
-        ],
+        trend_series,
         modules: [
           {
             id: 'mod-1',
@@ -1187,24 +1536,11 @@ export async function simulateDigiLocker(payload: {
       },
       body: JSON.stringify(payload)
     },
-    () => ({
-      is_demo_mode: true,
-      disclaimer: 'DigiLocker institutional attestation simulated for academic evaluation.',
-      verification_status: 'ISSUED_AND_VERIFIED',
-      credential_type: payload.credential_type || 'Aadhaar / National ID',
-      document_number: payload.document_number,
-      authority: 'Ministry of Electronics & IT (MeitY) Sandbox',
-      signature_valid: true,
-      returned_fields: {
-        name: payload.applicant_name,
-        doc_type: payload.credential_type,
-        dob: '1995-04-12',
-        gender: 'FEMALE',
-        status: 'AUTHENTIC'
-      },
-      audit_block_hash: '9a8f4c2e5b71948301ec7492cda1952e8f195827361a94bc7261947261058291',
-      timestamp: new Date().toISOString()
-    })
+    () => {
+      throw new Error(
+        'Live FastAPI backend is offline. Institutional DigiLocker attestation cannot be verified without backend connectivity.'
+      );
+    }
   );
 }
 
@@ -1243,10 +1579,9 @@ export async function attachEvidence(caseId: string, formData: FormData): Promis
       headers: getAuthHeaders(),
       body: formData
     },
-    () => ({
-      message: 'Evidence successfully attached and recorded in audit ledger.',
-      case_id: caseId
-    })
+    () => {
+      throw new Error('Live FastAPI backend is offline. Attaching case evidence requires backend connectivity.');
+    }
   );
 }
 
@@ -1268,25 +1603,7 @@ export async function generateComplianceReport(payload: {
       body: JSON.stringify(payload)
     },
     () => {
-      const cases = getStoredCases();
-      const avg =
-        cases.length > 0
-          ? Number((cases.reduce((acc, c) => acc + (c.assessment?.digital_trust_score || 75), 0) / cases.length).toFixed(1))
-          : 84.5;
-
-      return {
-        id: `REP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-        title: payload.title || 'Forensic Compliance & Audit Summary',
-        period: payload.period || 'Current Quarter',
-        dateGenerated: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        casesAnalyzed: cases.length,
-        avgTrustScore: avg,
-        complianceRate: 94.6,
-        flaggedRate: 5.4,
-        format: (payload.format?.toUpperCase() as any) || 'PDF',
-        fileSize: '1.4 MB',
-        audit_block_hash: 'blk-' + Math.random().toString(36).substring(2, 14)
-      };
+      throw new Error('Live FastAPI backend is offline. Compliance report generation requires backend connectivity.');
     }
   );
 }
@@ -1296,6 +1613,8 @@ export async function generateComplianceReport(payload: {
 export async function analyzeMedia(
   file: File,
   options?: {
+    analysis_mode?: 'image' | 'video' | 'document' | 'auto';
+    ocr_lang?: string;
     applicant_name?: string;
     credential_type?: string;
     document_number?: string;
@@ -1310,6 +1629,8 @@ export async function analyzeMedia(
 }> {
   const formData = new FormData();
   formData.append('file', file);
+  if (options?.analysis_mode) formData.append('analysis_mode', options.analysis_mode);
+  if (options?.ocr_lang) formData.append('ocr_lang', options.ocr_lang);
   if (options?.applicant_name) formData.append('applicant_name', options.applicant_name);
   if (options?.credential_type) formData.append('credential_type', options.credential_type);
   if (options?.document_number) formData.append('document_number', options.document_number);
@@ -1322,7 +1643,7 @@ export async function analyzeMedia(
     report?: MediaAnalysisReport;
     job?: MediaJobInfo;
   }>(
-    '/media/analyze',
+    '/analysis/analyze',
     {
       method: 'POST',
       headers: {
@@ -1330,15 +1651,20 @@ export async function analyzeMedia(
       },
       body: formData
     },
-    async () => {
-      // Autonomous Alternative Media Intelligence Model
-      return await runAlternativeMediaModel(file, options);
+    () => {
+      throw new Error(
+        'Live FastAPI forensic backend is offline. Connect your Render backend URL in Settings → Backend API Gateway to run real Gemini image/video/document analysis and server OCR.'
+      );
     }
   );
 
   if (res?.report) {
     saveReportToLocalCache(res.report);
     syncMediaReportToFirestore(res.report).catch((e) => console.warn('[Firestore] Media sync warning:', e));
+    const uid = firebaseAuth?.currentUser?.uid;
+    if (uid) {
+      saveAnalysisHistoryToRtdb(uid, res.report).catch(() => {});
+    }
   }
 
   return res;
@@ -1354,20 +1680,9 @@ export async function getMediaJob(jobId: string): Promise<{ job: MediaJobInfo; r
       }
     },
     () => {
-      const reports = getCachedMediaReports();
-      const rep = reports[0] || null;
-      return {
-        job: {
-          job_id: jobId,
-          status: 'COMPLETED',
-          progress_percent: 100,
-          current_step: 'Completed via Alternative Model',
-          report_id: rep?.report_id || null,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        },
-        report: rep
-      };
+      throw new Error(
+        'Live FastAPI backend is offline. Video job polling and Gemini video analysis require backend connectivity.'
+      );
     }
   );
 }
@@ -1441,7 +1756,7 @@ export async function getMediaHistory(
 }
 
 export async function deleteMediaReport(analysisId: string): Promise<{ success: boolean; message: string }> {
-  return requestJson<{ success: boolean; message: string }>(
+  const res = await requestJson<{ success: boolean; message: string }>(
     `/media/history/${encodeURIComponent(analysisId)}`,
     {
       method: 'DELETE',
@@ -1457,11 +1772,20 @@ export async function deleteMediaReport(analysisId: string): Promise<{ success: 
       };
     }
   );
+  deleteReportFromLocalCache(analysisId);
+  deleteMediaReportFromFirestore(analysisId).catch((err) =>
+    console.warn('[Firestore] Media delete warning:', err)
+  );
+  const uid = firebaseAuth?.currentUser?.uid;
+  if (uid) {
+    deleteAnalysisHistoryFromRtdb(uid, analysisId).catch(() => {});
+  }
+  return res;
 }
 
 export async function getMediaEngineReady(): Promise<any> {
   return requestJson<any>(
-    '/media/health/ready',
+    '/analysis/health',
     {
       method: 'GET',
       headers: {
@@ -1469,16 +1793,21 @@ export async function getMediaEngineReady(): Promise<any> {
       }
     },
     () => ({
-      status: 'ready',
+      status: 'offline',
       backend: false,
-      alternative_model_active: true,
-      ocr_engine: { available: true, engine: 'Client Alternative OCR & Layout Engine' },
-      ai_detection_engine: {
-        status: 'OPERATIONAL',
-        active_model: 'TrustX-SpectralResNet-v1.2 (Client Alternative Model)',
-        mode: 'Alternative Media Intelligence Engine'
+      alternative_model_active: false,
+      ocr_engine: { available: true, engine: 'Browser Tesseract.js & PDF.js OCR Engine' },
+      gemini_ai: {
+        configured: false,
+        status: 'backend_required',
+        model: 'gemini-4-hydrogen'
       },
-      store: 'client_cache_and_firestore'
+      ai_detection_engine: {
+        status: 'OFFLINE',
+        active_model: 'Browser OCR Active (Connect Backend for Gemini AI)',
+        mode: 'Backend URL Required for Live Gemini & Biometrics'
+      },
+      store: 'realtime_database_and_firestore'
     })
   );
 }
@@ -1510,7 +1839,9 @@ export async function reviewMediaReport(
       rep.reviewed_by = review.reviewer_name;
       rep.reviewed_at = new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z';
       saveReportToLocalCache(rep);
-      syncMediaReportToFirestore(rep).catch(() => {});
+      syncMediaReportToFirestore(rep).catch((err) =>
+        console.warn('[Firestore] Media review sync warning:', err)
+      );
       return {
         success: true,
         report_id: reportId,

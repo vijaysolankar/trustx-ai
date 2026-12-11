@@ -5,18 +5,13 @@ import {
   FileDown,
   Eye,
   Search,
-  Filter,
   RefreshCw,
   Clock,
-  ShieldCheck,
-  ShieldAlert,
-  AlertTriangle,
-  ChevronRight,
-  Database,
   Trash2,
   FileText
 } from 'lucide-react';
 import { getMediaHistory, getMediaReportPdfUrl, deleteMediaReport } from '../../api';
+import { getActiveUid, subscribeToUserMediaReports, subscribeToRtdbAnalysisHistory } from '../../firebase';
 import { MediaAnalysisReport } from '../../types';
 
 interface MediaHistoryTableProps {
@@ -55,6 +50,31 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
 
   useEffect(() => {
     fetchHistory();
+    const uid = getActiveUid();
+    if (!uid) return;
+    const mergeReports = (incoming: MediaAnalysisReport[]) => {
+      if (incoming.length === 0 || typeFilter !== 'all' || categoryFilter !== 'all' || searchQuery.trim()) {
+        return;
+      }
+      setReports((prev) => {
+        const byId = new Map<string, MediaAnalysisReport>();
+        for (const r of prev) byId.set(r.report_id, r);
+        for (const r of incoming) byId.set(r.report_id, r);
+        return Array.from(byId.values()).sort((a, b) =>
+          String(b.created_at || '').localeCompare(String(a.created_at || ''))
+        );
+      });
+    };
+    const unsubscribeFs = subscribeToUserMediaReports(uid, (liveReports) => {
+      mergeReports(liveReports as MediaAnalysisReport[]);
+    });
+    const unsubscribeRtdb = subscribeToRtdbAnalysisHistory(uid, (rtdbReports) => {
+      mergeReports(rtdbReports as MediaAnalysisReport[]);
+    });
+    return () => {
+      unsubscribeFs();
+      unsubscribeRtdb();
+    };
   }, [typeFilter, categoryFilter]);
 
   const handleDelete = async (reportId: string, filename: string, e: React.MouseEvent) => {
@@ -90,60 +110,40 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
-      {/* Header & Controls */}
-      <div className="glass-panel p-5 rounded-2xl border border-glass-border shadow-glass flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
-            <Clock className="w-5 h-5 text-[#21D4FD]" />
-            Media Forensics Analysis History
+      <div className="glass-panel p-5 rounded-2xl border border-[var(--tx-border)] shadow-glass flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-[var(--tx-text)] flex items-center gap-2">
+            <Clock className="w-5 h-5 text-[var(--tx-cta)] shrink-0" />
+            <span className="truncate">Media Forensics Analysis History</span>
           </h2>
-          <p className="text-xs text-text-secondary mt-0.5">
+          <p className="text-xs text-[var(--tx-muted)] mt-0.5">
             Tamper-evident record of all processed images and videos.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Type Filter */}
-          <div className="flex items-center gap-1 p-1 rounded-xl glass-card border border-glass-border">
-            <button
-              onClick={() => setTypeFilter('all')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                typeFilter === 'all' ? 'bg-[#21D4FD] text-slate-950 font-bold' : 'text-text-secondary hover:text-white'
-              }`}
-            >
-              All
-            </button>
-            <button
-              onClick={() => setTypeFilter('image')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                typeFilter === 'image' ? 'bg-[#21D4FD] text-slate-950 font-bold' : 'text-text-secondary hover:text-white'
-              }`}
-            >
-              Images
-            </button>
-            <button
-              onClick={() => setTypeFilter('video')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                typeFilter === 'video' ? 'bg-[#21D4FD] text-slate-950 font-bold' : 'text-text-secondary hover:text-white'
-              }`}
-            >
-              Videos
-            </button>
-            <button
-              onClick={() => setTypeFilter('document')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                typeFilter === 'document' ? 'bg-[#21D4FD] text-slate-950 font-bold' : 'text-text-secondary hover:text-white'
-              }`}
-            >
-              Docs
-            </button>
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] max-w-full">
+            {(['all', 'image', 'video', 'document'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTypeFilter(t)}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  typeFilter === t
+                    ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]'
+                    : 'text-[var(--tx-text)] hover:bg-[var(--tx-highlight)]'
+                }`}
+              >
+                {t === 'all' ? 'All' : t === 'image' ? 'Images' : t === 'video' ? 'Videos' : 'Docs'}
+              </button>
+            ))}
           </div>
 
-          {/* Visual Category Filter Dropdown */}
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-xl glass-card text-xs text-white border border-glass-border bg-slate-900/80 focus:outline-none focus:border-[#21D4FD]"
+            aria-label="Filter by content category"
+            className="h-9 px-3 rounded-xl glass-input text-xs focus:outline-none cursor-pointer"
           >
             <option value="all">All Content Types</option>
             <option value="Identity document">Identity Document</option>
@@ -155,38 +155,38 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
           </select>
 
           <button
+            type="button"
             onClick={fetchHistory}
             disabled={isRefreshing}
-            className="p-2 rounded-xl glass-card text-text-secondary hover:text-white hover:border-[#21D4FD]/50 transition-colors"
+            className="h-9 w-9 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title="Refresh History"
+            aria-label="Refresh history"
           >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#21D4FD]' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[var(--tx-cta)]' : ''}`} />
           </button>
         </div>
       </div>
 
-      {/* Search Bar */}
       <div className="relative">
-        <Search className="w-4 h-4 absolute left-3.5 top-1/2 transform -translate-y-1/2 text-text-secondary" />
+        <Search className="w-4 h-4 absolute left-3.5 top-1/2 transform -translate-y-1/2 text-[var(--tx-muted)] pointer-events-none" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search by filename, DT ID (DT-MED-...), or report ID..."
-          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/60 border border-glass-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#21D4FD]"
+          className="w-full pl-10 pr-4 py-2.5 rounded-xl glass-input text-xs focus:outline-none"
         />
       </div>
 
-      {/* Table Card */}
-      <div className="glass-panel rounded-2xl border border-glass-border shadow-glass overflow-hidden">
+      <div className="glass-panel rounded-2xl border border-[var(--tx-border)] shadow-glass overflow-hidden">
         {loading ? (
-          <div className="p-12 text-center text-xs text-text-secondary">
+          <div className="p-12 text-center text-xs text-[var(--tx-muted)]">
             Loading past forensics records...
           </div>
         ) : filteredReports.length === 0 ? (
-          <div className="p-12 text-center text-xs text-text-secondary space-y-2">
-            <Clock className="w-8 h-8 mx-auto text-slate-600 mb-2" />
-            <p className="font-semibold text-white">No Forensic Analyses Found</p>
+          <div className="p-12 text-center text-xs text-[var(--tx-muted)] space-y-2">
+            <Clock className="w-8 h-8 mx-auto mb-2 opacity-60" />
+            <p className="font-bold text-[var(--tx-text)]">No Forensic Analyses Found</p>
             <p className="max-w-md mx-auto text-[11px]">
               {searchQuery ? 'No records match your query.' : 'Upload an image or video to generate a digital trust report.'}
             </p>
@@ -194,7 +194,7 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/80 border-b border-glass-border text-text-secondary uppercase text-[10px] tracking-wider font-bold">
+              <thead className="bg-[var(--tx-bg)] border-b border-[var(--tx-border)] text-[var(--tx-text)] uppercase text-[10px] tracking-wider font-bold">
                 <tr>
                   <th className="py-3 px-4">Asset / Type</th>
                   <th className="py-3 px-4">Digital Trust ID</th>
@@ -205,31 +205,26 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-glass-border/40">
+              <tbody className="divide-y divide-[color-mix(in_srgb,var(--tx-border)_40%,transparent)]">
                 {filteredReports.map((r) => {
-                  const isImg = r.media_type === 'image';
-                  const isSyn = r.primary_category.includes('AI-Generated') || r.primary_category.includes('Synthetic');
                   const isMan = r.primary_category.includes('Manipulated');
                   const isCam = r.primary_category.includes('Camera-Captured');
 
-                  const catClass = isSyn
-                    ? 'bg-purple-500/20 text-purple-300 border-purple-500/30'
-                    : isMan
-                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                  const catClass = isMan
+                    ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border-[var(--tx-border)]'
                     : isCam
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                    : 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+                    ? 'bg-[var(--tx-highlight)] text-[var(--tx-text)] border-[var(--tx-border)]'
+                    : 'tx-badge-warning';
 
                   return (
                     <tr
                       key={r.report_id}
                       onClick={() => onSelectReport(r)}
-                      className="hover:bg-slate-900/50 transition-colors cursor-pointer group"
+                      className="hover:bg-[var(--tx-highlight)] transition-colors cursor-pointer group"
                     >
-                      {/* Asset & Type */}
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-[#21D4FD]">
+                          <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-cta)] shrink-0">
                             {r.media_type === 'video' ? (
                               <Video className="w-4 h-4" />
                             ) : r.media_type === 'document' || r.filename.toLowerCase().endsWith('.pdf') ? (
@@ -238,35 +233,31 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
                               <FileImage className="w-4 h-4" />
                             )}
                           </div>
-                          <div>
-                            <span className="font-bold text-white block group-hover:text-[#21D4FD] transition-colors">
-                              {r.filename}
-                            </span>
-                            <span className="text-[10px] text-text-secondary font-mono">
+                          <div className="min-w-0">
+                            <span className="font-bold text-[var(--tx-text)] block truncate max-w-[220px]">{r.filename}</span>
+                            <span className="text-[10px] text-[var(--tx-muted)] font-mono whitespace-nowrap">
                               {r.file_format} • {(r.file_size_bytes / 1024).toFixed(0)} KB
                             </span>
                           </div>
                         </div>
                       </td>
 
-                      {/* Digital Trust ID */}
-                      <td className="py-3 px-4 font-mono font-bold text-[#21D4FD]">
+                      <td className="py-3 px-4 font-mono font-bold text-[var(--tx-cta)] whitespace-nowrap">
                         <div>{r.dt_id}</div>
                         {r.analysis_id && (
-                          <div className="text-[9px] text-text-secondary font-mono font-normal">
+                          <div className="text-[9px] text-[var(--tx-muted)] font-mono font-normal">
                             {r.analysis_id}
                           </div>
                         )}
                       </td>
 
-                      {/* Primary & Visual Category */}
                       <td className="py-3 px-4">
                         <div className="space-y-1">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border inline-block ${catClass}`}>
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border inline-block whitespace-nowrap ${catClass}`}>
                             {r.primary_category}
                           </span>
                           {r.visual_category && (
-                            <div className="text-[10px] text-cyan-300/80 font-semibold flex items-center gap-1">
+                            <div className="text-[10px] text-[var(--tx-muted)] font-semibold flex items-center gap-1 whitespace-nowrap">
                               <span>•</span>
                               <span>{r.visual_category}</span>
                             </div>
@@ -274,51 +265,48 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
                         </div>
                       </td>
 
-                      {/* Trust Score */}
-                      <td className="py-3 px-4 font-extrabold text-white">
-                        <span className={`font-mono ${
-                          r.trust_score >= 75 ? 'text-emerald-400' : r.trust_score >= 50 ? 'text-amber-400' : 'text-rose-400'
-                        }`}>
-                          {r.trust_score}
-                        </span>
-                        <span className="text-[10px] text-text-secondary font-normal">/100</span>
+                      <td className="py-3 px-4 font-extrabold text-[var(--tx-text)] whitespace-nowrap">
+                        <span className="font-mono">{r.trust_score}</span>
+                        <span className="text-[10px] text-[var(--tx-muted)] font-normal">/100</span>
                       </td>
 
-                      {/* Review Status */}
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold glass-card text-slate-300 border border-glass-border">
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--tx-bg)] text-[var(--tx-text)] border border-[var(--tx-border)] whitespace-nowrap">
                           {r.review_status}
                         </span>
                       </td>
 
-                      {/* Analyzed At */}
-                      <td className="py-3 px-4 text-[11px] text-text-secondary font-mono">
+                      <td className="py-3 px-4 text-[11px] text-[var(--tx-muted)] font-mono whitespace-nowrap">
                         {r.created_at}
                       </td>
 
-                      {/* Actions */}
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
                           <button
+                            type="button"
                             onClick={() => onSelectReport(r)}
-                            className="p-1.5 rounded-lg glass-card text-text-secondary hover:text-white hover:border-[#21D4FD]/50 transition-colors"
+                            className="h-7 w-7 rounded-lg bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-cta)] inline-flex items-center justify-center transition-colors cursor-pointer"
                             title="View Report"
+                            aria-label="View report"
                           >
-                            <Eye className="w-3.5 h-3.5 text-[#21D4FD]" />
+                            <Eye className="w-3.5 h-3.5" />
                           </button>
                           <a
                             href={getMediaReportPdfUrl(r.report_id)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-1.5 rounded-lg glass-card text-text-secondary hover:text-white hover:border-emerald-500/50 transition-colors"
+                            className="h-7 w-7 rounded-lg bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] inline-flex items-center justify-center transition-colors"
                             title="Download Signed PDF"
+                            aria-label="Download signed PDF"
                           >
-                            <FileDown className="w-3.5 h-3.5 text-emerald-400" />
+                            <FileDown className="w-3.5 h-3.5" />
                           </a>
                           <button
+                            type="button"
                             onClick={(e) => handleDelete(r.analysis_id || r.report_id, r.filename, e)}
-                            className="p-1.5 rounded-lg glass-card text-text-secondary hover:text-rose-400 hover:border-rose-500/50 transition-colors"
+                            className="h-7 w-7 rounded-lg bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-cta)] inline-flex items-center justify-center transition-colors cursor-pointer"
                             title="Delete Report"
+                            aria-label="Delete report"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

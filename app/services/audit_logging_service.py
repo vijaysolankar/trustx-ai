@@ -16,7 +16,8 @@ class AuditLoggingService:
         media_type: str,
         primary_category: str,
         trust_score: float,
-        sha256_hash: str
+        sha256_hash: str,
+        owner_uid: str = None,
     ) -> Tuple[int, str]:
         """Records initial automated forensic analysis in the cryptographic ledger."""
         payload = {
@@ -26,11 +27,13 @@ class AuditLoggingService:
             "media_type": media_type,
             "primary_category": primary_category,
             "trust_score": trust_score,
-            "asset_sha256": sha256_hash
+            "asset_sha256": sha256_hash,
+            **({"owner_uid": owner_uid} if owner_uid else {}),
         }
         details = {
             "engine": "TrustX Media Authenticity & Forensics Engine",
-            "action": "AUTOMATED_FORENSIC_ANALYSIS"
+            "action": "AUTOMATED_FORENSIC_ANALYSIS",
+            **({"owner_uid": owner_uid} if owner_uid else {}),
         }
         block = audit_chain.record_event(
             event_type="MEDIA_FORENSIC_ANALYSIS",

@@ -2,26 +2,24 @@ import React, { useState, useRef, useCallback } from 'react';
 import {
   UploadCloud,
   FileImage,
+  FileText,
   Video,
   CheckCircle2,
   AlertTriangle,
   Loader2,
-  ShieldAlert,
-  Info,
   Clock,
   Sparkles,
   Camera,
   FileCheck,
   ChevronRight,
-  Eye,
   Trash2,
   RefreshCw,
   X
 } from 'lucide-react';
 import { analyzeMedia, getMediaJob } from '../../api';
 import { runAlternativeMediaModel, saveReportToLocalCache } from '../../alternativeMediaModel';
-import { syncMediaReportToFirestore } from '../../firebase';
-import { MediaAnalysisReport, MediaJobInfo } from '../../types';
+import { syncMediaReportToFirestore, saveAnalysisHistoryToRtdb, getActiveUid } from '../../firebase';
+import { MediaAnalysisReport } from '../../types';
 
 interface MediaUploadHubProps {
   onAnalysisCompleted: (report: MediaAnalysisReport) => void;
@@ -38,14 +36,12 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<'image' | 'video' | 'document' | null>(null);
-  
-  // Metadata fields
+
   const [applicantName, setApplicantName] = useState('');
   const [credentialType, setCredentialType] = useState('National ID');
   const [documentNumber, setDocumentNumber] = useState('');
   const [consentGiven, setConsentGiven] = useState(false);
 
-  // Analysis State
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [currentStepMessage, setCurrentStepMessage] = useState('');
@@ -66,11 +62,11 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
     }
 
     if ((isImg || isDoc) && file.size > 50 * 1024 * 1024) {
-      setErrorMessage(`File exceeds maximum allowed size of 50MB (${(file.size / (1024*1024)).toFixed(1)}MB).`);
+      setErrorMessage(`File exceeds maximum allowed size of 50MB (${(file.size / (1024 * 1024)).toFixed(1)}MB).`);
       return;
     }
     if (isVid && file.size > 150 * 1024 * 1024) {
-      setErrorMessage(`Video exceeds maximum allowed size of 150MB (${(file.size / (1024*1024)).toFixed(1)}MB).`);
+      setErrorMessage(`Video exceeds maximum allowed size of 150MB (${(file.size / (1024 * 1024)).toFixed(1)}MB).`);
       return;
     }
 
@@ -135,7 +131,6 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
     setCurrentStepMessage('Validating magic header bytes and file integrity...');
 
     try {
-      // Step simulator for UI feedback
       const progressTimer = setInterval(() => {
         setAnalysisProgress((prev) => {
           if (prev < 40) {
@@ -173,11 +168,10 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
         }
         onAnalysisCompleted(res.report);
       } else if (res.status === 'QUEUED' && res.job) {
-        // Poll asynchronous video job
         setCurrentStepMessage('Video queued. Analyzing sampled timeline frames...');
         const pollJob = async (jobId: string) => {
           let attempts = 0;
-          const maxAttempts = 60; // 60s max
+          const maxAttempts = 60;
           const interval = setInterval(async () => {
             attempts++;
             try {
@@ -193,6 +187,12 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
                 clearInterval(interval);
                 setIsAnalyzing(false);
                 setAnalysisProgress(100);
+                saveReportToLocalCache(jobData.report);
+                syncMediaReportToFirestore(jobData.report).catch(() => {});
+                const uid = getActiveUid();
+                if (uid) {
+                  saveAnalysisHistoryToRtdb(uid, jobData.report).catch(() => {});
+                }
                 if (onNotify) {
                   onNotify(
                     'success',
@@ -221,7 +221,6 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
         pollJob(res.job.job_id);
       }
     } catch (err: any) {
-      console.warn('[MediaUploadHub] Direct analysis error encountered, engaging Alternative Model fallback:', err);
       try {
         setCurrentStepMessage('Engaging Autonomous Alternative Media Intelligence Model...');
         setAnalysisProgress(70);
@@ -233,7 +232,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
         });
         if (altRes.report) {
           saveReportToLocalCache(altRes.report);
-          syncMediaReportToFirestore(altRes.report).catch((e) => console.warn('[Firestore] Sync warning:', e));
+          syncMediaReportToFirestore(altRes.report).catch(() => {});
           setAnalysisProgress(100);
           setIsAnalyzing(false);
           setErrorMessage(null);
@@ -247,54 +246,43 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
           onAnalysisCompleted(altRes.report);
           return;
         }
-      } catch (fallbackErr: any) {
-        console.error('[MediaUploadHub] Alternative Model fallback also encountered error:', fallbackErr);
-      }
+      } catch {}
       setIsAnalyzing(false);
       setErrorMessage(err.message || 'Failed to submit media asset for analysis.');
-      // Keep error notification inline to avoid duplicate global floating toasts
     }
   };
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
-      {/* Header Banner */}
-      <div className="glass-panel p-6 rounded-2xl border border-glass-border shadow-glass">
+      <div className="glass-panel p-6 rounded-2xl border border-[var(--tx-border)] shadow-glass">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#1687FF] via-[#21D4FD] to-purple-500 p-0.5 shadow-lg">
-              <div className="w-full h-full rounded-[10px] bg-[#06101F] flex items-center justify-center">
-                <Sparkles className="w-6 h-6 text-[#21D4FD]" />
-              </div>
+            <div className="w-12 h-12 rounded-xl bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] flex items-center justify-center shrink-0">
+              <Sparkles className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-black text-white tracking-tight">
-                  Media Authenticity & Forensics Engine
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl font-black text-[var(--tx-text)] tracking-tight">
+                  Media Authenticity &amp; Forensics Engine
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/20 text-[#21D4FD] border border-cyan-500/30">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
                   TrustX v2.4
                 </span>
               </div>
-              <p className="text-xs text-text-secondary mt-0.5">
+              <p className="text-xs text-[var(--tx-muted)] mt-0.5">
                 Multi-spectral AI generation detection, ELA manipulation heatmaps, and C2PA Content Credentials verification.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-1.5 rounded-xl glass-card text-[11px] font-semibold text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              C2PA & Spectral Active
-            </span>
-          </div>
+          <span className="px-3 py-1.5 rounded-xl bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] text-[11px] font-bold flex items-center gap-1.5 self-start md:self-auto">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
+            C2PA &amp; Spectral Active
+          </span>
         </div>
       </div>
 
-      {/* Main Upload Container */}
-      <div className="glass-panel p-6 rounded-2xl border border-glass-border shadow-glass space-y-6">
-        
-        {/* Dropzone */}
+      <div className="glass-panel p-6 rounded-2xl border border-[var(--tx-border)] shadow-glass space-y-6">
         {!selectedFile ? (
           <div
             onDrop={handleDrop}
@@ -302,8 +290,8 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
             onDragLeave={handleDragLeave}
             className={`border-2 border-dashed rounded-2xl p-8 transition-all flex flex-col items-center justify-center text-center cursor-pointer ${
               dragActive
-                ? 'border-[#21D4FD] bg-cyan-500/10 scale-[1.01]'
-                : 'border-glass-border hover:border-[#21D4FD]/60 bg-[#06101F]/40'
+                ? 'border-[var(--tx-cta)] bg-[var(--tx-highlight)] scale-[1.01]'
+                : 'border-[var(--tx-border)] bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)]'
             }`}
             onClick={() => fileInputRef.current?.click()}
           >
@@ -329,15 +317,15 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
               onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
             />
 
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#1687FF]/20 via-[#21D4FD]/20 to-purple-500/20 border border-[#21D4FD]/40 flex items-center justify-center mb-4 shadow-inner">
-              <UploadCloud className="w-8 h-8 text-[#21D4FD] animate-pulse" />
+            <div className="w-16 h-16 rounded-2xl bg-[var(--tx-surface)] border border-[var(--tx-border)] flex items-center justify-center mb-4">
+              <UploadCloud className="w-8 h-8 text-[var(--tx-cta)]" />
             </div>
 
-            <h3 className="text-base font-bold text-white mb-1">
-              Drag & Drop Media Asset or Browse
+            <h3 className="text-base font-bold text-[var(--tx-text)] mb-1">
+              Drag &amp; Drop Media Asset or Browse
             </h3>
-            <p className="text-xs text-text-secondary max-w-md mb-4">
-              Supported Formats: JPEG, PNG, WebP, PDF (Images & Documents up to 50MB) • MP4, WebM, MOV (Videos up to 150MB)
+            <p className="text-xs text-[var(--tx-muted)] max-w-md mb-4">
+              Supported Formats: JPEG, PNG, WebP, PDF (Images &amp; Documents up to 50MB) • MP4, WebM, MOV (Videos up to 150MB)
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-3">
@@ -347,7 +335,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
                   e.stopPropagation();
                   fileInputRef.current?.click();
                 }}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#1687FF] to-[#21D4FD] text-slate-950 text-xs font-bold shadow-lg hover:brightness-110 transition-all flex items-center gap-2"
+                className="px-4 py-2 rounded-xl tx-btn-primary text-xs shadow-sm flex items-center gap-2 cursor-pointer"
               >
                 <FileImage className="w-4 h-4" />
                 Select File
@@ -359,24 +347,23 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
                   e.stopPropagation();
                   cameraInputRef.current?.click();
                 }}
-                className="px-4 py-2 rounded-xl glass-card border border-glass-border text-white text-xs font-semibold hover:border-[#21D4FD]/50 transition-all flex items-center gap-2"
+                className="px-4 py-2 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-text)] text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
               >
-                <Camera className="w-4 h-4 text-[#21D4FD]" />
+                <Camera className="w-4 h-4 text-[var(--tx-cta)]" />
                 Use Camera
               </button>
             </div>
           </div>
         ) : (
-          /* File Preview Card */
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-glass-border">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-[#21D4FD]">
-                  {mediaType === 'image' ? <FileImage className="w-6 h-6" /> : <Video className="w-6 h-6" />}
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--tx-border)]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-cta)] shrink-0">
+                  {mediaType === 'image' ? <FileImage className="w-6 h-6" /> : mediaType === 'document' ? <FileText className="w-6 h-6" /> : <Video className="w-6 h-6" />}
                 </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">{selectedFile.name}</h4>
-                  <p className="text-[11px] text-text-secondary">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-[var(--tx-text)] truncate">{selectedFile.name}</h4>
+                  <p className="text-[11px] text-[var(--tx-muted)] truncate">
                     {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB • {selectedFile.type || 'Media Container'}
                   </p>
                 </div>
@@ -386,21 +373,20 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
                 <button
                   type="button"
                   onClick={resetSelection}
-                  className="p-2 rounded-xl glass-card text-rose-400 hover:text-rose-300 hover:border-rose-500/40 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+                  className="p-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-[var(--tx-cta)] transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shrink-0"
                 >
-                  <Trash2 className="w-4 h-4" />
-                  Remove
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span>Remove</span>
                 </button>
               )}
             </div>
 
-            {/* Media Preview Box */}
-            <div className="relative rounded-xl overflow-hidden border border-glass-border bg-black/40 flex items-center justify-center min-h-[220px] max-h-[380px]">
+            <div className="relative rounded-xl overflow-hidden border border-[var(--tx-border)] bg-[var(--tx-bg)] flex items-center justify-center min-h-[220px] max-h-[380px] p-2">
               {mediaType === 'image' && previewUrl && (
                 <img
                   src={previewUrl}
                   alt="Upload preview"
-                  className="max-h-[360px] w-auto object-contain rounded-lg"
+                  className="max-h-[360px] max-w-full w-auto object-contain rounded-lg"
                 />
               )}
               {mediaType === 'video' && previewUrl && (
@@ -410,112 +396,126 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
                   className="max-h-[360px] w-full rounded-lg"
                 />
               )}
+              {mediaType === 'document' && (
+                previewUrl ? (
+                  <iframe
+                    src={previewUrl}
+                    title={`PDF preview: ${selectedFile.name}`}
+                    className="w-full h-[340px] rounded-lg border border-[var(--tx-border)] bg-white"
+                  />
+                ) : (
+                  <div className="text-center p-6 space-y-2 text-[var(--tx-text)]">
+                    <FileText className="w-10 h-10 text-[var(--tx-cta)] mx-auto" />
+                    <div className="text-xs font-bold break-all">{selectedFile.name}</div>
+                    <div className="text-[11px] text-[var(--tx-muted)]">PDF Document Ready for Forensic Inspection</div>
+                  </div>
+                )
+              )}
             </div>
 
-            {/* Video warning note */}
             {mediaType === 'video' && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
-                <p className="text-xs text-amber-200/90 leading-relaxed">
-                  <span className="font-bold">Notice on Video Processing:</span> Video stream sampling and temporal consistency analysis require decoding multiple frames across the timeline. Processing typically completes in 10-25 seconds via our background worker.
+              <div className="p-3 rounded-xl tx-badge-warning flex items-start gap-2.5">
+                <Clock className="w-4 h-4 mt-0.5 shrink-0" />
+                <p className="text-xs leading-relaxed font-medium">
+                  <span className="font-bold">Notice on Video Processing:</span> Video stream sampling and temporal consistency analysis require decoding multiple frames across the timeline.
                 </p>
               </div>
             )}
           </div>
         )}
 
-        {/* Identity Credential Cross-Check (Optional) */}
-        <div className="p-4 rounded-xl glass-card border border-glass-border space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#21D4FD] flex items-center gap-2">
-              <FileCheck className="w-4 h-4" />
+        <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--tx-text)] flex items-center gap-2">
+              <FileCheck className="w-4 h-4 text-[var(--tx-cta)] shrink-0" />
               Applicant Cross-Check Information (Optional)
             </span>
-            <span className="text-[10px] text-text-secondary">Corroborates claims vs visual evidence</span>
+            <span className="text-[10px] text-[var(--tx-muted)]">Corroborates claims vs visual evidence</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="text-[11px] font-semibold text-text-secondary block mb-1">
+              <label htmlFor="media-applicant-name" className="text-[11px] font-bold text-[var(--tx-text)] block mb-1">
                 Applicant Full Name
               </label>
               <input
+                id="media-applicant-name"
                 type="text"
                 value={applicantName}
                 onChange={(e) => setApplicantName(e.target.value)}
-                placeholder="e.g. Elena Vance"
+                placeholder="Full name on document"
                 disabled={isAnalyzing}
-                className="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-glass-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#21D4FD]"
+                className="w-full px-3 py-2 rounded-xl glass-input text-xs focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-text-secondary block mb-1">
+              <label htmlFor="media-credential-type" className="text-[11px] font-bold text-[var(--tx-text)] block mb-1">
                 Credential Type
               </label>
               <select
+                id="media-credential-type"
                 value={credentialType}
                 onChange={(e) => setCredentialType(e.target.value)}
                 disabled={isAnalyzing}
-                className="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-glass-border text-xs text-white focus:outline-none focus:border-[#21D4FD]"
+                className="w-full px-3 py-2 rounded-xl glass-input text-xs focus:outline-none cursor-pointer"
               >
                 <option value="National ID">National ID Card</option>
                 <option value="Passport">Passport</option>
-                <option value="Driver License">Driver's License</option>
+                <option value="Driver License">Driver&apos;s License</option>
                 <option value="Live Video Interview">Live Video Verification</option>
                 <option value="Digital Credential">Digital Credential Media</option>
               </select>
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-text-secondary block mb-1">
+              <label htmlFor="media-doc-number" className="text-[11px] font-bold text-[var(--tx-text)] block mb-1">
                 Document / Record ID
               </label>
               <input
+                id="media-doc-number"
                 type="text"
                 value={documentNumber}
                 onChange={(e) => setDocumentNumber(e.target.value)}
                 placeholder="e.g. ID-9281740-A"
                 disabled={isAnalyzing}
-                className="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-glass-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#21D4FD]"
+                className="w-full px-3 py-2 rounded-xl glass-input text-xs focus:outline-none"
               />
             </div>
           </div>
         </div>
 
-        {/* Explicit Consent Checkbox */}
-        <div className="p-4 rounded-xl bg-slate-900/80 border border-glass-border space-y-2">
+        <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-2">
           <label className="flex items-start gap-3 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={consentGiven}
               onChange={(e) => setConsentGiven(e.target.checked)}
               disabled={isAnalyzing}
-              className="mt-0.5 h-4 w-4 rounded border-glass-border text-[#21D4FD] focus:ring-[#21D4FD] bg-slate-800"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--tx-border)] accent-[var(--tx-cta)] cursor-pointer"
             />
-            <div className="text-xs">
-              <span className="font-bold text-white block">
-                Explicit Consent for AI & Forensic Processing (Mandatory)
+            <div className="text-xs min-w-0 flex-1">
+              <span className="font-bold text-[var(--tx-text)] block">
+                Explicit Consent for AI &amp; Forensic Processing (Mandatory)
               </span>
-              <span className="text-text-secondary text-[11px] leading-relaxed block mt-0.5">
-                I hereby authorize TrustX AI to execute passive multi-spectral FFT analysis, Error Level Analysis (ELA), C2PA provenance extraction, and facial boundary inspections. No raw biometric records are shared externally; all operations conform to cryptographic non-repudiation and zero-trust data minimization guidelines.
+              <span className="text-[var(--tx-muted)] text-[11px] leading-relaxed block mt-0.5">
+                I hereby authorize TrustX AI to execute passive multi-spectral FFT analysis, Error Level Analysis (ELA), C2PA provenance extraction, and facial boundary inspections.
               </span>
             </div>
           </label>
         </div>
 
-        {/* Error Alert with accessible role, high contrast, and retry action */}
         {errorMessage && (
           <div
             role="alert"
             aria-live="assertive"
-            className="p-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-300 dark:border-rose-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-rose-800 dark:text-rose-300"
+            className="p-4 rounded-xl bg-[var(--tx-bg)] border-2 border-[var(--tx-cta)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[var(--tx-text)]"
           >
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-rose-500 dark:text-rose-400" />
-              <div className="text-xs leading-relaxed">
-                <span className="font-bold block text-rose-900 dark:text-rose-200">Validation or Analysis Error</span>
-                <span className="text-rose-700 dark:text-rose-300">{errorMessage}</span>
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[var(--tx-cta)]" />
+              <div className="text-xs leading-relaxed min-w-0 flex-1 break-words">
+                <span className="font-bold block">Validation or Analysis Error</span>
+                <span>{errorMessage}</span>
               </div>
             </div>
 
@@ -524,7 +524,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
                 type="button"
                 onClick={startAnalysis}
                 disabled={isAnalyzing || !selectedFile || !consentGiven}
-                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg tx-btn-primary text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Retry</span>
@@ -532,7 +532,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
               <button
                 type="button"
                 onClick={() => setErrorMessage(null)}
-                className="p-1 rounded-lg text-rose-500 hover:text-rose-800 dark:text-rose-400 dark:hover:text-white transition-colors"
+                className="p-1 rounded-lg text-[var(--tx-text)] hover:bg-[var(--tx-highlight)] transition-colors"
                 aria-label="Dismiss error"
               >
                 <X className="w-4 h-4" />
@@ -541,38 +541,35 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
           </div>
         )}
 
-        {/* Analysis Progress */}
         {isAnalyzing && (
-          <div className="p-4 rounded-xl glass-card border border-glass-border space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-white flex items-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin text-[#21D4FD]" />
-                {currentStepMessage || 'Forensic engine executing...'}
+          <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-[var(--tx-text)] flex items-center gap-2 min-w-0">
+                <Loader2 className="w-4 h-4 animate-spin text-[var(--tx-cta)] shrink-0" />
+                <span className="truncate">{currentStepMessage || 'Forensic engine executing...'}</span>
               </span>
-              <span className="font-mono text-[#21D4FD] font-bold">{analysisProgress}%</span>
+              <span className="font-mono text-[var(--tx-cta)] font-bold shrink-0">{analysisProgress}%</span>
             </div>
 
-            {/* Progress Bar */}
-            <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-glass-border">
+            <div className="w-full h-2 rounded-full bg-[var(--tx-surface)] overflow-hidden border border-[var(--tx-border)]">
               <div
-                className="h-full bg-gradient-to-r from-[#1687FF] via-[#21D4FD] to-emerald-400 transition-all duration-300 ease-out"
+                className="h-full bg-[var(--tx-cta)] transition-all duration-300 ease-out"
                 style={{ width: `${analysisProgress}%` }}
               />
             </div>
           </div>
         )}
 
-        {/* Action Button */}
         <div className="flex items-center justify-end gap-3 pt-2">
           {selectedFile && !isAnalyzing && (
             <button
               type="button"
               onClick={startAnalysis}
               disabled={!consentGiven}
-              className={`px-6 py-3 rounded-xl font-bold text-xs shadow-xl transition-all flex items-center gap-2 ${
+              className={`w-full sm:w-auto justify-center px-6 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all flex items-center gap-2 ${
                 consentGiven
-                  ? 'bg-gradient-to-r from-[#1687FF] via-[#21D4FD] to-purple-500 text-slate-950 hover:brightness-110 active:scale-95'
-                  : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                  ? 'tx-btn-primary cursor-pointer'
+                  : 'bg-[var(--tx-bg)] text-[var(--tx-muted)] cursor-not-allowed border border-[var(--tx-border)] opacity-60'
               }`}
             >
               <Sparkles className="w-4 h-4" />
