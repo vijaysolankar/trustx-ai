@@ -8,6 +8,7 @@ asynchronous background processing for video media.
 
 import os
 import io
+import gc
 import time
 import base64
 import threading
@@ -240,6 +241,7 @@ class MediaUploadService:
 
         # Save report
         media_store.save_report(report.model_dump())
+        gc.collect()
         return report
 
     def _run_video_worker(
@@ -457,6 +459,7 @@ class MediaUploadService:
                     os.remove(video_path)
                 except Exception:
                     pass
+            gc.collect()
 
     def start_video_job(
         self,

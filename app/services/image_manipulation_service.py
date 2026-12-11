@@ -136,9 +136,13 @@ class ImageManipulationService:
         try:
             bio = io.BytesIO(file_bytes)
             with Image.open(bio) as pil_img:
-                max_div, ela_flag, heatmap_b64 = self.compute_ela_heatmap(pil_img)
-                noise_score, noise_flag = self.compute_noise_inconsistency(pil_img)
-                clone_flag, clone_count = self.detect_copy_move(pil_img)
+                # Bound analysis image size to keep peak memory safe on 512MB containers
+                work_img = pil_img.convert("RGB")
+                if work_img.width > 1400 or work_img.height > 1400:
+                    work_img.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
+                max_div, ela_flag, heatmap_b64 = self.compute_ela_heatmap(work_img)
+                noise_score, noise_flag = self.compute_noise_inconsistency(work_img)
+                clone_flag, clone_count = self.detect_copy_move(work_img)
 
             # Splicing heuristic: high ELA divergence + noise disparity
             splicing_detected = ela_flag and noise_flag

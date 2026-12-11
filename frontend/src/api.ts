@@ -162,7 +162,8 @@ async function requestJson<T>(
     options.method === 'PUT' ||
     options.method === 'DELETE';
 
-  if (_isDemoMode && !getCustomApiUrl() && !isPriorityLiveEndpoint) {
+  const hasRemoteUrl = base.startsWith('http://') || base.startsWith('https://');
+  if (_isDemoMode && !hasRemoteUrl && !isPriorityLiveEndpoint) {
     return await fallback();
   }
 
@@ -1335,6 +1336,12 @@ export async function submitAssessment(formData: FormData): Promise<CaseRecord> 
       body: formData
     },
     () => {
+      const base = getApiBase();
+      if (base.startsWith('http://') || base.startsWith('https://')) {
+        throw new Error(
+          `Backend at ${base} is temporarily unreachable or waking up from free-tier sleep. Wait ~30 seconds and retry.`
+        );
+      }
       throw new Error(
         'Live FastAPI forensic backend is offline. Connect your backend URL in Settings → Backend API Gateway to run real biometric matching, OCR, and multi-modal trust assessment (simulated scores disabled).'
       );
@@ -1652,6 +1659,12 @@ export async function analyzeMedia(
       body: formData
     },
     () => {
+      const base = getApiBase();
+      if (base.startsWith('http://') || base.startsWith('https://')) {
+        throw new Error(
+          `Backend at ${base} is temporarily unreachable or waking up from free-tier sleep. Wait ~30 seconds and retry.`
+        );
+      }
       throw new Error(
         'Live FastAPI forensic backend is offline. Connect your Render backend URL in Settings → Backend API Gateway to run real Gemini image/video/document analysis and server OCR.'
       );

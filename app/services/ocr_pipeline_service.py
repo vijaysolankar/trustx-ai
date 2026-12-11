@@ -14,6 +14,7 @@ missing extracted fields.
 import base64
 import io
 import logging
+import os
 import re
 import shutil
 import threading
@@ -119,8 +120,14 @@ class OcrPipelineService:
     def get_tesseract_bin(self) -> Optional[str]:
         return shutil.which("tesseract")
 
+    def _is_rapidocr_enabled(self) -> bool:
+        # RapidOCR ONNX keeps ~250MB in RSS; on memory-constrained production containers
+        # where Tesseract subprocess + Gemini Vision OCR are active, skip loading ONNX unless opted in.
+        default_flag = "false" if (settings.APP_ENV == "production" and bool(self.get_tesseract_bin())) else "true"
+        return os.getenv("ENABLE_RAPIDOCR", default_flag).lower() == "true"
+
     def _get_rapid_ocr(self):
-        if not HAS_RAPIDOCR or self._rapid_ocr_init_failed:
+        if not HAS_RAPIDOCR or self._rapid_ocr_init_failed or not self._is_rapidocr_enabled():
             return None
         if self._rapid_ocr_engine is not None:
             return self._rapid_ocr_engine
@@ -137,7 +144,7 @@ class OcrPipelineService:
     def get_status(self) -> Dict[str, Any]:
         tesseract_bin = self.get_tesseract_bin()
         tesseract_ready = bool(HAS_PYTESSERACT and tesseract_bin)
-        rapidocr_ready = bool(HAS_RAPIDOCR and self._get_rapid_ocr() is not None)
+        rapidocr_ready = bool(HAS_RAPIDOCR and self._is_rapidocr_enabled() and not self._rapid_ocr_init_failed)
         vision_ready = settings.is_cloud_vision_configured()
         gemini_ready = settings.is_gemini_configured()
         any_ready = tesseract_ready or rapidocr_ready or vision_ready or gemini_ready
@@ -180,8 +187,8 @@ class OcrPipelineService:
         if max_dim < 700:
             scale = min(2.4, 1100.0 / max(max_dim, 1))
             img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
-        elif max_dim > 2200:
-            scale = 2200.0 / max_dim
+        elif max_dim > 1600:
+            scale = 1600.0 / max_dim
             img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
         return img
 

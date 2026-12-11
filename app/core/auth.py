@@ -3,6 +3,7 @@ TrustX AI - FastAPI Authentication Dependencies
 Validates JWT Bearer tokens, resolves active officer identities, and enforces authorization.
 """
 
+import time
 from typing import Optional, Dict, Any
 import jwt
 from fastapi import Depends, HTTPException, status, Request
@@ -57,6 +58,12 @@ def verify_firebase_id_token(token: str) -> Optional[Dict[str, Any]]:
         if not uid:
             return None
         email = str(payload.get("email") or "").strip()
+        auth_ts = payload.get("auth_time") or payload.get("iat")
+        created_at = (
+            time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime(int(auth_ts)))
+            if auth_ts
+            else time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+        )
         return {
             "id": uid,
             "firebase_uid": uid,
@@ -66,6 +73,8 @@ def verify_firebase_id_token(token: str) -> Optional[Dict[str, Any]]:
             "badge_id": f"TX-{uid[:6].upper()}",
             "department": "Digital Trust Forensic Unit",
             "is_active": True,
+            "created_at": created_at,
+            "last_login": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
             "auth_provider": "firebase",
         }
     except Exception:

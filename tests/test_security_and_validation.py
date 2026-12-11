@@ -197,6 +197,9 @@ def test_firebase_uid_isolation_on_documents_and_cases(monkeypatch):
         "email": "alpha@example.org",
         "full_name": "Alpha Officer",
         "role": "Senior Trust Officer",
+        "badge_id": "TX-FIREBA",
+        "department": "Digital Trust Forensic Unit",
+        "created_at": "2026-12-11T00:00:00Z",
         "is_active": True,
         "auth_provider": "firebase",
     }
@@ -206,6 +209,9 @@ def test_firebase_uid_isolation_on_documents_and_cases(monkeypatch):
         "email": "beta@example.org",
         "full_name": "Beta Officer",
         "role": "Senior Trust Officer",
+        "badge_id": "TX-FIREBB",
+        "department": "Digital Trust Forensic Unit",
+        "created_at": "2026-12-11T00:00:00Z",
         "is_active": True,
         "auth_provider": "firebase",
     }
@@ -215,6 +221,11 @@ def test_firebase_uid_isolation_on_documents_and_cases(monkeypatch):
         "verify_firebase_id_token",
         lambda tok: user_a if tok == "tok-a" else (user_b if tok == "tok-b" else None),
     )
+
+    me_res = client.get("/api/auth/me", headers={"Authorization": "Bearer tok-a"})
+    assert me_res.status_code == 200
+    assert me_res.json()["email"] == "alpha@example.org"
+    assert me_res.json()["created_at"]
 
     img = Image.new("RGB", (200, 120), color=(245, 245, 245))
     buf = io.BytesIO()
