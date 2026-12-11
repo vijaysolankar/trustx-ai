@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   CheckCircle2
 } from 'lucide-react';
-import { loginUser } from '../../api';
+import { loginUser, isApplicantRole, logoutUser } from '../../api';
 import { AuthUser } from '../../types';
 
 export type PortalRole = 'applicant' | 'reviewer';
@@ -52,6 +52,21 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     try {
       const response = await loginUser(trimmedEmail, password, rememberMe);
+      const userRole = response?.user?.role;
+      if (selectedRole === 'reviewer' && isApplicantRole(userRole)) {
+        await logoutUser().catch(() => {});
+        setError(
+          'Access denied: This account is registered as an Applicant and cannot access the Officer/Reviewer Workstation. Select Applicant to sign in.'
+        );
+        return;
+      }
+      if (selectedRole === 'applicant' && userRole && !isApplicantRole(userRole)) {
+        await logoutUser().catch(() => {});
+        setError(
+          'Access denied: Officer/Reviewer accounts must sign in using the Reviewer portal role.'
+        );
+        return;
+      }
       onSuccess(response.user, selectedRole);
     } catch (err: any) {
       setError(err.message || 'Authentication failed. Please check your credentials.');

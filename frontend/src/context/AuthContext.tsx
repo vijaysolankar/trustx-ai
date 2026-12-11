@@ -18,10 +18,11 @@ export type AuthStatus = 'initializing' | 'authenticated' | 'unauthenticated' | 
 const DEFAULT_PROFILE: UserProfile = {
   name: '',
   email: '',
-  role: 'Senior Trust Officer',
+  role: 'Applicant',
   badgeId: '',
-  department: 'Digital Trust Forensic Unit',
-  lastLogin: ''
+  department: 'Applicant Self-Service Portal',
+  lastLogin: '',
+  tid: null
 };
 
 interface AuthContextValue {
@@ -44,15 +45,18 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function mapAuthUserToProfile(user: AuthUser): UserProfile {
+  const role = (user.role as UserProfile['role']) || 'Applicant';
+  const isApp = role.toLowerCase() === 'applicant';
   return {
-    name: user.full_name || user.email?.split('@')[0] || 'TrustX Officer',
+    name: user.full_name || user.email?.split('@')[0] || (isApp ? 'Applicant' : 'TrustX Officer'),
     email: user.email || '',
-    role: (user.role as UserProfile['role']) || 'Senior Trust Officer',
-    badgeId: user.badge_id || `TX-${(user.id || 'USER').slice(0, 6).toUpperCase()}`,
-    department: user.department || 'Digital Trust Forensic Unit',
+    role,
+    badgeId: user.badge_id || `${isApp ? 'APP' : 'TX'}-${(user.id || 'USER').slice(0, 6).toUpperCase()}`,
+    department: user.department || (isApp ? 'Applicant Self-Service Portal' : 'Digital Trust Forensic Unit'),
     lastLogin: user.last_login
       ? new Date(user.last_login).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : 'Active now'
+      : 'Active now',
+    tid: user.tid || null
   };
 }
 
@@ -74,7 +78,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const [profileLoading, setProfileLoading] = useState<boolean>(false);
   const [profileError, setProfileError] = useState<string | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile>(DEFAULT_PROFILE);
+  const [userProfile, setUserProfile] = useState<UserProfile>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem('trustx_user') : null;
+      if (raw) {
+        const parsed = JSON.parse(raw) as AuthUser;
+        if (parsed && typeof parsed === 'object' && parsed.role) {
+          return mapAuthUserToProfile(parsed);
+        }
+      }
+    } catch {
+      // Ignore malformed cached profile
+    }
+    return DEFAULT_PROFILE;
+  });
   const [rtdbConnected, setRtdbConnected] = useState<boolean>(false);
   const [activeUid, setActiveUid] = useState<string | null>(() => getActiveUid());
 
@@ -262,11 +279,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProfileError(null);
         setUserProfile((prev) => ({
           ...prev,
-          name: remoteProfile.full_name || prev.name || 'TrustX Officer',
+          name: remoteProfile.full_name || prev.name || 'TrustX User',
           email: remoteProfile.email || prev.email,
           role: (remoteProfile.role as UserProfile['role']) || prev.role,
           badgeId: remoteProfile.badge_id || prev.badgeId,
-          department: remoteProfile.department || prev.department
+          department: remoteProfile.department || prev.department,
+          tid: remoteProfile.tid ?? prev.tid ?? null
         }));
       }
     );

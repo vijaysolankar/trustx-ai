@@ -326,11 +326,20 @@ export interface ReportItem {
 export interface UserProfile {
   name: string;
   email: string;
-  role: 'Senior Trust Officer' | 'Forensic Investigator' | 'Compliance Auditor' | 'System Admin';
+  role:
+    | 'Applicant'
+    | 'Senior Trust Officer'
+    | 'Forensic Investigator'
+    | 'Forensics Specialist'
+    | 'Compliance Auditor'
+    | 'Analyst'
+    | 'System Admin'
+    | 'System Administrator';
   badgeId: string;
   avatarUrl?: string;
   department: string;
   lastLogin: string;
+  tid?: string | null;
 }
 
 export interface ToastMessage {
@@ -355,6 +364,7 @@ export interface AuthUser {
   created_at: string;
   is_active: boolean;
   last_login?: string | null;
+  tid?: string | null;
 }
 
 export interface TokenResponse {
@@ -755,4 +765,113 @@ export interface MediaReviewResponse {
   report_id: string;
   review_status: string;
   updated_report: MediaAnalysisReport;
+}
+
+// ==================== APPLICANT PORTAL, TID/TOKEN & CERTIFICATE TYPES ====================
+
+export type ApplicantVerificationStatus =
+  | 'Draft'
+  | 'Submitted'
+  | 'Under Review'
+  | 'Verification In Progress'
+  | 'Verified'
+  | 'Rejected'
+  | 'Action Required';
+
+export interface ApplicantVerificationRecord {
+  application_id: string;
+  case_id?: string | null;
+  tid?: string | null;
+  token_id?: string | null;
+  applicant_uid: string;
+  applicant_name: string;
+  applicant_email: string;
+  date_of_birth?: string | null;
+  gender?: string | null;
+  phone?: string | null;
+  nationality?: string | null;
+  credential_type: string;
+  document_number_masked: string;
+  consent_given: boolean;
+  consent_timestamp?: string | null;
+  status: ApplicantVerificationStatus;
+  document_verification_status: string;
+  selfie_liveness_status: string;
+  reviewer_status: string;
+  applicant_feedback?: string | null;
+  ocr_summary: {
+    document_authenticity_verdict?: string;
+    consistency_verdict?: string;
+    overall_field_match_rate?: number;
+    matched_fields?: number;
+    total_fields_checked?: number;
+    mismatched_fields?: number;
+    fields?: Record<string, { expected?: string; observed?: string | null; status?: string }>;
+    image_quality_verdict?: string;
+    ela_checked?: boolean;
+    tamper_indicator?: boolean;
+  };
+  consistency_checks: Array<{
+    field_name: string;
+    expected_value: string;
+    observed_value?: string | null;
+    match_status: string;
+    explanation: string;
+  }>;
+  document_filename?: string | null;
+  selfie_filename?: string | null;
+  certificate_id?: string | null;
+  certificate_eligible: boolean;
+  certificate_issued_at?: string | null;
+  certificate_hash?: string | null;
+  submitted_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  verified_at?: string | null;
+}
+
+export interface OfficerVerificationRecord extends ApplicantVerificationRecord {
+  internal_reviewer_notes?: string | null;
+  reviewed_by?: string | null;
+  forensic_summary?: {
+    digital_trust_score?: number;
+    risk_tier?: string;
+    tamper_risk_score?: number;
+    biometric_match_confidence?: number;
+    liveness_verdict?: string;
+    audit_hash?: string;
+  };
+}
+
+export interface PublicTokenVerificationResult {
+  valid: boolean;
+  status: string;
+  tid?: string | null;
+  token_id?: string | null;
+  certificate_id?: string | null;
+  verified_name?: string | null;
+  credential_type?: string | null;
+  verification_date?: string | null;
+  integrity_hash?: string | null;
+  issuer: string;
+  scope: string;
+  disclaimer: string;
+}
+
+export interface EmailOutboxItem {
+  email_id: string;
+  event_type: string;
+  recipient_email: string;
+  applicant_name: string;
+  tid?: string | null;
+  application_id?: string | null;
+  verification_status?: string | null;
+  subject: string;
+  html_body: string;
+  text_body: string;
+  delivery_status: string;
+  delivery_detail: string;
+  delivery_attempts?: number;
+  last_error?: string | null;
+  sent_at: string;
 }

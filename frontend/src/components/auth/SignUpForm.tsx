@@ -4,8 +4,10 @@ import { User, Mail, Lock, Eye, EyeOff, UserPlus, AlertCircle } from 'lucide-rea
 import { registerUser } from '../../api';
 import { AuthUser } from '../../types';
 
+import { PortalRole } from './LoginForm';
+
 interface SignUpFormProps {
-  onSuccess: (user: AuthUser) => void;
+  onSuccess: (user: AuthUser, portalRole?: PortalRole) => void;
   onNavigateToLogin: () => void;
 }
 
@@ -19,7 +21,7 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [role, setRole] = useState('Senior Trust Officer');
+  const [role, setRole] = useState('Applicant');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,7 +61,9 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
         role,
         terms_accepted: termsAccepted
       });
-      onSuccess(response.user);
+      const portalRole: PortalRole =
+        (response.user?.role || role).toLowerCase() === 'applicant' ? 'applicant' : 'reviewer';
+      onSuccess(response.user, portalRole);
     } catch (err: any) {
       setError(err.message || 'Registration failed. An account may already exist with this email.');
     } finally {
@@ -77,10 +81,12 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
     >
       <div className="mb-5 text-center sm:text-left">
         <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--tx-text)]">
-          Create Officer Account
+          {role === 'Applicant' ? 'Create Applicant Account' : 'Create Officer Account'}
         </h2>
         <p className="text-xs sm:text-sm text-[var(--tx-muted)] mt-1">
-          Register your credentials for authorized identity verification &amp; audit access.
+          {role === 'Applicant'
+            ? 'Register to submit your identity documents, complete liveness checks, and receive your TrustX ID.'
+            : 'Register your credentials for authorized identity verification & audit access.'}
         </p>
       </div>
 
@@ -99,7 +105,7 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <div>
           <label className="block text-xs font-bold text-[var(--tx-text)] mb-1" htmlFor="signup-name">
-            Full Name &amp; Officer Designation
+            {role === 'Applicant' ? 'Full Legal Name' : 'Full Name & Officer Designation'}
           </label>
           <div className="relative">
             <User className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -117,7 +123,7 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
 
         <div>
           <label className="block text-xs font-bold text-[var(--tx-text)] mb-1" htmlFor="signup-email">
-            Official Organization Email
+            {role === 'Applicant' ? 'Email Address' : 'Official Organization Email'}
           </label>
           <div className="relative">
             <Mail className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -136,7 +142,7 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
 
         <div>
           <label className="block text-xs font-bold text-[var(--tx-text)] mb-1" htmlFor="signup-role">
-            Assigned Operational Role
+            Account Type / Portal Role
           </label>
           <select
             id="signup-role"
@@ -144,10 +150,11 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
             onChange={(e) => setRole(e.target.value)}
             className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl glass-input focus:outline-none cursor-pointer"
           >
-            <option value="Senior Trust Officer">Senior Trust Officer</option>
-            <option value="Forensic Investigator">Forensic Investigator</option>
-            <option value="Compliance Auditor">Compliance Auditor</option>
-            <option value="Analyst">Trust &amp; Fraud Analyst</option>
+            <option value="Applicant">Applicant (Identity Verification Portal)</option>
+            <option value="Senior Trust Officer">Senior Trust Officer (Reviewer Portal)</option>
+            <option value="Forensic Investigator">Forensic Investigator (Reviewer Portal)</option>
+            <option value="Compliance Auditor">Compliance Auditor (Reviewer Portal)</option>
+            <option value="Analyst">Trust &amp; Fraud Analyst (Reviewer Portal)</option>
           </select>
         </div>
 
@@ -257,7 +264,7 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
       </form>
 
       <div className="mt-5 text-center text-xs text-[var(--tx-muted)]">
-        <span>Already have an officer account? </span>
+        <span>Already have an account? </span>
         <button
           type="button"
           onClick={onNavigateToLogin}

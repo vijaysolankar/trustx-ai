@@ -64,16 +64,36 @@ def verify_firebase_id_token(token: str) -> Optional[Dict[str, Any]]:
             if auth_ts
             else time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
         )
+        stored = user_store.get_by_firebase_uid(uid) or (user_store.get_by_email(email) if email else None)
+        claim_role = str(payload.get("role") or "").strip()
+        resolved_role = (
+            (stored.get("role") if stored else None)
+            or (claim_role if claim_role else "Applicant")
+        )
+        is_app = user_store.is_applicant_role(resolved_role)
         return {
             "id": uid,
             "firebase_uid": uid,
-            "email": email,
-            "full_name": str(payload.get("name") or (email.split("@")[0] if email else "TrustX User")),
-            "role": "Senior Trust Officer",
-            "badge_id": f"TX-{uid[:6].upper()}",
-            "department": "Digital Trust Forensic Unit",
-            "is_active": True,
-            "created_at": created_at,
+            "email": email or (stored.get("email") if stored else ""),
+            "full_name": str(
+                (stored.get("full_name") if stored else None)
+                or payload.get("name")
+                or (email.split("@")[0] if email else "TrustX User")
+            ),
+            "role": "Applicant" if is_app else resolved_role,
+            "badge_id": (
+                stored.get("badge_id")
+                if stored and stored.get("badge_id")
+                else (f"APP-{uid[:6].upper()}" if is_app else f"TX-{uid[:6].upper()}")
+            ),
+            "department": (
+                stored.get("department")
+                if stored and stored.get("department")
+                else ("Applicant Self-Service Portal" if is_app else "Digital Trust Forensic Unit")
+            ),
+            "tid": stored.get("tid") if stored else None,
+            "is_active": stored.get("is_active", True) if stored else True,
+            "created_at": (stored.get("created_at") if stored else None) or created_at,
             "last_login": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
             "auth_provider": "firebase",
         }
@@ -126,12 +146,100 @@ def get_optional_user(
         return None
     return _resolve_bearer_user(credentials.credentials)
 
+def require_authenticated_applicant(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
+) -> Dict[str, Any]:
+    """
+    Enforce an authenticated session for Applicant Portal endpoints.
+    Never falls back to demo officer accounts when unauthenticated.
+    """
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required. Please sign in to the Applicant Portal.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user = _resolve_bearer_user(credentials.credentials)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has expired or token is invalid. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+def require_authenticated_user_or_demo(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
+) -> Dict[str, Any]:
+    """
+    Accept any valid authenticated user (Applicant or Officer) for owner-scoped
+    analysis endpoints, rejecting invalid tokens with 401.
+    """
+    if credentials and credentials.credentials:
+        user = _resolve_bearer_user(credentials.credentials)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session has expired or token is invalid. Please sign in again.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return user
+
+    from app.core.config import settings
+    if settings.APP_ENV == "academic_demo":
+        demo_user = user_store.get_by_email("officer.chen@trustx.ai")
+        if demo_user:
+            return demo_user
+        return {
+            "id": "USR-ACHEN-9921",
+            "email": "officer.chen@trustx.ai",
+            "full_name": "Dr. Aria Chen",
+            "role": "Senior Trust Officer"
+        }
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def require_strict_officer(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
+) -> Dict[str, Any]:
+    """
+    Strictly require a real authenticated Officer/Reviewer credential without demo fallback.
+    Unauthenticated requests -> 401; Applicant or non-officer roles -> 403.
+    """
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required. Please sign in with your officer credentials.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user = _resolve_bearer_user(credentials.credentials)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has expired or token is invalid. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    role = (user.get("role") or "").lower()
+    if user_store.is_applicant_role(role) or not user_store.is_officer_role(role):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Access denied: Role '{user.get('role')}' is not authorized to access Officer/Reviewer resources.",
+        )
+    return user
+
+
 def require_authenticated_officer(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
 ) -> Dict[str, Any]:
     """
     Enforces that caller is authenticated and holds an authorized officer role.
-    Allowed roles: Senior Trust Officer, Forensics Specialist, Investigator, Compliance Officer, Admin.
+    Strictly blocks Applicant role with HTTP 403 Forbidden.
     """
     if credentials and credentials.credentials:
         user = _resolve_bearer_user(credentials.credentials)
@@ -142,11 +250,10 @@ def require_authenticated_officer(
                 headers={"WWW-Authenticate": "Bearer"},
             )
         role = (user.get("role") or "").lower()
-        valid_roles = ["officer", "specialist", "investigator", "analyst", "compliance", "admin", "auditor", "senior"]
-        if not any(r in role for r in valid_roles):
+        if user_store.is_applicant_role(role) or not user_store.is_officer_role(role):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Access denied: Role '{user.get('role')}' is not authorized to perform forensic officer actions."
+                detail=f"Access denied: Role '{user.get('role')}' is not authorized to access Officer/Reviewer resources."
             )
         return user
 

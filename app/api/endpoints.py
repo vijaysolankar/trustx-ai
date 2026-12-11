@@ -924,6 +924,65 @@ def submit_case_decision(
         reviewer_notes=request.reviewer_notes,
         override_reason=request.override_reason
     )
+
+    # Synchronize linked applicant verification record if present
+    from app.core.verification_store import verification_store
+    from app.models.schemas import ApplicantVerificationStatus
+    from app.services.email_service import email_service
+    linked = verification_store.get_by_case_id(case_id)
+    if linked:
+        mapped_status = {
+            ReviewAction.APPROVED: ApplicantVerificationStatus.VERIFIED,
+            ReviewAction.REJECTED: ApplicantVerificationStatus.REJECTED,
+            ReviewAction.REQUEST_ADDITIONAL_EVIDENCE: ApplicantVerificationStatus.ACTION_REQUIRED,
+            ReviewAction.ESCALATED: ApplicantVerificationStatus.UNDER_REVIEW,
+            ReviewAction.PENDING: ApplicantVerificationStatus.UNDER_REVIEW,
+        }.get(request.decision, ApplicantVerificationStatus.UNDER_REVIEW)
+        updated_verif = verification_store.update_officer_review(
+            application_id=linked["application_id"],
+            new_status=mapped_status,
+            reviewer_id=reviewer_id,
+            reviewer_name=reviewer_name,
+            applicant_feedback=(
+                request.reviewer_notes
+                if request.decision in (ReviewAction.REJECTED, ReviewAction.REQUEST_ADDITIONAL_EVIDENCE)
+                else None
+            ),
+            internal_reviewer_notes=request.reviewer_notes,
+            audit_block_hash=updated_case.assessment.audit_hash if updated_case else None,
+        )
+        if updated_verif and updated_verif.get("applicant_email"):
+            event_map = {
+                ApplicantVerificationStatus.VERIFIED: "verification_approved",
+                ApplicantVerificationStatus.REJECTED: "verification_rejected",
+                ApplicantVerificationStatus.ACTION_REQUIRED: "additional_info_required",
+            }
+            ev_type = event_map.get(mapped_status, "document_verification_update")
+            email_service.send_event_email(
+                event_type=ev_type,
+                recipient_email=updated_verif["applicant_email"],
+                applicant_name=updated_verif["applicant_name"],
+                applicant_uid=updated_verif["applicant_uid"],
+                tid=updated_verif.get("tid"),
+                application_id=updated_verif["application_id"],
+                verification_status=mapped_status.value,
+                instructions=updated_verif.get("applicant_feedback"),
+            )
+            if mapped_status == ApplicantVerificationStatus.VERIFIED and updated_verif.get("certificate_id"):
+                email_service.send_event_email(
+                    event_type="certificate_issued",
+                    recipient_email=updated_verif["applicant_email"],
+                    applicant_name=updated_verif["applicant_name"],
+                    applicant_uid=updated_verif["applicant_uid"],
+                    tid=updated_verif.get("tid"),
+                    application_id=updated_verif["application_id"],
+                    verification_status="Verified",
+                    extra_details={
+                        "Certificate ID": updated_verif.get("certificate_id") or "",
+                        "Verification Token": updated_verif.get("token_id") or "",
+                    },
+                )
+
     return updated_case
 
 @router.get("/audit/chain", response_model=List[AuditBlock])
@@ -1332,7 +1391,7 @@ def register(req: UserRegisterRequest, request: Request):
             email=req.email,
             plain_password=req.password,
             full_name=req.full_name,
-            role=req.role or "Senior Trust Officer"
+            role=req.role or "Applicant"
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -1349,6 +1408,17 @@ def register(req: UserRegisterRequest, request: Request):
         case_id=user["id"],
         payload={"email": user["email"], "role": user["role"]},
         details={"ip": client_ip}
+    )
+
+    from app.services.email_service import email_service
+    email_service.send_event_email(
+        event_type="account_registration",
+        recipient_email=user["email"],
+        applicant_name=user["full_name"],
+        applicant_uid=user["id"],
+        tid=user.get("tid"),
+        verification_status="Registered",
+        extra_details={"Portal Role": user["role"], "Account ID": user["badge_id"]},
     )
 
     return TokenResponse(

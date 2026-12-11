@@ -5,7 +5,8 @@ import {
   fetchCases,
   fetchDashboardSummary,
   updateConfig,
-  submitCaseDecision
+  submitCaseDecision,
+  isApplicantRole
 } from './api';
 import {
   getActiveUid,
@@ -52,8 +53,11 @@ import {
   ComplianceSecurity
 } from './components/dashboard';
 
-// Case Management
-import { CaseTable, CaseDetailModal } from './components/cases';
+// Case Management & Applicant Submissions Review
+import { CaseTable, CaseDetailModal, OfficerVerificationsPanel } from './components/cases';
+
+// Dedicated Applicant Portal & Public Token Verification
+import { ApplicantPortal, PublicVerifyView } from './components/applicant';
 
 // Verification & Identity
 import { VerificationForm, DigiLockerModal } from './components/verification';
@@ -197,12 +201,24 @@ function AppShell() {
   const [customAlerts, setCustomAlerts] = useState<AlertItem[]>([]);
   const [dismissedAlertIds, setDismissedAlertIds] = useState<Set<string>>(new Set());
   const alerts: AlertItem[] = useMemo(() => {
-    const derived: AlertItem[] = [...customAlerts];
+    const seenIds = new Set<string>();
+    const seenKeys = new Set<string>();
+    const result: AlertItem[] = [];
+    const pushUnique = (item: AlertItem) => {
+      if (dismissedAlertIds.has(item.id) || seenIds.has(item.id)) return;
+      const key = `${item.type}:${item.title}:${item.caseId || item.message}`;
+      if (seenKeys.has(key)) return;
+      seenIds.add(item.id);
+      seenKeys.add(key);
+      result.push(item);
+    };
+
+    for (const a of customAlerts) pushUnique(a);
     for (const c of cases.slice(0, 8)) {
       const score = c.assessment?.digital_trust_score ?? 0;
       const tier = c.assessment?.risk_tier;
       if (c.status === 'REJECTED' || tier === 'CRITICAL_ANOMALY' || tier === 'HIGH_RISK_FLAG') {
-        derived.push({
+        pushUnique({
           id: `live-alert-${c.case_id}`,
           type: 'critical',
           title: 'High-Risk Document / Identity Anomaly',
@@ -211,7 +227,7 @@ function AppShell() {
           caseId: c.case_id
         });
       } else if (c.status === 'APPROVED') {
-        derived.push({
+        pushUnique({
           id: `live-alert-${c.case_id}`,
           type: 'success',
           title: 'Verification Successfully Certified',
@@ -222,7 +238,7 @@ function AppShell() {
       }
     }
     if (health) {
-      derived.push({
+      pushUnique({
         id: 'live-gateway-digilocker',
         type: 'info',
         title: 'DigiLocker Gateway Synced',
@@ -230,12 +246,14 @@ function AppShell() {
         timestamp: 'Live'
       });
     }
-    return derived.filter((a) => !dismissedAlertIds.has(a.id));
+    return result;
   }, [cases, health, customAlerts, dismissedAlertIds]);
 
-  // Real-time Firestore cases + RTDB notifications & user settings subscriptions
+  // Real-time Firestore cases + RTDB notifications & user settings subscriptions (Officer portal)
+  const isApplicant = isApplicantRole(userProfile.role);
+
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || isApplicant) return;
 
     const uid = getActiveUid() || activeUid;
     if (!uid) return;
@@ -280,7 +298,41 @@ function AppShell() {
         console.warn('[Realtime] Listener cleanup error:', err);
       }
     };
-  }, [isAuthenticated, activeUid]);
+  }, [isAuthenticated, isApplicant, activeUid]);
+
+  // Public verification route state (/verify or ?token=...)
+  const [publicVerifyToken, setPublicVerifyToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const path = window.location.pathname || '';
+    const params = new URLSearchParams(window.location.search || '');
+    if (path.startsWith('/verify')) {
+      const pathSeg = path.replace(/^\/verify\/?/, '').trim();
+      return params.get('token') || params.get('id') || params.get('tid') || pathSeg || '';
+    }
+    return null;
+  });
+
+  // Enforce role-based URL path separation between Applicant Portal and Officer Portal
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isAuthenticated || publicVerifyToken !== null) return;
+    const path = window.location.pathname || '/';
+    if (isApplicant) {
+      if (path.startsWith('/officer')) {
+        addToast('error', 'Access Denied', 'Applicant accounts cannot access Officer/Reviewer pages.');
+      }
+      if (!path.startsWith('/applicant')) {
+        try {
+          window.history.replaceState(window.history.state, '', '/applicant');
+        } catch {}
+      }
+    } else if (!isApplicant && userProfile.role) {
+      if (path.startsWith('/applicant')) {
+        try {
+          window.history.replaceState(window.history.state, '', '/officer');
+        } catch {}
+      }
+    }
+  }, [isAuthenticated, isApplicant, userProfile.role, publicVerifyToken]);
 
   // Ref for primary scrollable container (called unconditionally at top level)
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -296,12 +348,12 @@ function AppShell() {
       lastAuthedLoadRef.current = null;
       return;
     }
-    const uidKey = activeUid || 'authenticated';
+    const uidKey = `${isApplicant ? 'applicant' : 'officer'}:${activeUid || 'authenticated'}`;
     if (lastAuthedLoadRef.current !== uidKey) {
       lastAuthedLoadRef.current = uidKey;
-      loadInitialData();
+      void loadPortalData(true, userProfile.role);
     }
-  }, [isAuthenticated, activeUid]);
+  }, [isAuthenticated, isApplicant, activeUid, userProfile.role]);
 
   // Automatically scroll to top on route / tab change (called unconditionally at top level)
   useEffect(() => {
@@ -312,13 +364,17 @@ function AppShell() {
 
   const handleAuthSuccess = (user: AuthUser, portalRole?: 'applicant' | 'reviewer') => {
     completeAuthSession(user);
-    if (portalRole === 'applicant') {
-      setActiveTab('intake');
-      setMobileTab('intake');
-      setNavHistory(['overview', 'intake']);
+    const userIsApplicant =
+      portalRole === 'applicant' || (user.role || '').toLowerCase() === 'applicant';
+    const nextUidKey = `${userIsApplicant ? 'applicant' : 'officer'}:${user.id || 'authenticated'}`;
+    lastAuthedLoadRef.current = nextUidKey;
+    if (!userIsApplicant) {
+      setActiveTab('overview');
+      setMobileTab('overview');
+      setNavHistory(['overview']);
     }
-    addToast('success', 'Authentication Successful', `Welcome, ${user.full_name}. Forensic session verified.`);
-    loadInitialData();
+    addToast('success', 'Authentication Successful', `Welcome, ${user.full_name}. Session verified.`);
+    void loadPortalData(true, user.role);
   };
 
   const handleLogout = async () => {
@@ -335,17 +391,44 @@ function AppShell() {
   };
 
   const addToast = (type: ToastMessage['type'], title: string, message: string) => {
-    const id = `toast-${Date.now()}-${Math.random()}`;
-    setToasts((prev) => [...prev, { id, type, title, message }]);
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setToasts((prev) => {
+      const isDuplicate = prev.some(
+        (t) => t.type === type && t.title === title && t.message === message
+      );
+      if (isDuplicate) {
+        return prev;
+      }
+      return [...prev, { id, type, title, message }];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
   };
 
-  const loadInitialData = async () => {
+  const loadPortalData = async (authOverride?: boolean, roleOverride?: string) => {
+    const effectiveAuth = authOverride ?? isAuthenticated;
+    const effectiveRole = roleOverride ?? userProfile.role;
+    const effectiveApplicant =
+      effectiveRole.trim().toLowerCase() === 'applicant';
+
     setLoading(true);
     setBackendError(null);
     try {
+      if (!effectiveAuth || effectiveApplicant) {
+        const h = await fetchHealth().catch((err) => {
+          setBackendError(err.message || 'Unable to connect to TrustX AI backend');
+          return null;
+        });
+        setHealth(h);
+        if (effectiveApplicant) {
+          setCases([]);
+          setConfig(null);
+          setDashboardSummary(null);
+        }
+        return;
+      }
+
       const [h, c, cs, dash] = await Promise.all([
         fetchHealth().catch((err) => {
           setBackendError(err.message || 'Unable to connect to TrustX AI backend');
@@ -364,6 +447,10 @@ function AppShell() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadInitialData = async () => {
+    await loadPortalData();
   };
 
   const handleRefreshCases = async () => {
@@ -843,7 +930,7 @@ function AppShell() {
   const avgTrustScore =
     cases.length > 0
       ? (cases.reduce((acc, c) => acc + (c.assessment?.digital_trust_score || 0), 0) / cases.length).toFixed(1)
-      : '91.4';
+      : '0.0';
 
   // Filtered cases for search in header
   const displayCases = searchQuery.trim()
@@ -864,6 +951,23 @@ function AppShell() {
     month: 'short',
     day: 'numeric'
   });
+
+  // Public token / certificate verification endpoint view (/verify?token=...&tid=...)
+  if (publicVerifyToken !== null) {
+    return (
+      <PublicVerifyView
+        initialToken={publicVerifyToken}
+        onBackToLogin={() => {
+          setPublicVerifyToken(null);
+          if (typeof window !== 'undefined') {
+            try {
+              window.history.replaceState(window.history.state, '', isAuthenticated ? (isApplicant ? '/applicant' : '/officer') : '/');
+            } catch {}
+          }
+        }}
+      />
+    );
+  }
 
   // Render Loading Splash during session verification
   if (authChecking) {
@@ -944,7 +1048,22 @@ function AppShell() {
     );
   }
 
-  // Authenticated Workstation Render
+  // Dedicated Applicant Portal (strictly isolated from Officer/Reviewer records)
+  if (isApplicant) {
+    return (
+      <ApplicantPortal
+        userProfile={userProfile}
+        activeUid={activeUid}
+        health={health}
+        toasts={toasts}
+        onDismissToast={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        onNotify={addToast}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  // Authenticated Officer / Reviewer Workstation Render
   return (
     <div className="h-[100dvh] w-full relative bg-transparent text-[var(--tx-text)] flex flex-col selection:bg-[var(--tx-cta)] selection:text-[var(--tx-cta-text)] font-sans overflow-hidden transition-colors duration-200">
       <AmbientBackground />
@@ -1073,7 +1192,9 @@ function AppShell() {
                         <span className="text-[11px] text-[var(--tx-cta)] font-bold">/ 100</span>
                       </div>
                       <span className="inline-block mt-1 px-2 py-0.5 rounded-md text-[9px] font-bold bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
-                        Low Risk • High Assurance
+                        {cases.length > 0
+                          ? `${cases.length} Verified Queue Record${cases.length === 1 ? '' : 's'}`
+                          : 'No verification records found'}
                       </span>
                     </div>
 
@@ -1246,12 +1367,18 @@ function AppShell() {
               )}
 
               {mobileTab === 'cases' && (
-                <CaseTable
-                  cases={displayCases}
-                  onSelectCase={openCaseDetail}
-                  onRefresh={handleRefreshCases}
-                  isRefreshing={isRefreshing}
-                />
+                <div className="space-y-4">
+                  <OfficerVerificationsPanel
+                    onNotify={addToast}
+                    onUpdated={handleRefreshCases}
+                  />
+                  <CaseTable
+                    cases={displayCases}
+                    onSelectCase={openCaseDetail}
+                    onRefresh={handleRefreshCases}
+                    isRefreshing={isRefreshing}
+                  />
+                </div>
               )}
 
               {mobileTab === 'ai-engine' && (
@@ -1409,7 +1536,9 @@ function AppShell() {
                           <span className="text-[11px] text-[var(--tx-cta)] font-bold">/ 100</span>
                         </div>
                         <span className="inline-block mt-1 px-2 py-0.5 rounded-md text-[9px] font-bold bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
-                          Low Risk • High Assurance
+                          {cases.length > 0
+                            ? `${cases.length} Verified Queue Record${cases.length === 1 ? '' : 's'}`
+                            : 'No verification records found'}
                         </span>
                       </div>
 
@@ -1594,7 +1723,6 @@ function AppShell() {
                           value={totalCount}
                           subtitle="Authenticated identity transactions"
                           type="total"
-                          trend={{ value: '+12.5%', isPositive: true }}
                           onClick={() => navigateToTab('cases')}
                         />
                         <MetricCard
@@ -1602,7 +1730,6 @@ function AppShell() {
                           value={pendingCount}
                           subtitle="Awaiting officer authorization"
                           type="pending"
-                          trend={{ value: 'Active queue', isPositive: false }}
                           onClick={() => navigateToTab('cases')}
                         />
                         <MetricCard
@@ -1610,7 +1737,6 @@ function AppShell() {
                           value={approvedCount}
                           subtitle="Passed anti-spoofing threshold"
                           type="verified"
-                          trend={{ value: '+98.4%', isPositive: true }}
                           onClick={() => navigateToTab('cases')}
                         />
                         <MetricCard
@@ -1618,7 +1744,6 @@ function AppShell() {
                           value={flaggedCount}
                           subtitle="Spoofs, ELA divergence, synthetics"
                           type="flagged"
-                          trend={{ value: '-3.2%', isPositive: true }}
                           onClick={() => navigateToTab('cases')}
                         />
                       </div>
@@ -1726,12 +1851,18 @@ function AppShell() {
 
               {/* TAB: CASE QUEUE */}
               {activeTab === 'cases' && (
-                <CaseTable
-                  cases={displayCases}
-                  onSelectCase={openCaseDetail}
-                  onRefresh={handleRefreshCases}
-                  isRefreshing={isRefreshing}
-                />
+                <div className="space-y-6">
+                  <OfficerVerificationsPanel
+                    onNotify={addToast}
+                    onUpdated={handleRefreshCases}
+                  />
+                  <CaseTable
+                    cases={displayCases}
+                    onSelectCase={openCaseDetail}
+                    onRefresh={handleRefreshCases}
+                    isRefreshing={isRefreshing}
+                  />
+                </div>
               )}
 
               {/* TAB: AI FORENSICS ENGINE */}
@@ -1838,15 +1969,19 @@ function AppShell() {
         />
       )}
 
-      {/* DigiLocker Simulation Modal */}
+      {/* DigiLocker Verification Modal */}
       <DigiLockerModal
         isOpen={isDigiLockerOpen}
         onClose={closeDigiLocker}
         onVerified={(res: any) => {
+          const matchStr =
+            typeof res?.aadhaar_match_confidence === 'number'
+              ? ` • Match: ${res.aadhaar_match_confidence}%`
+              : '';
           addToast(
             res?.verification_status === 'VERIFIED' ? 'success' : 'error',
             'DigiLocker Result',
-            `Status: ${res?.verification_status || 'COMPLETED'} • Match: ${res?.aadhaar_match_confidence || 98.5}%`
+            `Status: ${res?.verification_status || 'COMPLETED'}${matchStr}`
           );
         }}
       />

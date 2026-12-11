@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.app_check import verify_app_check_token
 from app.api.endpoints import router as api_router
 from app.api.media_endpoints import router as media_router, analysis_router
+from app.api.portal_endpoints import portal_router
 from app.engines.audit_chain import audit_chain
 from app.synthetic.dataset_generator import dataset_generator
 
@@ -57,6 +58,7 @@ async def firebase_app_check_middleware(request: Request, call_next):
         and request.method != "OPTIONS"
         and (path.startswith("/api/") or path.startswith("/media/"))
         and path not in exempt_paths
+        and not path.startswith("/api/verify/")
     ):
         token = request.headers.get("X-Firebase-AppCheck")
         result = verify_app_check_token(token)
@@ -88,6 +90,7 @@ app.mount(
 
 # Include primary API router (/api/...)
 app.include_router(api_router)
+app.include_router(portal_router)
 # Include media & unified analysis routers under both /api/... and direct mount paths
 app.include_router(media_router)
 app.include_router(analysis_router, prefix="/api")

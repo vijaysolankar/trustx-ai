@@ -166,6 +166,21 @@ class Settings(BaseModel):
         "https://firebaseappcheck.googleapis.com/v1/jwks"
     )
 
+    # Public Portal & Free SMTP Email Configuration (Zero paid email integrations)
+    PUBLIC_APP_URL: str = os.getenv("PUBLIC_APP_URL", "https://trustx-ai.web.app")
+    SMTP_HOST: Optional[str] = os.getenv("SMTP_HOST", None)
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USERNAME: Optional[str] = os.getenv("SMTP_USERNAME", None)
+    SMTP_PASSWORD: Optional[str] = Field(default=os.getenv("SMTP_PASSWORD", None), repr=False)
+    SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "noreply@trustx-ai.org")
+    SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "TrustX AI Verification Authority")
+    SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+    SUPPORT_CONTACT_EMAIL: str = os.getenv("SUPPORT_CONTACT_EMAIL", "vijaysolankar.ce@gmail.com")
+
+    def is_smtp_configured(self) -> bool:
+        """Check whether an SMTP server is configured for outbound transactional emails."""
+        return bool((os.getenv("SMTP_HOST") or self.SMTP_HOST or "").strip())
+
     def is_digilocker_configured(self) -> bool:
         """Check if production/sandbox DigiLocker API credentials are configured."""
         return bool(self.DIGILOCKER_CLIENT_ID and self.DIGILOCKER_CLIENT_SECRET)

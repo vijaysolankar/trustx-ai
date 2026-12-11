@@ -323,7 +323,7 @@ export async function fetchUserProfileFromFirestore(uid: string): Promise<{
 
 export async function ensureUserProfileDocument(
   fbUser: { uid: string; email?: string | null; displayName?: string | null },
-  fallback?: { full_name?: string; role?: string; badge_id?: string; department?: string }
+  fallback?: { full_name?: string; role?: string; badge_id?: string; department?: string; tid?: string | null }
 ): Promise<{ profile: Record<string, any> | null; error?: string }> {
   const existing = await fetchUserProfileFromFirestore(fbUser.uid);
   if (existing.profile) {
@@ -341,14 +341,17 @@ export async function ensureUserProfileDocument(
     fbUser.displayName ||
     email.split('@')[0].replace(/[-_.]+/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()) ||
     'TrustX User';
+  const resolvedRole = fallback?.role || 'Applicant';
+  const isApp = resolvedRole.toLowerCase() === 'applicant';
 
   const syncRes = await syncUserProfileToFirestore({
     id: fbUser.uid,
     email,
     full_name: derivedName,
-    role: fallback?.role || 'Senior Trust Officer',
-    badge_id: fallback?.badge_id || `TX-${fbUser.uid.slice(0, 6).toUpperCase()}`,
-    department: fallback?.department || 'Digital Trust Forensic Unit',
+    role: resolvedRole,
+    badge_id: fallback?.badge_id || (isApp ? `APP-${fbUser.uid.slice(0, 6).toUpperCase()}` : `TX-${fbUser.uid.slice(0, 6).toUpperCase()}`),
+    department: fallback?.department || (isApp ? 'Applicant Self-Service Portal' : 'Digital Trust Forensic Unit'),
+    tid: fallback?.tid || null,
     isUpdate: false
   });
   if (!syncRes.success) {
@@ -361,9 +364,10 @@ export async function ensureUserProfileDocument(
       owner_uid: fbUser.uid,
       email,
       full_name: derivedName,
-      role: fallback?.role || 'Senior Trust Officer',
-      badge_id: fallback?.badge_id || `TX-${fbUser.uid.slice(0, 6).toUpperCase()}`,
-      department: fallback?.department || 'Digital Trust Forensic Unit'
+      role: resolvedRole,
+      badge_id: fallback?.badge_id || (isApp ? `APP-${fbUser.uid.slice(0, 6).toUpperCase()}` : `TX-${fbUser.uid.slice(0, 6).toUpperCase()}`),
+      department: fallback?.department || (isApp ? 'Applicant Self-Service Portal' : 'Digital Trust Forensic Unit'),
+      tid: fallback?.tid || null
     }
   };
 }
@@ -375,6 +379,7 @@ export async function syncUserProfileToFirestore(userData: {
   role?: string;
   badge_id?: string;
   department?: string;
+  tid?: string | null;
   isUpdate?: boolean;
 }) {
   const uid = authInstance?.currentUser?.uid || userData.id;
@@ -383,18 +388,23 @@ export async function syncUserProfileToFirestore(userData: {
   }
   try {
     const userRef = doc(db, 'users', uid);
+    const resolvedRole = String(userData.role || 'Applicant').slice(0, 64);
+    const isApp = resolvedRole.toLowerCase() === 'applicant';
     const payload: Record<string, any> = {
       email: String(userData.email).slice(0, 200),
       full_name: String(userData.full_name || 'TrustX User').slice(0, 120),
-      badge_id: String(userData.badge_id || `TX-${uid.slice(0, 6).toUpperCase()}`).slice(0, 40),
-      department: String(userData.department || 'Digital Trust Forensic Unit').slice(0, 120),
+      badge_id: String(userData.badge_id || (isApp ? `APP-${uid.slice(0, 6).toUpperCase()}` : `TX-${uid.slice(0, 6).toUpperCase()}`)).slice(0, 40),
+      department: String(userData.department || (isApp ? 'Applicant Self-Service Portal' : 'Digital Trust Forensic Unit')).slice(0, 120),
       updatedAt: serverTimestamp()
     };
+    if (userData.tid) {
+      payload.tid = String(userData.tid).slice(0, 64);
+    }
     if (!userData.isUpdate) {
       payload.id = uid;
       payload.uid = uid;
       payload.owner_uid = uid;
-      payload.role = String(userData.role || 'Senior Trust Officer').slice(0, 64);
+      payload.role = resolvedRole;
     }
     await setDoc(userRef, payload, { merge: true });
     return { success: true, id: uid };
@@ -1671,6 +1681,104 @@ export async function testFirebaseAuthConnectivity(probeEmail?: string): Promise
       error: err?.message || 'Firebase Auth API check failed.'
     };
   }
+}
+
+// ==================== VERIFICATION PORTAL FIRESTORE HELPERS ====================
+
+export async function syncVerificationToFirestore(record: Record<string, any>, ownerUid?: string) {
+  if (!record?.application_id) return { success: false, error: 'Missing application_id' };
+  const uid = ownerUid || record.applicant_uid || getActiveUid();
+  if (!uid) return { success: false, error: 'Authentication required.' };
+  try {
+    const ref = doc(db, 'verifications', record.application_id);
+    await setDoc(
+      ref,
+      {
+        ...record,
+        owner_uid: uid,
+        cloudSyncedAt: serverTimestamp()
+      },
+      { merge: true }
+    );
+    return { success: true, application_id: record.application_id };
+  } catch (error: any) {
+    return { success: false, error: error?.message || 'Verification Firestore sync failed' };
+  }
+}
+
+export async function syncPublicVerificationToFirestore(record: Record<string, any>) {
+  if (!record?.token_id) return { success: false, error: 'Missing token_id' };
+  try {
+    const ref = doc(db, 'public_verifications', record.token_id);
+    await setDoc(
+      ref,
+      {
+        token_id: String(record.token_id),
+        tid: record.tid ? String(record.tid) : null,
+        certificate_id: record.certificate_id ? String(record.certificate_id) : null,
+        verified_name: record.status === 'Verified' ? String(record.applicant_name || '') : null,
+        credential_type: record.credential_type ? String(record.credential_type) : null,
+        status: String(record.status || 'Under Review'),
+        issued_at: record.certificate_issued_at || record.verified_at || record.updated_at || null,
+        integrity_hash: record.certificate_hash ? String(record.certificate_hash) : null,
+        scope: 'Document OCR, Biometric Liveness & Authorized Officer Review',
+        revoked: record.status === 'Rejected',
+        updatedAt: serverTimestamp()
+      },
+      { merge: true }
+    );
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error?.message || 'Public verification sync failed' };
+  }
+}
+
+export async function lookupPublicVerificationInFirestore(tokenId: string) {
+  if (!tokenId) return null;
+  try {
+    const snap = await getDoc(doc(db, 'public_verifications', tokenId.trim()));
+    return snap.exists() ? snap.data() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeToApplicantVerifications(
+  uid: string,
+  onData: (items: Record<string, any>[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!uid) return () => {};
+  const q = query(collection(db, 'verifications'), where('owner_uid', '==', uid), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data());
+      items.sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
+      onData(items);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export function subscribeToOfficerVerifications(
+  onData: (items: Record<string, any>[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'verifications'), where('status', '!=', 'Draft'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data());
+      items.sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
+      onData(items);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
 }
 
 export default app;

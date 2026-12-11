@@ -329,7 +329,7 @@ class UserRegisterRequest(BaseModel):
     email: str
     password: str
     full_name: str
-    role: Optional[str] = "Senior Trust Officer"
+    role: Optional[str] = "Applicant"
     terms_accepted: bool = False
 
 class UserLoginRequest(BaseModel):
@@ -347,6 +347,11 @@ class UserResponse(BaseModel):
     created_at: str
     is_active: bool = True
     last_login: Optional[str] = None
+    tid: Optional[str] = None
+
+class FirebaseSyncRequest(BaseModel):
+    full_name: Optional[str] = None
+    role: Optional[str] = "Applicant"
 
 class TokenResponse(BaseModel):
     access_token: str
@@ -614,6 +619,117 @@ class MediaReviewResponse(BaseModel):
     report_id: str
     review_status: str
     updated_report: MediaAnalysisReport
+
+
+# ==================== APPLICANT PORTAL, TID/TOKEN & CERTIFICATE SCHEMAS ====================
+
+class ApplicantVerificationStatus(str, Enum):
+    DRAFT = "Draft"
+    SUBMITTED = "Submitted"
+    UNDER_REVIEW = "Under Review"
+    VERIFICATION_IN_PROGRESS = "Verification In Progress"
+    VERIFIED = "Verified"
+    REJECTED = "Rejected"
+    ACTION_REQUIRED = "Action Required"
+
+
+class VerificationDraftRequest(BaseModel):
+    application_id: Optional[str] = None
+    applicant_name: str
+    date_of_birth: Optional[str] = None
+    gender: Optional[str] = None
+    phone: Optional[str] = None
+    nationality: Optional[str] = None
+    credential_type: str = "Aadhaar Card"
+    document_number: str
+    consent_given: bool = False
+
+
+class VerificationReviewUpdateRequest(BaseModel):
+    status: ApplicantVerificationStatus
+    applicant_feedback: Optional[str] = None
+    internal_reviewer_notes: Optional[str] = None
+
+
+class ApplicantVerificationPublicView(BaseModel):
+    """Applicant-safe view: excludes internal reviewer notes, reviewer IDs, and internal fraud heuristics."""
+    application_id: str
+    case_id: Optional[str] = None
+    tid: Optional[str] = None
+    token_id: Optional[str] = None
+    applicant_uid: str
+    applicant_name: str
+    applicant_email: str
+    date_of_birth: Optional[str] = None
+    gender: Optional[str] = None
+    phone: Optional[str] = None
+    nationality: Optional[str] = None
+    credential_type: str
+    document_number_masked: str
+    consent_given: bool
+    consent_timestamp: Optional[str] = None
+    status: ApplicantVerificationStatus
+    document_verification_status: str
+    selfie_liveness_status: str
+    reviewer_status: str
+    applicant_feedback: Optional[str] = None
+    ocr_summary: Dict[str, Any] = Field(default_factory=dict)
+    consistency_checks: List[Dict[str, Any]] = Field(default_factory=list)
+    document_filename: Optional[str] = None
+    selfie_filename: Optional[str] = None
+    certificate_id: Optional[str] = None
+    certificate_eligible: bool = False
+    certificate_issued_at: Optional[str] = None
+    certificate_hash: Optional[str] = None
+    submitted_at: Optional[str] = None
+    created_at: str
+    updated_at: str
+    verified_at: Optional[str] = None
+
+
+class OfficerVerificationView(ApplicantVerificationPublicView):
+    """Full officer-only view including internal reviewer notes, case assessment link, and forensic summary."""
+    internal_reviewer_notes: Optional[str] = None
+    reviewed_by: Optional[str] = None
+    forensic_summary: Dict[str, Any] = Field(default_factory=dict)
+
+
+class CertificateRecord(BaseModel):
+    certificate_id: str
+    application_id: str
+    tid: str
+    token_id: str
+    applicant_uid: str
+    verified_name: str
+    credential_type: str
+    verification_result: str = "VERIFIED"
+    verification_scope: str
+    issued_at: str
+    issued_by: str
+    issuing_authority: str = "TrustX AI – Digital Identity Verification Authority"
+    integrity_hash: str
+    audit_block_hash: Optional[str] = None
+    revoked: bool = False
+
+
+class PublicTokenVerificationResponse(BaseModel):
+    valid: bool
+    status: str
+    tid: Optional[str] = None
+    token_id: Optional[str] = None
+    certificate_id: Optional[str] = None
+    verified_name: Optional[str] = None
+    credential_type: Optional[str] = None
+    verification_date: Optional[str] = None
+    integrity_hash: Optional[str] = None
+    issuer: str = "TrustX AI – Digital Identity Verification Authority"
+    scope: str = "Document OCR, Biometric Liveness, and Authorized Officer Approval"
+    disclaimer: str = (
+        "Verification Scope Disclaimer: This TrustX AI verification record confirms that the holder's submitted "
+        "identity credential and live biometric portrait passed multi-modal forensic, consistency, and authorized "
+        "officer review checks as of the verification date. It does not replace statutory government registries."
+    )
+
 
 
 

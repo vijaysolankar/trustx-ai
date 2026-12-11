@@ -207,16 +207,38 @@ class UserStore:
         with self._lock:
             users = self._read_users()
             for u in users:
-                if u.get("id") == user_id:
+                if u.get("id") == user_id or u.get("firebase_uid") == user_id:
                     return u
             return None
+
+    def get_by_firebase_uid(self, firebase_uid: str) -> Optional[Dict[str, Any]]:
+        if not firebase_uid:
+            return None
+        with self._lock:
+            users = self._read_users()
+            for u in users:
+                if u.get("firebase_uid") == firebase_uid or u.get("id") == firebase_uid:
+                    return u
+            return None
+
+    @staticmethod
+    def is_applicant_role(role: Optional[str]) -> bool:
+        return (role or "").strip().lower() == "applicant"
+
+    @staticmethod
+    def is_officer_role(role: Optional[str]) -> bool:
+        r = (role or "").strip().lower()
+        if not r or r == "applicant":
+            return False
+        valid_roles = ["officer", "specialist", "investigator", "analyst", "compliance", "admin", "administrator", "director", "auditor", "senior"]
+        return any(k in r for k in valid_roles)
 
     def create_user(
         self,
         email: str,
         plain_password: str,
         full_name: str,
-        role: str = "Senior Trust Officer"
+        role: str = "Applicant"
     ) -> Dict[str, Any]:
         with self._lock:
             users = self._read_users()
@@ -224,16 +246,20 @@ class UserStore:
             if any(u.get("email", "").lower() == clean_email for u in users):
                 raise ValueError("An account with this email address already exists.")
 
+            clean_role = (role or "Applicant").strip()
+            is_app = self.is_applicant_role(clean_role)
             user_id = f"USR-{uuid.uuid4().hex[:8].upper()}"
-            badge_id = f"AUTH-{uuid.uuid4().hex[:4].upper()}"
+            badge_id = f"APP-{uuid.uuid4().hex[:6].upper()}" if is_app else f"AUTH-{uuid.uuid4().hex[:4].upper()}"
+            department = "Applicant Self-Service Portal" if is_app else "Digital Trust Forensic Unit"
             new_user = {
                 "id": user_id,
                 "email": clean_email,
                 "password_hash": self.hash_password(plain_password),
                 "full_name": full_name.strip(),
-                "role": role,
+                "role": "Applicant" if is_app else clean_role,
                 "badge_id": badge_id,
-                "department": "Digital Trust Forensic Unit",
+                "department": department,
+                "tid": None,
                 "is_active": True,
                 "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
                 "last_login": None
@@ -241,6 +267,79 @@ class UserStore:
             users.append(new_user)
             self._write_users(users)
             return new_user
+
+    def upsert_firebase_user(
+        self,
+        firebase_uid: str,
+        email: str,
+        full_name: str,
+        requested_role: Optional[str] = None,
+        allow_create: bool = True,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Sync or look up a Firebase-authenticated user without ever allowing an Applicant
+        to self-escalate to an Officer role after registration.
+        """
+        with self._lock:
+            users = self._read_users()
+            clean_email = (email or "").strip().lower()
+            existing_idx = next(
+                (
+                    i
+                    for i, u in enumerate(users)
+                    if u.get("firebase_uid") == firebase_uid
+                    or u.get("id") == firebase_uid
+                    or (clean_email and u.get("email", "").lower() == clean_email)
+                ),
+                None,
+            )
+            now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+            if existing_idx is not None:
+                user = users[existing_idx]
+                if firebase_uid and not user.get("firebase_uid"):
+                    user["firebase_uid"] = firebase_uid
+                if full_name and not user.get("full_name"):
+                    user["full_name"] = full_name.strip()
+                user["last_login"] = now_iso
+                users[existing_idx] = user
+                self._write_users(users)
+                return user
+
+            if not allow_create:
+                return None
+
+            safe_role = "Applicant"
+            if requested_role and not self.is_applicant_role(requested_role):
+                if self.is_officer_role(requested_role) and "admin" not in requested_role.lower():
+                    safe_role = requested_role.strip()
+            is_app = self.is_applicant_role(safe_role)
+            new_user = {
+                "id": firebase_uid,
+                "firebase_uid": firebase_uid,
+                "email": clean_email,
+                "password_hash": "",
+                "full_name": (full_name or (clean_email.split("@")[0] if clean_email else "TrustX User")).strip(),
+                "role": "Applicant" if is_app else safe_role,
+                "badge_id": f"APP-{firebase_uid[:6].upper()}" if is_app else f"TX-{firebase_uid[:6].upper()}",
+                "department": "Applicant Self-Service Portal" if is_app else "Digital Trust Forensic Unit",
+                "tid": None,
+                "is_active": True,
+                "created_at": now_iso,
+                "last_login": now_iso,
+            }
+            users.append(new_user)
+            self._write_users(users)
+            return new_user
+
+    def update_user_tid(self, user_id: str, tid: str) -> None:
+        with self._lock:
+            users = self._read_users()
+            for u in users:
+                if u.get("id") == user_id or u.get("firebase_uid") == user_id:
+                    if not u.get("tid"):
+                        u["tid"] = tid
+                    break
+            self._write_users(users)
 
     def update_last_login(self, user_id: str):
         with self._lock:

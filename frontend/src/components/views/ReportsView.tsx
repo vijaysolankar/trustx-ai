@@ -101,9 +101,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           period: res.period || 'Live Compliance Audit',
           dateGenerated: res.generated_at ? res.generated_at.split(' ')[0] : new Date().toISOString().split('T')[0],
           casesAnalyzed: res.total_cases_analyzed ?? cases.length,
-          avgTrustScore: res.average_trust_score ?? 88.0,
-          complianceRate: res.compliance_rate ?? 95.0,
-          flaggedRate: res.flagged_rate ?? 5.0,
+          avgTrustScore: typeof res.average_trust_score === 'number' ? res.average_trust_score : 0,
+          complianceRate: typeof res.compliance_rate === 'number' ? res.compliance_rate : 0,
+          flaggedRate: typeof res.flagged_rate === 'number' ? res.flagged_rate : 0,
           format: 'PDF',
           fileSize: '2.1 MB',
           audit_block_hash: res.audit_block_hash
@@ -393,7 +393,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <span className="text-[var(--tx-text)] font-bold">SHA-256 Ledger Provenance Sealed</span>
                   </div>
                   <div className="pt-1 text-[10px] break-all text-[var(--tx-muted)]">
-                    Block Hash: {selectedReport.audit_block_hash || '3f786850e387550fdab836ed7e6dc881de23001b70e470b752be81fa32cf993e'}
+                    Block Hash: {selectedReport.audit_block_hash || 'Pending backend ledger confirmation'}
                   </div>
                 </div>
               </div>

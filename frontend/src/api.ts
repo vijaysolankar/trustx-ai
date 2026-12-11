@@ -18,16 +18,19 @@ import {
   MediaAnalysisReport,
   MediaJobInfo,
   MediaReviewRequest,
-  MediaReviewResponse
+  MediaReviewResponse,
+  ApplicantVerificationRecord,
+  OfficerVerificationRecord,
+  PublicTokenVerificationResult,
+  EmailOutboxItem,
+  ApplicantVerificationStatus
 } from './types';
-import {
-  MOCK_SYNTHETIC_PERSONAS
-} from './mockData';
 import {
   firebaseAuth,
   waitForAuthInit,
   setAuthSessionPersistence,
   ensureUserProfileDocument,
+  fetchUserProfileFromFirestore,
   syncCaseToFirestore,
   syncDocumentReportToFirestore,
   deleteDocumentFromFirestore,
@@ -37,6 +40,9 @@ import {
   deleteAnalysisHistoryFromRtdb,
   syncUserProfileToFirestore,
   syncUserProfileToRtdb,
+  syncVerificationToFirestore,
+  syncPublicVerificationToFirestore,
+  lookupPublicVerificationInFirestore,
   logAuditToFirestore,
   uploadDocumentToFirebaseStorage,
   setProcessingStatusInRtdb,
@@ -461,6 +467,10 @@ function formatFirebaseAuthError(code?: string, fallbackMsg?: string): string {
   return fallbackMsg || 'Authentication failed. Please verify your email and password.';
 }
 
+export function isApplicantRole(role?: string | null): boolean {
+  return (role || '').trim().toLowerCase() === 'applicant';
+}
+
 function buildAuthUserFromFirebase(
   uid: string,
   email: string,
@@ -474,25 +484,49 @@ function buildAuthUserFromFirebase(
       .split('@')[0]
       .replace(/[-_.]+/g, ' ')
       .replace(/\b\w/g, (l) => l.toUpperCase()) ||
-    'TrustX Officer';
+    'TrustX User';
+  const resolvedRole = fallbackProfile?.role || 'Applicant';
+  const isApp = isApplicantRole(resolvedRole);
 
   return {
     id: uid,
     email,
     full_name: cleanName,
-    role: fallbackProfile?.role || 'Senior Trust Officer',
-    badge_id: fallbackProfile?.badge_id || `TX-${uid.slice(0, 6).toUpperCase()}`,
-    department: fallbackProfile?.department || 'Digital Trust Forensic Unit',
+    role: resolvedRole,
+    badge_id: fallbackProfile?.badge_id || (isApp ? `APP-${uid.slice(0, 6).toUpperCase()}` : `TX-${uid.slice(0, 6).toUpperCase()}`),
+    department: fallbackProfile?.department || (isApp ? 'Applicant Self-Service Portal' : 'Digital Trust Forensic Unit'),
     created_at: fallbackProfile?.created_at || new Date().toISOString(),
     is_active: true,
-    last_login: new Date().toISOString()
+    last_login: new Date().toISOString(),
+    tid: fallbackProfile?.tid || null
   };
+}
+
+async function syncFirebaseSessionWithBackend(idToken: string, fullName?: string, role?: string): Promise<AuthUser | null> {
+  try {
+    const base = getApiBase();
+    const res = await fetch(`${base}/auth/sync-firebase`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`
+      },
+      body: JSON.stringify({ full_name: fullName, role })
+    });
+    if (!res.ok) return null;
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) return null;
+    return (await res.json()) as AuthUser;
+  } catch {
+    return null;
+  }
 }
 
 export async function loginUser(
   email: string,
   password: string,
-  rememberMe: boolean = true
+  rememberMe: boolean = true,
+  portalRole?: 'applicant' | 'reviewer'
 ): Promise<TokenResponse> {
   const cleanEmail = email.trim();
   if (!cleanEmail || !password) {
@@ -501,16 +535,48 @@ export async function loginUser(
 
   await setAuthSessionPersistence(rememberMe).catch(() => {});
 
+  const defaultRequestedRole = portalRole === 'applicant' ? 'Applicant' : 'Senior Trust Officer';
+
   const loginViaFirebase = async (): Promise<TokenResponse> => {
     const fbRes = await signInFirebaseEmail(cleanEmail, password, rememberMe);
     if (!fbRes.success || !fbRes.idToken || !fbRes.uid) {
       throw new Error(formatFirebaseAuthError(fbRes.code, fbRes.error));
     }
 
-    const matchedUser = buildAuthUserFromFirebase(
+    const fsLookup = await fetchUserProfileFromFirestore(fbRes.uid).catch(() => ({
+      profile: null,
+      missing: true
+    }));
+    const backendSynced = await syncFirebaseSessionWithBackend(
+      fbRes.idToken,
+      fsLookup.profile?.full_name || fbRes.displayName || undefined,
+      fsLookup.profile?.role || defaultRequestedRole
+    );
+
+    const resolvedRole = backendSynced?.role || fsLookup.profile?.role || defaultRequestedRole;
+    if (portalRole === 'reviewer' && isApplicantRole(resolvedRole)) {
+      await signOutFirebase().catch(() => {});
+      throw new Error(
+        'Access denied: This account is registered as an Applicant and cannot access the Officer/Reviewer Workstation. Select Applicant to sign in.'
+      );
+    }
+    if (portalRole === 'applicant' && !isApplicantRole(resolvedRole)) {
+      await signOutFirebase().catch(() => {});
+      throw new Error(
+        'Access denied: Officer/Reviewer accounts must sign in using the Reviewer portal role.'
+      );
+    }
+
+    const matchedUser = backendSynced || buildAuthUserFromFirebase(
       fbRes.uid,
       fbRes.email || cleanEmail,
-      fbRes.displayName
+      fsLookup.profile?.full_name || fbRes.displayName,
+      {
+        role: resolvedRole,
+        badge_id: fsLookup.profile?.badge_id,
+        department: fsLookup.profile?.department,
+        tid: fsLookup.profile?.tid || null
+      }
     );
 
     setAuthToken(fbRes.idToken, rememberMe);
@@ -530,6 +596,9 @@ export async function loginUser(
     // Firebase Auth is the primary cross-device identity source
     res = await loginViaFirebase();
   } catch (fbErr: any) {
+    if (String(fbErr?.message || '').startsWith('Access denied:')) {
+      throw fbErr;
+    }
     // Allow fallback to backend JWT only when a remote/local backend is reachable and Firebase rejected/was unavailable
     try {
       res = await requestJson<TokenResponse>(
@@ -543,7 +612,20 @@ export async function loginUser(
           throw fbErr;
         }
       );
-    } catch {
+      if (portalRole === 'reviewer' && isApplicantRole(res?.user?.role)) {
+        throw new Error(
+          'Access denied: This account is registered as an Applicant and cannot access the Officer/Reviewer Workstation.'
+        );
+      }
+      if (portalRole === 'applicant' && res?.user?.role && !isApplicantRole(res.user.role)) {
+        throw new Error(
+          'Access denied: Officer/Reviewer accounts must sign in using the Reviewer portal role.'
+        );
+      }
+    } catch (innerErr: any) {
+      if (String(innerErr?.message || '').startsWith('Access denied:')) {
+        throw innerErr;
+      }
       throw fbErr;
     }
   }
@@ -578,6 +660,9 @@ export async function registerUser(payload: {
     throw new Error('You must accept the terms of service and security policy.');
   }
 
+  const targetRole = payload.role || 'Applicant';
+  const isApp = isApplicantRole(targetRole);
+
   await setAuthSessionPersistence(true).catch(() => {});
 
   const registerViaFirebase = async (): Promise<TokenResponse> => {
@@ -586,16 +671,19 @@ export async function registerUser(payload: {
       throw new Error(formatFirebaseAuthError(fbRes.code, fbRes.error));
     }
 
-    const newUser: AuthUser = {
+    const backendSynced = await syncFirebaseSessionWithBackend(fbRes.idToken, cleanName, targetRole);
+
+    const newUser: AuthUser = backendSynced || {
       id: fbRes.uid,
       email: fbRes.email || cleanEmail,
       full_name: cleanName,
-      role: payload.role || 'Senior Trust Officer',
-      badge_id: `TX-${fbRes.uid.slice(0, 6).toUpperCase()}`,
-      department: 'Digital Trust Forensic Unit',
+      role: targetRole,
+      badge_id: isApp ? `APP-${fbRes.uid.slice(0, 6).toUpperCase()}` : `TX-${fbRes.uid.slice(0, 6).toUpperCase()}`,
+      department: isApp ? 'Applicant Self-Service Portal' : 'Digital Trust Forensic Unit',
       created_at: new Date().toISOString(),
       is_active: true,
-      last_login: new Date().toISOString()
+      last_login: new Date().toISOString(),
+      tid: null
     };
 
     setAuthToken(fbRes.idToken, true);
@@ -621,7 +709,7 @@ export async function registerUser(payload: {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify({ ...payload, role: targetRole })
         },
         () => {
           throw fbErr;
@@ -1165,47 +1253,9 @@ export async function submitCaseDecision(
       })
     },
     () => {
-      const cases = getStoredCases();
-      const index = cases.findIndex((c) => c.case_id === caseId);
-      if (index === -1) throw new Error(`Case ${caseId} not found`);
-
-      const now = new Date().toISOString();
-      const updatedCase: CaseRecord = {
-        ...cases[index],
-        status: decision,
-        reviewer_id: reviewerId,
-        reviewer_notes: reviewerNotes,
-        decision_timestamp: now
-      };
-
-      cases[index] = updatedCase;
-      saveStoredCases(cases);
-
-      // Append sealed block to cryptographic audit ledger
-      const chain = getStoredAuditChain();
-      const lastBlock = chain[chain.length - 1];
-      const newBlock: AuditBlock = {
-        index: chain.length,
-        timestamp: Date.now() / 1000,
-        iso_time: now,
-        event_type: 'CASE_DECISION_SUBMITTED',
-        case_id: caseId,
-        payload_hash: '9f83a' + Math.random().toString(36).substring(2, 10),
-        previous_hash: lastBlock ? lastBlock.block_hash : '00000000000000000000000000000000',
-        nonce: Math.random().toString(36).substring(2, 10),
-        block_hash: 'blk-' + Math.random().toString(36).substring(2, 14),
-        details: {
-          decision,
-          reviewer_id: reviewerId,
-          reviewer_notes: reviewerNotes,
-          override_reason: overrideReason
-        }
-      };
-
-      chain.push(newBlock);
-      saveStoredAuditChain(chain);
-
-      return updatedCase;
+      throw new Error(
+        'Live FastAPI forensic backend is offline. Submitting a case decision requires backend connectivity to seal the cryptographic audit ledger.'
+      );
     }
   );
 
@@ -1292,7 +1342,7 @@ export async function fetchSyntheticPersonas(): Promise<SyntheticPersona[]> {
   return requestJson<SyntheticPersona[]>(
     '/synthetic/personas',
     { headers: getAuthHeaders() },
-    () => MOCK_SYNTHETIC_PERSONAS
+    () => []
   );
 }
 
@@ -1304,12 +1354,7 @@ export async function runSyntheticScenario(personaId: string): Promise<CaseRecor
       headers: getAuthHeaders()
     },
     () => {
-      const persona = MOCK_SYNTHETIC_PERSONAS.find((p) => p.persona_id === personaId);
-      const name = persona ? persona.name : 'Synthetic Candidate';
-      const cases = getStoredCases();
-      const existing = cases.find((c) => c.applicant_name === name);
-      if (existing) return existing;
-      return cases[0];
+      throw new Error('Live FastAPI backend is offline. Connect your backend URL in Settings → Backend API Gateway.');
     }
   );
 }
@@ -1448,56 +1493,11 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
         flagged_cases: flagged,
         average_trust_score: avg,
         trend_series,
-        modules: [
-          {
-            id: 'mod-1',
-            name: 'Document Forensics (ELA & Noise)',
-            category: 'Forensics',
-            status: 'Online',
-            latency: '142ms',
-            accuracy: '98.4%',
-            description: 'Double-compression error level analysis & Laplacian noise variance',
-            version: '2.4.0',
-            engineName: 'DocForensicsEngine'
-          },
-          {
-            id: 'mod-2',
-            name: 'Passive Biometric Liveness (2D FFT)',
-            category: 'Biometrics',
-            status: 'Online',
-            latency: '185ms',
-            accuracy: '97.8%',
-            description: 'Frequency domain specular moiré detection & GAN artifact scoring',
-            version: '2.1.2',
-            engineName: 'BiometricEngine'
-          },
-          {
-            id: 'mod-3',
-            name: 'Contextual Telemetry & Risk',
-            category: 'Context',
-            status: 'Online',
-            latency: '45ms',
-            accuracy: '95.6%',
-            description: 'Keystroke hesitation jitter & IP infrastructure reputation',
-            version: '1.9.0',
-            engineName: 'ContextEngine'
-          },
-          {
-            id: 'mod-4',
-            name: 'Cryptographic SHA-256 Audit Chain',
-            category: 'Security',
-            status: 'Online',
-            latency: '12ms',
-            accuracy: '100%',
-            description: 'Immutable chained block ledger with tamper-evident hashing',
-            version: '3.0.0',
-            engineName: 'AuditChainLedger'
-          }
-        ],
+        modules: [],
         audit_blocks_count: chain.length,
-        is_audit_chain_valid: true,
-        app_version: '2.4.0 Pro',
-        environment: 'academic_demo'
+        is_audit_chain_valid: chain.length > 0,
+        app_version: '1.0.0',
+        environment: 'offline'
       };
     }
   );
@@ -1862,5 +1862,181 @@ export async function reviewMediaReport(
         updated_report: rep
       };
     }
+  );
+}
+
+// ==================== APPLICANT PORTAL, VERIFICATION & CERTIFICATE API ====================
+
+export async function fetchMyVerifications(): Promise<ApplicantVerificationRecord[]> {
+  return requestJson<ApplicantVerificationRecord[]>(
+    '/applicant/verifications',
+    { headers: getAuthHeaders() },
+    () => []
+  );
+}
+
+export async function saveVerificationDraft(payload: {
+  application_id?: string;
+  applicant_name: string;
+  date_of_birth?: string;
+  gender?: string;
+  phone?: string;
+  nationality?: string;
+  credential_type: string;
+  document_number: string;
+  consent_given: boolean;
+}): Promise<ApplicantVerificationRecord> {
+  const res = await requestJson<ApplicantVerificationRecord>(
+    '/applicant/verifications/draft',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders()
+      },
+      body: JSON.stringify(payload)
+    },
+    () => {
+      throw new Error('Live TrustX AI backend is required to save verification drafts securely.');
+    }
+  );
+  syncVerificationToFirestore(res, res.applicant_uid).catch(() => {});
+  return res;
+}
+
+export async function submitApplicantVerification(formData: FormData): Promise<ApplicantVerificationRecord> {
+  const res = await requestJson<ApplicantVerificationRecord>(
+    '/applicant/verifications/submit',
+    {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: formData
+    },
+    () => {
+      throw new Error(
+        'Live TrustX AI backend is offline. Real OCR extraction, biometric matching, and TID/token generation require backend connectivity.'
+      );
+    }
+  );
+  if (res?.application_id) {
+    syncVerificationToFirestore(res, res.applicant_uid).catch(() => {});
+  }
+  return res;
+}
+
+export async function downloadVerificationCertificatePdf(applicationId: string): Promise<Blob> {
+  const base = getApiBase();
+  const headers = new Headers(getAuthHeaders());
+  if (firebaseAuth?.currentUser) {
+    const fresh = await firebaseAuth.currentUser.getIdToken().catch(() => null);
+    if (fresh) {
+      headers.set('Authorization', `Bearer ${fresh}`);
+    }
+  }
+  const appCheckTok = await getAppCheckTokenSafe().catch(() => null);
+  if (appCheckTok?.ok && appCheckTok.token) {
+    headers.set('X-Firebase-AppCheck', appCheckTok.token);
+  }
+  const res = await fetch(`${base}/applicant/verifications/${encodeURIComponent(applicationId)}/certificate/pdf`, {
+    method: 'GET',
+    headers
+  });
+  if (!res.ok) {
+    let errText = `Unable to download certificate (HTTP ${res.status})`;
+    try {
+      const json = await res.json();
+      if (json?.detail) errText = json.detail;
+    } catch {}
+    throw new Error(errText);
+  }
+  return await res.blob();
+}
+
+export async function fetchOfficerVerifications(statusFilter?: string): Promise<OfficerVerificationRecord[]> {
+  const q = statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : '';
+  return requestJson<OfficerVerificationRecord[]>(
+    `/officer/verifications${q}`,
+    { headers: getAuthHeaders() },
+    () => []
+  );
+}
+
+export async function submitOfficerVerificationDecision(
+  applicationId: string,
+  payload: {
+    status: ApplicantVerificationStatus;
+    applicant_feedback?: string;
+    internal_reviewer_notes?: string;
+  }
+): Promise<OfficerVerificationRecord> {
+  const res = await requestJson<OfficerVerificationRecord>(
+    `/officer/verifications/${encodeURIComponent(applicationId)}/decision`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders()
+      },
+      body: JSON.stringify(payload)
+    },
+    () => {
+      throw new Error('Live TrustX AI backend is required to record authorized officer decisions.');
+    }
+  );
+  if (res?.application_id) {
+    syncVerificationToFirestore(res, res.applicant_uid).catch(() => {});
+    if (res.token_id) {
+      syncPublicVerificationToFirestore(res).catch(() => {});
+    }
+  }
+  return res;
+}
+
+export async function verifyPublicToken(tokenOrTid: string): Promise<PublicTokenVerificationResult> {
+  const clean = tokenOrTid.trim();
+  return requestJson<PublicTokenVerificationResult>(
+    `/verify/token/${encodeURIComponent(clean)}`,
+    {},
+    async () => {
+      const fsData = await lookupPublicVerificationInFirestore(clean);
+      if (!fsData) {
+        return {
+          valid: false,
+          status: 'Not Found',
+          issuer: 'TrustX AI – Digital Identity Verification Authority',
+          scope: 'No verification record found for the provided token or TrustX ID.',
+          disclaimer:
+            'Verification Scope Disclaimer: Real-time backend verification is currently offline; only published public verification snapshots were checked.'
+        };
+      }
+      const isValid = fsData.status === 'Verified' && !fsData.revoked;
+      return {
+        valid: isValid,
+        status: fsData.revoked ? 'Revoked' : fsData.status || 'Under Review',
+        tid: fsData.tid || null,
+        token_id: fsData.token_id || clean,
+        certificate_id: fsData.certificate_id || null,
+        verified_name: isValid ? fsData.verified_name || null : null,
+        credential_type: fsData.credential_type || null,
+        verification_date: fsData.issued_at || null,
+        integrity_hash: fsData.integrity_hash || null,
+        issuer: 'TrustX AI – Digital Identity Verification Authority',
+        scope: fsData.scope || 'Document OCR, Biometric Liveness & Authorized Officer Review',
+        disclaimer:
+          'Verification Scope Disclaimer: This TrustX AI verification record confirms that the holder passed multi-modal identity verification and authorized officer approval.'
+      };
+    }
+  );
+}
+
+export async function fetchMyEmails(limit: number = 25): Promise<{
+  emails: EmailOutboxItem[];
+  count: number;
+  smtp_configured: boolean;
+}> {
+  return requestJson<{ emails: EmailOutboxItem[]; count: number; smtp_configured: boolean }>(
+    `/notifications/emails?limit=${limit}`,
+    { headers: getAuthHeaders() },
+    () => ({ emails: [], count: 0, smtp_configured: false })
   );
 }
