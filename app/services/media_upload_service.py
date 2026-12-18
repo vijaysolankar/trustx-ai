@@ -477,8 +477,12 @@ class MediaUploadService:
             raise ValueError(f"Video validation failed: {fmt_name}")
 
         import secrets
+        from app.core.file_security import generate_secure_filename
+        ext_map = {"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm"}
+        vid_ext = ext_map.get(mime_type, ".mp4")
         job_id = f"JOB-VID-{secrets.token_hex(4).upper()}"
-        save_path = str(self.upload_dir / f"{job_id}_{filename}")
+        secure_name = generate_secure_filename("vid", vid_ext)
+        save_path = str(self.upload_dir / secure_name)
         with open(save_path, "wb") as f:
             f.write(file_bytes)
 

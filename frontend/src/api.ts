@@ -2272,3 +2272,43 @@ export async function retryOfficerEmails(emailId?: string): Promise<{
     }
   );
 }
+
+/**
+ * Fetch a protected identity file (/api/files/{kind}/{filename}) with the active
+ * Bearer token and App Check header, returning a revocable browser Blob URL.
+ */
+export async function fetchAuthenticatedFileBlobUrl(fileUrl: string): Promise<string> {
+  if (!fileUrl) throw new Error('Missing file URL.');
+  if (fileUrl.startsWith('data:') || fileUrl.startsWith('blob:')) {
+    return fileUrl;
+  }
+
+  const base = getApiBase();
+  let resolvedUrl = fileUrl;
+  if (fileUrl.startsWith('/api/')) {
+    const cleanBase = base.endsWith('/api') ? base.slice(0, -4) : base;
+    resolvedUrl = `${cleanBase}${fileUrl}`;
+  } else if (!fileUrl.startsWith('http://') && !fileUrl.startsWith('https://')) {
+    resolvedUrl = `${base}${fileUrl.startsWith('/') ? '' : '/'}${fileUrl}`;
+  }
+
+  const headers = new Headers(getAuthHeaders());
+  const currentBearer = headers.get('Authorization')?.replace(/^Bearer\s+/i, '').trim() || getAuthToken();
+  if (firebaseAuth?.currentUser && !isLocalJwtToken(currentBearer)) {
+    const fresh = await firebaseAuth.currentUser.getIdToken().catch(() => null);
+    if (fresh) {
+      headers.set('Authorization', `Bearer ${fresh}`);
+    }
+  }
+  const appCheckTok = await getAppCheckTokenSafe().catch(() => null);
+  if (appCheckTok?.ok && appCheckTok.token) {
+    headers.set('X-Firebase-AppCheck', appCheckTok.token);
+  }
+
+  const res = await fetch(resolvedUrl, { method: 'GET', headers });
+  if (!res.ok) {
+    throw new Error(`Unable to load protected file (HTTP ${res.status}).`);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}

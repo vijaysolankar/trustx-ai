@@ -4,6 +4,7 @@ import { CaseRecord, ReviewAction, IdentityVerificationResult, ToastMessage, Aud
 import { attachEvidence, getCaseIdentityVerification, fetchAuditChain } from '../../api';
 import { RadarChart } from '../ui/RadarChart';
 import { WaterfallChart } from '../ui/WaterfallChart';
+import { AuthenticatedImage } from '../ui/AuthenticatedImage';
 import { TierBadge, StatusBadge, CaseQueueStatusPill, getCaseQueueStatus } from '../ui/StatusBadge';
 import { LiquidTabs, SplitConfirm, MagneticSave, SplitDecisionAction } from '../motion';
 import {
@@ -823,7 +824,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         className="w-full h-full object-contain"
                       />
                     ) : caseRecord.document_image_url ? (
-                      <img
+                      <AuthenticatedImage
                         src={caseRecord.document_image_url}
                         alt="Document Credential"
                         className="w-full h-full object-contain"
@@ -875,7 +876,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
                   <div className="h-56 bg-[var(--tx-surface)] rounded-xl overflow-hidden flex items-center justify-center p-2 border border-[var(--tx-border)]">
                     {caseRecord.selfie_image_url ? (
-                      <img
+                      <AuthenticatedImage
                         src={caseRecord.selfie_image_url}
                         alt="Selfie"
                         className="w-full h-full object-contain"

@@ -113,6 +113,36 @@ def _default_hash_salt() -> str:
     return "academic-salt-trustx-demo"
 
 
+def _default_cors_origins() -> list[str]:
+    env_val = os.getenv("CORS_ORIGINS")
+    if env_val is not None:
+        return [o.strip() for o in env_val.split(",") if o.strip()]
+    prod_origins = [
+        "https://trustx-ai.web.app",
+        "https://trustx-ai.firebaseapp.com",
+        "https://localhost",
+        "capacitor://localhost",
+    ]
+    if os.getenv("APP_ENV", "production") == "production":
+        return prod_origins
+    return prod_origins + [
+        "http://localhost",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ]
+
+
+def _default_app_check_enforce() -> bool:
+    env_val = os.getenv("FIREBASE_APP_CHECK_ENFORCE")
+    if env_val is not None:
+        return env_val.strip().lower() == "true"
+    return os.getenv("APP_ENV", "production") == "production"
+
+
 class Settings(BaseModel):
     BASE_DIR: Path = BASE_DIR
 
@@ -126,26 +156,9 @@ class Settings(BaseModel):
     # Server Binding & CORS
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8000"))
-    CORS_ORIGINS: list[str] = [
-        o.strip()
-        for o in os.getenv(
-            "CORS_ORIGINS",
-            ",".join([
-                "https://trustx-ai.web.app",
-                "https://trustx-ai.firebaseapp.com",
-                "https://localhost",
-                "http://localhost",
-                "capacitor://localhost",
-                "http://localhost:5173",
-                "http://127.0.0.1:5173",
-                "http://localhost:4173",
-                "http://127.0.0.1:4173",
-                "http://localhost:8000",
-                "http://127.0.0.1:8000",
-            ]),
-        ).split(",")
-        if o.strip()
-    ]
+    CORS_ORIGINS: list[str] = Field(default_factory=_default_cors_origins)
+    RATE_LIMIT_BACKEND: str = Field(default_factory=lambda: os.getenv("RATE_LIMIT_BACKEND", "memory"))
+    REDIS_URL: Optional[str] = Field(default_factory=lambda: os.getenv("REDIS_URL", None), repr=False)
     
     # Security & Hashing
     # Note: In production GCP deployments, this is injected from Google Cloud Secret Manager
@@ -195,10 +208,10 @@ class Settings(BaseModel):
     MAX_VIDEO_BYTES: int = int(os.getenv("MAX_VIDEO_BYTES", str(150 * 1024 * 1024)))
     MAX_OCR_PDF_PAGES: int = int(os.getenv("MAX_OCR_PDF_PAGES", "50"))
 
-    # Firebase App Check Configuration (Custom Backend Protection)
+    # Firebase App Check Configuration (Custom Backend Protection; enforced by default in production)
     FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "trustx-ai")
     FIREBASE_PROJECT_NUMBER: str = os.getenv("FIREBASE_PROJECT_NUMBER", "929833330216")
-    FIREBASE_APP_CHECK_ENFORCE: bool = os.getenv("FIREBASE_APP_CHECK_ENFORCE", "false").lower() == "true"
+    FIREBASE_APP_CHECK_ENFORCE: bool = Field(default_factory=_default_app_check_enforce)
     FIREBASE_APP_CHECK_JWKS_URL: str = os.getenv(
         "FIREBASE_APP_CHECK_JWKS_URL",
         "https://firebaseappcheck.googleapis.com/v1/jwks"

@@ -21298,5 +21298,1960 @@
       "action": "AUTOMATED_FORENSIC_ANALYSIS",
       "owner_uid": "USR-ACHEN-9921"
     }
+  },
+  {
+    "index": 1397,
+    "timestamp": 1797560496.1115985,
+    "iso_time": "2026-12-18 02:21:36Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-CE74",
+    "payload_hash": "150469fe090eea013d8fd57a7f7d6ed8f3e360cb26f66e1c3b2d694a021cd122",
+    "previous_hash": "6dd29edbeaa7dadb4dd1025e2ac141e2bf03dc3028f040e9454ba16119836b43",
+    "nonce": "6b1a07764e72ee81ea884ffc1c63da79",
+    "block_hash": "a582d43f3ec11df283ad5679e95399f0c1e6cef4124228f95aec51c385599bdb",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 1398,
+    "timestamp": 1797560497.0353045,
+    "iso_time": "2026-12-18 02:21:37Z",
+    "event_type": "OFFICER_REVIEW_DECISION",
+    "case_id": "SYNTH-ELENA-CE74",
+    "payload_hash": "0f3615478355970f878ef2d2f1b60aef9cdc28c5becdbd9e2e78a65b73b7edfc",
+    "previous_hash": "a582d43f3ec11df283ad5679e95399f0c1e6cef4124228f95aec51c385599bdb",
+    "nonce": "5f54e35555faf12020776c1b6f5d7484",
+    "block_hash": "d08b453bd9de9aaf07bf4ab8ccf8f96c32985ed40fc3e218a325cfbcea0f5a52",
+    "details": {
+      "reviewer_id": "OFFICER-TEST-99",
+      "reviewer_name": "Dr. Aria Chen",
+      "override_reason": null,
+      "notes": "All forensic indicators confirmed clean."
+    }
+  },
+  {
+    "index": 1399,
+    "timestamp": 1797560502.3520846,
+    "iso_time": "2026-12-18 02:21:42Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-C80BDB4E",
+    "payload_hash": "0ba98be3c3920291d52995a278552012fe849f7d0b7d01e4355b3b68407d43b4",
+    "previous_hash": "d08b453bd9de9aaf07bf4ab8ccf8f96c32985ed40fc3e218a325cfbcea0f5a52",
+    "nonce": "af5389809ecaa3287aa2ed4412f31b44",
+    "block_hash": "8fbabfa2f14ff4971d6943c68fd7208049847d64cec976492731113b9db96d4a",
+    "details": {
+      "credential_type": "Passport",
+      "liveness_verdict": "Inconclusive Presentation (Retake Recommended)",
+      "consistency_verdict": "Partial OCR Text Agreement",
+      "verification_id": "VERIFY-BC3B2151"
+    }
+  },
+  {
+    "index": 1400,
+    "timestamp": 1797560503.27739,
+    "iso_time": "2026-12-18 02:21:43Z",
+    "event_type": "DIGILOCKER_FEDERATED_ATTESTATION",
+    "case_id": "DL-E9ECCC",
+    "payload_hash": "84f1887f3e3fb7f74a5cc553297c6d63a302d0d427db9c10ea2ec34956aa860e",
+    "previous_hash": "8fbabfa2f14ff4971d6943c68fd7208049847d64cec976492731113b9db96d4a",
+    "nonce": "8e4fe191ad74d647484bd641a269851f",
+    "block_hash": "051588639f74575976a45633245cc1cb3e15bf0415c7c19d072f36b48cbcaff3",
+    "details": {
+      "authority": "Unique Identification Authority of India (UIDAI)",
+      "is_sandbox_simulation": true,
+      "disclaimer": "Development & Educational Simulation Sandbox: This verification was produced in an isolated sandbox environment. Official sovereign verification requires production institutional credentials approved by MeitY / UIDAI.",
+      "returned_fields": {
+        "issued_to": "Rajesh Kumar",
+        "document_id": "8899-1122-3344",
+        "issuing_authority": "Unique Identification Authority of India (UIDAI)",
+        "attestation_assurance_level": "e-KYC Level 3 Cryptographic Signature",
+        "document_status": "ACTIVE_VALID",
+        "certificate_serial": "DL-CERT-47926CE85D",
+        "signed_at": "2026-12-18 02:21:43Z"
+      }
+    }
+  },
+  {
+    "index": 1401,
+    "timestamp": 1797560503.3925848,
+    "iso_time": "2026-12-18 02:21:43Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "b356ad9520e4551be3b68efe01d21e2cd7b919626eba5a93eaf894e8646b5387",
+    "previous_hash": "051588639f74575976a45633245cc1cb3e15bf0415c7c19d072f36b48cbcaff3",
+    "nonce": "0d1e1e0036723f340cc17ef4b329cac7",
+    "block_hash": "1161a0f058ca098889e801b217b9e18e7fa10e5992342b61a6fbada1a9bb7c79",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1402,
+    "timestamp": 1797560503.5056016,
+    "iso_time": "2026-12-18 02:21:43Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "7bda2a4fdea1d31ac01a3b1c51461794f80b4230a6b6af6b05b2838936874e28",
+    "previous_hash": "1161a0f058ca098889e801b217b9e18e7fa10e5992342b61a6fbada1a9bb7c79",
+    "nonce": "5b55ebe253fc4bf15634fd92a8d52ba3",
+    "block_hash": "3a9224323ee8591a95e14adcae81332b3b9343d9ecefc6cd00440b9d8955ab27",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1403,
+    "timestamp": 1797560503.753035,
+    "iso_time": "2026-12-18 02:21:43Z",
+    "event_type": "COMPLIANCE_REPORT_GENERATED",
+    "case_id": "REP-07F0E663",
+    "payload_hash": "db06a06bc215cd67e9b4b74694869a7aa66e3f32f909ac26d9773c1b74760440",
+    "previous_hash": "3a9224323ee8591a95e14adcae81332b3b9343d9ecefc6cd00440b9d8955ab27",
+    "nonce": "08bc28afd89bd6936a26e4b55268df3b",
+    "block_hash": "e6b451731032b6a2cc4e2924f8fca40d92bcfff3dd0c0e110bc6738d65410cf6",
+    "details": {
+      "period": "Last 30 Days",
+      "format": "JSON"
+    }
+  },
+  {
+    "index": 1404,
+    "timestamp": 1797560506.5914266,
+    "iso_time": "2026-12-18 02:21:46Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-A075662B",
+    "payload_hash": "8419e85fde281eb921e9bfbd049d9b727b28dd5998ea6b6b3793190d43d2a52c",
+    "previous_hash": "e6b451731032b6a2cc4e2924f8fca40d92bcfff3dd0c0e110bc6738d65410cf6",
+    "nonce": "eeb6b6410eb0347108821ce59732fd8a",
+    "block_hash": "318bbea7d41db45c53dae2af8a292d6a690edb3b39333427bc993bd386e30029",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1405,
+    "timestamp": 1797560507.424704,
+    "iso_time": "2026-12-18 02:21:47Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-62CF9621",
+    "payload_hash": "3a84d0899a278b47b688b976524dc1edc9138f42037261c19c491f79bb024be6",
+    "previous_hash": "318bbea7d41db45c53dae2af8a292d6a690edb3b39333427bc993bd386e30029",
+    "nonce": "2ad1db424e5799143a5f1e39b8c416de",
+    "block_hash": "af5c604fcfb653199c5dddcd30bbbda93455b3002251ff3df13fbf9645b2bc23",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1406,
+    "timestamp": 1797560513.2902515,
+    "iso_time": "2026-12-18 02:21:53Z",
+    "event_type": "APPLICANT_VERIFICATION_SUBMITTED",
+    "case_id": "CASE-02A99CEE",
+    "payload_hash": "9d5d15c4271555022caf8404e2ee012b36b2b47eed63340518a378376dcfc2e7",
+    "previous_hash": "af5c604fcfb653199c5dddcd30bbbda93455b3002251ff3df13fbf9645b2bc23",
+    "nonce": "d138f3e80303c0f19d5379c57f6ccd1e",
+    "block_hash": "7abaff31b071540d52d117df54eaf0bb0a9a0c7520c41fca455a12a514316b55",
+    "details": {
+      "credential_type": "Aadhaar Card",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Partial OCR Text Agreement"
+    }
+  },
+  {
+    "index": 1407,
+    "timestamp": 1797560514.0889,
+    "iso_time": "2026-12-18 02:21:54Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-52A4A745",
+    "payload_hash": "2052ea3a02668f39feab2a5db791dfa01a2ca79ab9a91a37d8a54106262fc1b4",
+    "previous_hash": "7abaff31b071540d52d117df54eaf0bb0a9a0c7520c41fca455a12a514316b55",
+    "nonce": "f423601b6ba9d48040791c9a31bf99c1",
+    "block_hash": "119698e55a679a016de0d39968579d83682331240111462890569f2b97a7c37e",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1408,
+    "timestamp": 1797560515.097802,
+    "iso_time": "2026-12-18 02:21:55Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "119698e55a679a016de0d39968579d83682331240111462890569f2b97a7c37e",
+    "nonce": "b1c62f0853a6abff7d2b6fdda78ced94",
+    "block_hash": "0aa813c4f7bd21c634e257f61d7680d339c46cec43380dea51538eb1ea8764d0",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1409,
+    "timestamp": 1797560515.255286,
+    "iso_time": "2026-12-18 02:21:55Z",
+    "event_type": "OFFICER_VERIFICATION_DECISION",
+    "case_id": "CASE-02A99CEE",
+    "payload_hash": "ddabcd25d6a217aaf569ec92e08ad4dc5d21ca66da5e2a17e48cb236bd26b66b",
+    "previous_hash": "0aa813c4f7bd21c634e257f61d7680d339c46cec43380dea51538eb1ea8764d0",
+    "nonce": "20edd31609c42c03b905113bbe152013",
+    "block_hash": "e3663efe86df88be4e3f30cb0224f461c387bdfae6ebe439a033b53a5bb911c7",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "applicant_feedback": "Please verify clearer utility address if prompted."
+    }
+  },
+  {
+    "index": 1410,
+    "timestamp": 1797560515.4259527,
+    "iso_time": "2026-12-18 02:21:55Z",
+    "event_type": "OFFICER_VERIFICATION_DECISION",
+    "case_id": "CASE-02A99CEE",
+    "payload_hash": "fbcf336d11b34983a9ac5262d674194c780b00d14c12aa1ff1dcfeca035b8ff6",
+    "previous_hash": "e3663efe86df88be4e3f30cb0224f461c387bdfae6ebe439a033b53a5bb911c7",
+    "nonce": "3cba0e05e38410f23edb5f5679e85016",
+    "block_hash": "65bf8b7259c8041522b40e26d36b5dc88e6fcbfa3119dc94ba502c5a33dbee5d",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "applicant_feedback": "Identity verified by authorized TrustX officer."
+    }
+  },
+  {
+    "index": 1411,
+    "timestamp": 1797560515.5770595,
+    "iso_time": "2026-12-18 02:21:55Z",
+    "event_type": "CERTIFICATE_PDF_DOWNLOADED",
+    "case_id": "CASE-02A99CEE",
+    "payload_hash": "f674a4e49e86c768a6ebb7fae785e7c6d1e103ee768f0aa59070cb8fc82b57df",
+    "previous_hash": "65bf8b7259c8041522b40e26d36b5dc88e6fcbfa3119dc94ba502c5a33dbee5d",
+    "nonce": "33acf05f484e86695a7b46acb9834e88",
+    "block_hash": "6bc0d3e25ce95a40b305e67c8380a6fc104d5278e780e0f5a9fc9d2f2918e2be",
+    "details": {
+      "role": "Applicant"
+    }
+  },
+  {
+    "index": 1412,
+    "timestamp": 1797560516.8322504,
+    "iso_time": "2026-12-18 02:21:56Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-109833BD",
+    "payload_hash": "5a8d3b1e01e938c96de3cabb2e0a59b82a63b150446d9accd3ad17208a71a3f9",
+    "previous_hash": "6bc0d3e25ce95a40b305e67c8380a6fc104d5278e780e0f5a9fc9d2f2918e2be",
+    "nonce": "9892a9a57286d73a6b0ac974203a266d",
+    "block_hash": "da96bdf651ca77fc33447d307e72b004ef9e22bd7dd2e016719da42c488458cc",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1413,
+    "timestamp": 1797560521.6860383,
+    "iso_time": "2026-12-18 02:22:01Z",
+    "event_type": "APPLICANT_VERIFICATION_SUBMITTED",
+    "case_id": "CASE-E3DE1E1C",
+    "payload_hash": "4f681593784e5586f179d7f05f57af952389bb0f41a8feb738a4500a0c3c4bb8",
+    "previous_hash": "da96bdf651ca77fc33447d307e72b004ef9e22bd7dd2e016719da42c488458cc",
+    "nonce": "8f7cf39db5b1a9d042d2ad33ba0d2eef",
+    "block_hash": "9799951df52b52f99bc34850a2558b1a4358ea7afe6d78f712a48c4dab875657",
+    "details": {
+      "credential_type": "PAN Card",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Partial OCR Text Agreement"
+    }
+  },
+  {
+    "index": 1414,
+    "timestamp": 1797560522.3917425,
+    "iso_time": "2026-12-18 02:22:02Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "9799951df52b52f99bc34850a2558b1a4358ea7afe6d78f712a48c4dab875657",
+    "nonce": "8bda762b2a7865cd0a3dc87c82f86128",
+    "block_hash": "46ab330abc4a2ac83a661d73491a04d7f3161bda6983195788f9d1dbc30ff96a",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1415,
+    "timestamp": 1797560522.5617342,
+    "iso_time": "2026-12-18 02:22:02Z",
+    "event_type": "OFFICER_VERIFICATION_DECISION",
+    "case_id": "CASE-E3DE1E1C",
+    "payload_hash": "183c0c01ccc5b8b7f137013379417bba4afc35fb3d81e16c8891625f359b424b",
+    "previous_hash": "46ab330abc4a2ac83a661d73491a04d7f3161bda6983195788f9d1dbc30ff96a",
+    "nonce": "2f8674fa58c37e33edd9397d7b513341",
+    "block_hash": "5207e8aa35254d6fa37ebe4b8ee1d767b690519852888428bd4ffa4840939913",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "applicant_feedback": "Document image could not be authenticated."
+    }
+  },
+  {
+    "index": 1416,
+    "timestamp": 1797560523.517959,
+    "iso_time": "2026-12-18 02:22:03Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "5207e8aa35254d6fa37ebe4b8ee1d767b690519852888428bd4ffa4840939913",
+    "nonce": "18a61237af1381fab0f8c88fa49c4f0b",
+    "block_hash": "d32337b4c30a5a51915ac338e0f66231e8a5f5359255e5be41f6e6fae1917536",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1417,
+    "timestamp": 1797560524.1527874,
+    "iso_time": "2026-12-18 02:22:04Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "d32337b4c30a5a51915ac338e0f66231e8a5f5359255e5be41f6e6fae1917536",
+    "nonce": "87571544562c28e497ebf53f4445db4a",
+    "block_hash": "fbbbf08a0672643d8c0bf1009c21b7deac9fee8fc6f9a8d50c1c09784d5f76f4",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1418,
+    "timestamp": 1797560524.2668984,
+    "iso_time": "2026-12-18 02:22:04Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "e2873398e60a029cfcfd78847312e15fe406ac843f64e4b8c17e769103416a15",
+    "previous_hash": "fbbbf08a0672643d8c0bf1009c21b7deac9fee8fc6f9a8d50c1c09784d5f76f4",
+    "nonce": "e3be75a6950db3356dbb4e9534735a3c",
+    "block_hash": "b7965abebb5246d6d9bdd2e72a1db5d5f24ce1c17978dfe4963825cca29d005f",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1419,
+    "timestamp": 1797560524.951924,
+    "iso_time": "2026-12-18 02:22:04Z",
+    "event_type": "PASSWORD_RESET_COMPLETED",
+    "case_id": "AUTH_RECOVERY",
+    "payload_hash": "5459262139f616fe0f266665c4bed97d2a362316c50de6bf6047030ba41e4f1f",
+    "previous_hash": "b7965abebb5246d6d9bdd2e72a1db5d5f24ce1c17978dfe4963825cca29d005f",
+    "nonce": "04a87b0522093a505c1934ea3fb0e5bc",
+    "block_hash": "667d79eaa32ebca6bc8524ddd5eeb1aade8d9ad70ddc0975c5ae6bb8c8100109",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1420,
+    "timestamp": 1797560525.62304,
+    "iso_time": "2026-12-18 02:22:05Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "667d79eaa32ebca6bc8524ddd5eeb1aade8d9ad70ddc0975c5ae6bb8c8100109",
+    "nonce": "9664188abca97f5e37b480c65267feee",
+    "block_hash": "d6d6840d4d0bdbcc6f3f55649f15ed2fe13b85bf2df7b45f58057b92a5fbe4c1",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1421,
+    "timestamp": 1797560525.726415,
+    "iso_time": "2026-12-18 02:22:05Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "e2873398e60a029cfcfd78847312e15fe406ac843f64e4b8c17e769103416a15",
+    "previous_hash": "d6d6840d4d0bdbcc6f3f55649f15ed2fe13b85bf2df7b45f58057b92a5fbe4c1",
+    "nonce": "3b94c7330103dc6ce60b4ffad1dd16e3",
+    "block_hash": "5fa363512eff31cd77b9601103e0c0eeeb74ecaaa51a6af0311794cfd30c6657",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1422,
+    "timestamp": 1797560526.2583034,
+    "iso_time": "2026-12-18 02:22:06Z",
+    "event_type": "PASSWORD_RESET_COMPLETED",
+    "case_id": "AUTH_RECOVERY",
+    "payload_hash": "5459262139f616fe0f266665c4bed97d2a362316c50de6bf6047030ba41e4f1f",
+    "previous_hash": "5fa363512eff31cd77b9601103e0c0eeeb74ecaaa51a6af0311794cfd30c6657",
+    "nonce": "c27fadbb8669f1e5c21002145c8b4f9b",
+    "block_hash": "53ecda8556c8ebf0afe2519abdf21e4ad181b4311c3cf0388122452ad754dd2e",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1423,
+    "timestamp": 1797560531.4784389,
+    "iso_time": "2026-12-18 02:22:11Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "53ecda8556c8ebf0afe2519abdf21e4ad181b4311c3cf0388122452ad754dd2e",
+    "nonce": "34cff9146b42be07cea60176ed7c598b",
+    "block_hash": "0d2a914ede129aabb28eb04c7ecd68a5c12ddf00de91220fa53e80215e803705",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1424,
+    "timestamp": 1797560532.4780126,
+    "iso_time": "2026-12-18 02:22:12Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-AE1BEC38",
+    "payload_hash": "e2917fb8ca6f17f120cf19786baf4362bb4afa8d0d183b8fbddd02c3c7b2df16",
+    "previous_hash": "0d2a914ede129aabb28eb04c7ecd68a5c12ddf00de91220fa53e80215e803705",
+    "nonce": "9f672b13f930f9b0afdbad8ef1a29186",
+    "block_hash": "02cb690b68c42a9547905917efa0211d1157ce02251a1ae757972aa8212b3606",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1425,
+    "timestamp": 1797560533.067459,
+    "iso_time": "2026-12-18 02:22:13Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "02cb690b68c42a9547905917efa0211d1157ce02251a1ae757972aa8212b3606",
+    "nonce": "4d1d7a93872acc7a783d3779d210a88f",
+    "block_hash": "ccdab6e129dcce1b60c73b1960426508e121a2246ea099af7fbfa58fe9080983",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1426,
+    "timestamp": 1797560536.4679546,
+    "iso_time": "2026-12-18 02:22:16Z",
+    "event_type": "APPLICANT_VERIFICATION_SUBMITTED",
+    "case_id": "CASE-068590FB",
+    "payload_hash": "d2ba2e22178a265d081a915a742dfd46b51205c1a4b81ed2eced1f31dec73118",
+    "previous_hash": "ccdab6e129dcce1b60c73b1960426508e121a2246ea099af7fbfa58fe9080983",
+    "nonce": "0b95f2e781e7243d40ef322ba4d35be1",
+    "block_hash": "47ce3b32ee64b813b8bd7ecbbddf07fdf807a19470af5be6f7fc747eff46677a",
+    "details": {
+      "credential_type": "Aadhaar Card",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Partial OCR Text Agreement"
+    }
+  },
+  {
+    "index": 1427,
+    "timestamp": 1797560536.5468369,
+    "iso_time": "2026-12-18 02:22:16Z",
+    "event_type": "OFFICER_VERIFICATION_DECISION",
+    "case_id": "CASE-068590FB",
+    "payload_hash": "af321e7fbb4048c029da35a758a2a31d945405fc7361b7574ebbdb57087edc98",
+    "previous_hash": "47ce3b32ee64b813b8bd7ecbbddf07fdf807a19470af5be6f7fc747eff46677a",
+    "nonce": "0aa45767e6c0a1dac02d54088654b8bb",
+    "block_hash": "f6b4a97c440fad878fdcd5dfc2513da6750bf85093c7fda3b7c4705aa53bb139",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "applicant_feedback": "Verified cleanly."
+    }
+  },
+  {
+    "index": 1428,
+    "timestamp": 1797560536.6259396,
+    "iso_time": "2026-12-18 02:22:16Z",
+    "event_type": "CERTIFICATE_PDF_DOWNLOADED",
+    "case_id": "CASE-068590FB",
+    "payload_hash": "3f0925a651cf703b31df07b193419d517318ea95c75a54eff0368de8f4d4437e",
+    "previous_hash": "f6b4a97c440fad878fdcd5dfc2513da6750bf85093c7fda3b7c4705aa53bb139",
+    "nonce": "2b1522253e459dc12f29d9aedc883c74",
+    "block_hash": "46b0da3c71635c673b6298f2782833b378d266246bbd401596c95faa6bbcc2ce",
+    "details": {
+      "role": "Senior Trust Officer"
+    }
+  },
+  {
+    "index": 1429,
+    "timestamp": 1797560536.837149,
+    "iso_time": "2026-12-18 02:22:16Z",
+    "event_type": "CERTIFICATE_REVOKED",
+    "case_id": "CASE-068590FB",
+    "payload_hash": "5db6a84ebd4128290b84eea3366c67fe01c640c9eb2a9052eb506db633c355b3",
+    "previous_hash": "46b0da3c71635c673b6298f2782833b378d266246bbd401596c95faa6bbcc2ce",
+    "nonce": "9ce28db20856e8695286bf36da64debe",
+    "block_hash": "018c82cf908677d8b2e25b19441fb0d794e6039742294bd1970bc7e8b15a37ef",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "reason": "Document reported compromised post-issuance."
+    }
+  },
+  {
+    "index": 1430,
+    "timestamp": 1797560536.954839,
+    "iso_time": "2026-12-18 02:22:16Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "750d3d2806a68945b62dd7ca4b0583374708091c88f6d52fdddd1ee27af3aaab",
+    "previous_hash": "018c82cf908677d8b2e25b19441fb0d794e6039742294bd1970bc7e8b15a37ef",
+    "nonce": "a260bbcad65b53f2515e475a949605ff",
+    "block_hash": "033b60e0ca039c4ae62440b816eb027ccd75e7b13cd4dd9d49f756d2255bd7f4",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1431,
+    "timestamp": 1797560540.6005116,
+    "iso_time": "2026-12-18 02:22:20Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-40FB-0432",
+    "payload_hash": "89cd0d58b49f73746016a7366f83b33674ec5ac53b99a1af7034261d8bba1dce",
+    "previous_hash": "033b60e0ca039c4ae62440b816eb027ccd75e7b13cd4dd9d49f756d2255bd7f4",
+    "nonce": "b7fec36fcf735dc3c94778d78a0badbb",
+    "block_hash": "085a127dc76bfa2f5003b441e19fc0fb9e26c7d379e1d604c2d583eb553e9bc7",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "fb-uid-alpha-001"
+    }
+  },
+  {
+    "index": 1432,
+    "timestamp": 1797560546.0152864,
+    "iso_time": "2026-12-18 02:22:26Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-335B-9486",
+    "payload_hash": "bc30b4b993a3bcc006d4707de5709eb59927ce2168742d02affe0b0e6d93a220",
+    "previous_hash": "085a127dc76bfa2f5003b441e19fc0fb9e26c7d379e1d604c2d583eb553e9bc7",
+    "nonce": "1333ae990434bdc5e129376d8b60c645",
+    "block_hash": "5dbc0c2eaf83ce6265edbc69f51b06f6e77aa506e8ec1683ff483cdaab81256b",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1433,
+    "timestamp": 1797560549.2062194,
+    "iso_time": "2026-12-18 02:22:29Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-F561-7938",
+    "payload_hash": "757854df370a8d9427465200b0fbed6050b5184eb4f036624cd1ca8e7b5ad9e0",
+    "previous_hash": "5dbc0c2eaf83ce6265edbc69f51b06f6e77aa506e8ec1683ff483cdaab81256b",
+    "nonce": "f66d824e415ac269ea314e3181c6b1cb",
+    "block_hash": "85a7c5176e02777d3a71567144bc82643d0cba2ba54318ffba7f1c177f508bae",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1434,
+    "timestamp": 1797560562.3540578,
+    "iso_time": "2026-12-18 02:22:42Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-AB1A26A1",
+    "payload_hash": "70b6a4aa5fb7fc1d92c318a8129372812547f74a18452c5fbefcd42314a50975",
+    "previous_hash": "85a7c5176e02777d3a71567144bc82643d0cba2ba54318ffba7f1c177f508bae",
+    "nonce": "4ef10f370f19007558d03ba8222983d3",
+    "block_hash": "b8bbc73dc5f61272de76e354272d1330075f638d55cb104b2adcc1bed8d2e416",
+    "details": {
+      "credential_type": "Passport",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Partial OCR Text Agreement",
+      "verification_id": "VERIFY-1CE3DB89"
+    }
+  },
+  {
+    "index": 1435,
+    "timestamp": 1797560566.8226497,
+    "iso_time": "2026-12-18 02:22:46Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-1706A62C",
+    "payload_hash": "244247aeacd4ff6dbc53f8a84a53872e4090454ee50ae134813ec55eeca66ffd",
+    "previous_hash": "b8bbc73dc5f61272de76e354272d1330075f638d55cb104b2adcc1bed8d2e416",
+    "nonce": "940b7c4a3d6c35b6ae62eb2f0f300790",
+    "block_hash": "54461d93f266c300455bd91b45a4cdcb4d14d3aa1de7d7a1b5104a562b030828",
+    "details": {
+      "credential_type": "National ID",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "3 Field Mismatches Detected",
+      "verification_id": "VERIFY-EEA38756"
+    }
+  },
+  {
+    "index": 1436,
+    "timestamp": 1797560586.1196964,
+    "iso_time": "2026-12-18 02:23:06Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-3CB9-5EE3",
+    "payload_hash": "ce3b6ee90633f5e8b01d1ca3ec421afc9a24f0e0572ee98a1b9cc44e8195ac25",
+    "previous_hash": "54461d93f266c300455bd91b45a4cdcb4d14d3aa1de7d7a1b5104a562b030828",
+    "nonce": "adeffb764e4f4472342fd9c55db9299f",
+    "block_hash": "ff897d99cac656eaf5ac049d6a60c1e4499e64ed53faa8f4986f3b782ead73b4",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1437,
+    "timestamp": 1797560587.0250585,
+    "iso_time": "2026-12-18 02:23:07Z",
+    "event_type": "MEDIA_OFFICER_REVIEW",
+    "case_id": "REP-MED-3CB9-5EE3",
+    "payload_hash": "81f2697449a9ed4369196919c7de2e3a1933abc109cd204022709216da4d6739",
+    "previous_hash": "ff897d99cac656eaf5ac049d6a60c1e4499e64ed53faa8f4986f3b782ead73b4",
+    "nonce": "6b5945d63523734a15a7c0f67891f038",
+    "block_hash": "fcb18303d2ff71ef9cce759c83437d31e21de392469d56c46da25f6f150f2285",
+    "details": {
+      "engine": "TrustX Adjudication Workstation",
+      "action": "OFFICER_REVIEW_DECISION"
+    }
+  },
+  {
+    "index": 1438,
+    "timestamp": 1797560591.081111,
+    "iso_time": "2026-12-18 02:23:11Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-4CAF-B76D",
+    "payload_hash": "222244fe2f689b1d31ad69559f038cf4deb56b2996f0f851d1e4f5cad20cefa7",
+    "previous_hash": "fcb18303d2ff71ef9cce759c83437d31e21de392469d56c46da25f6f150f2285",
+    "nonce": "66be640ac4db410b15f5d454c4d19758",
+    "block_hash": "54a4aeb1bbaacaac413289dca02656d44d65ca090b329b37e65033cac12222b7",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1439,
+    "timestamp": 1797560593.0011456,
+    "iso_time": "2026-12-18 02:23:13Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-59CC-85D4",
+    "payload_hash": "c52e0ed3cecff8235027e48cd34def718c5cbb067b99f77c21e5285548cf93ed",
+    "previous_hash": "54a4aeb1bbaacaac413289dca02656d44d65ca090b329b37e65033cac12222b7",
+    "nonce": "33a87207315e06ae6af5dde2b3c7846a",
+    "block_hash": "7acd49251abafae08db4ffd623c6a84be3d6940d01eb91cfaebc6dbb33a230db",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1440,
+    "timestamp": 1797560595.277205,
+    "iso_time": "2026-12-18 02:23:15Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "7acd49251abafae08db4ffd623c6a84be3d6940d01eb91cfaebc6dbb33a230db",
+    "nonce": "abc5ff75706dbd21531920e7001a78ce",
+    "block_hash": "434dcc123ed5a2a0b2e19dd4bc8838210d17ce4445461e6b180bf762e99321ea",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1441,
+    "timestamp": 1797560596.9175854,
+    "iso_time": "2026-12-18 02:23:16Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "434dcc123ed5a2a0b2e19dd4bc8838210d17ce4445461e6b180bf762e99321ea",
+    "nonce": "1411d6a95c1c191d95eeb17b37592216",
+    "block_hash": "435d22da890935f558e5688fef187678144543f2026b31f7569f7a1e9fb02768",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1442,
+    "timestamp": 1797560599.542619,
+    "iso_time": "2026-12-18 02:23:19Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "435d22da890935f558e5688fef187678144543f2026b31f7569f7a1e9fb02768",
+    "nonce": "b0cc03c1e0e105d905c0f57e51ce5e90",
+    "block_hash": "97200e9a3c2c8ba21ada8320260322cb7e677f4005bf6767dd8e9abe8d131368",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1443,
+    "timestamp": 1797560599.8558369,
+    "iso_time": "2026-12-18 02:23:19Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "ad0116b68adb3375d75f939cdce330499a95d4c0851ae91ac3ef3d021161a1cf",
+    "previous_hash": "97200e9a3c2c8ba21ada8320260322cb7e677f4005bf6767dd8e9abe8d131368",
+    "nonce": "152e0276078fd4de50d1fc4bd2cae020",
+    "block_hash": "1c30560a59bfdf838d6a70980ee4027ba255a9e9f95dfbbe214634af75029b47",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1444,
+    "timestamp": 1797560599.9205189,
+    "iso_time": "2026-12-18 02:23:19Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "7bda2a4fdea1d31ac01a3b1c51461794f80b4230a6b6af6b05b2838936874e28",
+    "previous_hash": "1c30560a59bfdf838d6a70980ee4027ba255a9e9f95dfbbe214634af75029b47",
+    "nonce": "99d2ff410249c8754aa6117c09e5436c",
+    "block_hash": "8152c8d3cd1161dbf635bb8504d2874e9a98d99257b6048a102ff16973cd271f",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1445,
+    "timestamp": 1797560602.4023721,
+    "iso_time": "2026-12-18 02:23:22Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "8152c8d3cd1161dbf635bb8504d2874e9a98d99257b6048a102ff16973cd271f",
+    "nonce": "ee3b1df63695e323184864f35ca01a0f",
+    "block_hash": "0493f848f2f3a7ec334217bd844b33e6ae177ce52c79c4a8c42f5255a09480a7",
+    "details": {
+      "ip": "testclient",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 1446,
+    "timestamp": 1797560602.4961116,
+    "iso_time": "2026-12-18 02:23:22Z",
+    "event_type": "USER_LOGGED_OUT",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "b2530da834db050cfa374140116b50f0d9b73465572178887da33f3bfe95f2e2",
+    "previous_hash": "0493f848f2f3a7ec334217bd844b33e6ae177ce52c79c4a8c42f5255a09480a7",
+    "nonce": "338735417fb15b950a19b50a1b9d67f5",
+    "block_hash": "fe76845213af03660010c7bf499a16ea2cd42874a0f7c2618d311c45b4e49bb9",
+    "details": {}
+  },
+  {
+    "index": 1447,
+    "timestamp": 1797560603.4199593,
+    "iso_time": "2026-12-18 02:23:23Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "7bda2a4fdea1d31ac01a3b1c51461794f80b4230a6b6af6b05b2838936874e28",
+    "previous_hash": "fe76845213af03660010c7bf499a16ea2cd42874a0f7c2618d311c45b4e49bb9",
+    "nonce": "05bbd60e3ac0382b25389c74e1c3a700",
+    "block_hash": "bce7f1948cf7651a485f0ac710665587ff3c5a422407852acd99bbf28680b3fe",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1448,
+    "timestamp": 1797560608.884325,
+    "iso_time": "2026-12-18 02:23:28Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-863C-E00A",
+    "payload_hash": "078cbbd3afc496f15587d3d0d7e2f449b022a1564a190dd0dc157cc8906226e5",
+    "previous_hash": "bce7f1948cf7651a485f0ac710665587ff3c5a422407852acd99bbf28680b3fe",
+    "nonce": "5f59e30da21bc81883197bea7875795c",
+    "block_hash": "e6e3c15abe9e51cd08bfd5c3b0cec4212a8281665c526450c6edf19b6a724963",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1449,
+    "timestamp": 1797560611.7133925,
+    "iso_time": "2026-12-18 02:23:31Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-679F-99EB",
+    "payload_hash": "6d42b72b67956803e0c14f7ddece85d48309221d318c6c8f775fd7c3bb88b423",
+    "previous_hash": "e6e3c15abe9e51cd08bfd5c3b0cec4212a8281665c526450c6edf19b6a724963",
+    "nonce": "375c7509ef61a9793aff16f8adea60c2",
+    "block_hash": "f934b938f28b5a2e746b4a8f98d7fe0f10719c98eeaf989a60ea8266b55a86c4",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1450,
+    "timestamp": 1797560614.4920278,
+    "iso_time": "2026-12-18 02:23:34Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-3917-A0CE",
+    "payload_hash": "a8205be518336a14c6bd193adce11520c6ae3bfe59471c0a66877b58a5c6b1f7",
+    "previous_hash": "f934b938f28b5a2e746b4a8f98d7fe0f10719c98eeaf989a60ea8266b55a86c4",
+    "nonce": "73bdc3f93977181b0b8d615cab1b0020",
+    "block_hash": "7a854b822110b89aef28891797cdf1a440a13927641d40aed858146d3b0ca66a",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1451,
+    "timestamp": 1797560620.586174,
+    "iso_time": "2026-12-18 02:23:40Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-64B9-E3F1",
+    "payload_hash": "33af8d24ce3dec82cd0a40c44ff2bf86fcbcf4f366592ff2a7a6531ca386cc9a",
+    "previous_hash": "7a854b822110b89aef28891797cdf1a440a13927641d40aed858146d3b0ca66a",
+    "nonce": "27bb00035d35baa67af601ed98f7263a",
+    "block_hash": "237f4e66bff8a8a1776833029a0daa4fb91350582d112c5009a92972cedc766f",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1452,
+    "timestamp": 1797560622.640945,
+    "iso_time": "2026-12-18 02:23:42Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-5EB6-03CA",
+    "payload_hash": "985ab8c211bfec5536a77fcc4e3587d85ab7af63b517464272d472d0ed14463e",
+    "previous_hash": "237f4e66bff8a8a1776833029a0daa4fb91350582d112c5009a92972cedc766f",
+    "nonce": "406aa5383b90914a7e0561678f58fe08",
+    "block_hash": "9bdfa5a909774fcd0b6d4d3b798df2df56fa246463f2620f096645f835317d73",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1453,
+    "timestamp": 1797560626.7502503,
+    "iso_time": "2026-12-18 02:23:46Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-1DC8-5A54",
+    "payload_hash": "a06d5e7d4e94beeda72a5c2f0273fc42bba49f58f89f04d1354dfaf8e22d266f",
+    "previous_hash": "9bdfa5a909774fcd0b6d4d3b798df2df56fa246463f2620f096645f835317d73",
+    "nonce": "d6a3f163967609282fe960eb45fd1253",
+    "block_hash": "19f1880b378b6bf4f6e563f879aea6c76ebb8d6f817ead75851838f8338b40fd",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1454,
+    "timestamp": 1797560638.8761787,
+    "iso_time": "2026-12-18 02:23:58Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "19f1880b378b6bf4f6e563f879aea6c76ebb8d6f817ead75851838f8338b40fd",
+    "nonce": "f018ffe413fc8d2d65465bb6bc40aed9",
+    "block_hash": "65d08fba7725608e7c189aaeaedfc7c7a293130edfdccaa051ad6ec782915467",
+    "details": {
+      "ip": "testclient",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 1455,
+    "timestamp": 1797560638.969349,
+    "iso_time": "2026-12-18 02:23:58Z",
+    "event_type": "USER_LOGGED_OUT",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "b2530da834db050cfa374140116b50f0d9b73465572178887da33f3bfe95f2e2",
+    "previous_hash": "65d08fba7725608e7c189aaeaedfc7c7a293130edfdccaa051ad6ec782915467",
+    "nonce": "4d071afc8c513e0130fa00daaa565586",
+    "block_hash": "8a399bca8d0caa503c0ce7ea73de04b37736fa158745063912375dbaa5b04e22",
+    "details": {}
+  },
+  {
+    "index": 1456,
+    "timestamp": 1797560681.3823826,
+    "iso_time": "2026-12-18 02:24:41Z",
+    "event_type": "SYNTHETIC_BENCHMARK_EVALUATION",
+    "case_id": "SYNTH-ELENA-14BA",
+    "payload_hash": "150469fe090eea013d8fd57a7f7d6ed8f3e360cb26f66e1c3b2d694a021cd122",
+    "previous_hash": "8a399bca8d0caa503c0ce7ea73de04b37736fa158745063912375dbaa5b04e22",
+    "nonce": "23cd17dc7cf71cd89ac0979d7d77c11b",
+    "block_hash": "57e2fd635f79fa92de550bf18d212c944e4496abca1f0ec6fda9811ddd4d7fee",
+    "details": {
+      "scenario": "Authentic Citizen Identity (Low Risk Baseline)",
+      "intended_tier": "LOW_RISK_FAST_TRACK"
+    }
+  },
+  {
+    "index": 1457,
+    "timestamp": 1797560681.8159552,
+    "iso_time": "2026-12-18 02:24:41Z",
+    "event_type": "OFFICER_REVIEW_DECISION",
+    "case_id": "SYNTH-ELENA-14BA",
+    "payload_hash": "0f3615478355970f878ef2d2f1b60aef9cdc28c5becdbd9e2e78a65b73b7edfc",
+    "previous_hash": "57e2fd635f79fa92de550bf18d212c944e4496abca1f0ec6fda9811ddd4d7fee",
+    "nonce": "5733f222eaa7ffea57b447660c876ea2",
+    "block_hash": "47b9b87a145b012257637dcf4f2109f62ec497fafcdc86b4876614ec283c95ee",
+    "details": {
+      "reviewer_id": "OFFICER-TEST-99",
+      "reviewer_name": "Dr. Aria Chen",
+      "override_reason": null,
+      "notes": "All forensic indicators confirmed clean."
+    }
+  },
+  {
+    "index": 1458,
+    "timestamp": 1797560685.393109,
+    "iso_time": "2026-12-18 02:24:45Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-A758F1B7",
+    "payload_hash": "67f4d5771a79105436b467a0a61626f3b426bfebd1aff0e883f3cef87f24353a",
+    "previous_hash": "47b9b87a145b012257637dcf4f2109f62ec497fafcdc86b4876614ec283c95ee",
+    "nonce": "f2aa5e716dec4b6cc31505a5460a801c",
+    "block_hash": "019fcbf6b8e343b0e430a11620be5cca2cce4ca13294dd19f430855e0ca826dc",
+    "details": {
+      "credential_type": "Passport",
+      "liveness_verdict": "Inconclusive Presentation (Retake Recommended)",
+      "consistency_verdict": "Partial OCR Text Agreement",
+      "verification_id": "VERIFY-A05069EE"
+    }
+  },
+  {
+    "index": 1459,
+    "timestamp": 1797560685.849599,
+    "iso_time": "2026-12-18 02:24:45Z",
+    "event_type": "DIGILOCKER_FEDERATED_ATTESTATION",
+    "case_id": "DL-13B2FA",
+    "payload_hash": "84f1887f3e3fb7f74a5cc553297c6d63a302d0d427db9c10ea2ec34956aa860e",
+    "previous_hash": "019fcbf6b8e343b0e430a11620be5cca2cce4ca13294dd19f430855e0ca826dc",
+    "nonce": "8778b9c1ee214ae8d9301e04e94bfdf6",
+    "block_hash": "3504718683d0812095e38099fa3cdf7e43b02606ff3d8171c2f3873069dd3ff7",
+    "details": {
+      "authority": "Unique Identification Authority of India (UIDAI)",
+      "is_sandbox_simulation": true,
+      "disclaimer": "Development & Educational Simulation Sandbox: This verification was produced in an isolated sandbox environment. Official sovereign verification requires production institutional credentials approved by MeitY / UIDAI.",
+      "returned_fields": {
+        "issued_to": "Rajesh Kumar",
+        "document_id": "8899-1122-3344",
+        "issuing_authority": "Unique Identification Authority of India (UIDAI)",
+        "attestation_assurance_level": "e-KYC Level 3 Cryptographic Signature",
+        "document_status": "ACTIVE_VALID",
+        "certificate_serial": "DL-CERT-588850AD30",
+        "signed_at": "2026-12-18 02:24:45Z"
+      }
+    }
+  },
+  {
+    "index": 1460,
+    "timestamp": 1797560685.911523,
+    "iso_time": "2026-12-18 02:24:45Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "b356ad9520e4551be3b68efe01d21e2cd7b919626eba5a93eaf894e8646b5387",
+    "previous_hash": "3504718683d0812095e38099fa3cdf7e43b02606ff3d8171c2f3873069dd3ff7",
+    "nonce": "b4a15b1f66559c48b5386e13a0b0765f",
+    "block_hash": "75aac3a7233f1d6b3664ab3d51e6941dccf7f6c653bba7fda8fa9300f1799af8",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1461,
+    "timestamp": 1797560685.9750726,
+    "iso_time": "2026-12-18 02:24:45Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "7bda2a4fdea1d31ac01a3b1c51461794f80b4230a6b6af6b05b2838936874e28",
+    "previous_hash": "75aac3a7233f1d6b3664ab3d51e6941dccf7f6c653bba7fda8fa9300f1799af8",
+    "nonce": "3577f1dcfb98b0985829aa5e792c5a81",
+    "block_hash": "189fa50763c538be52553ccd504e65ab7da98c68f133c003ad32cdc3ab897c0d",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1462,
+    "timestamp": 1797560686.1191332,
+    "iso_time": "2026-12-18 02:24:46Z",
+    "event_type": "COMPLIANCE_REPORT_GENERATED",
+    "case_id": "REP-9CF782CA",
+    "payload_hash": "27bbceb95818d405cdfaff84277778430d77bad716770a1fe6710fc7cd84d129",
+    "previous_hash": "189fa50763c538be52553ccd504e65ab7da98c68f133c003ad32cdc3ab897c0d",
+    "nonce": "8dcd08a359b3a89d512c06f74dd90c34",
+    "block_hash": "cf08c6c721b6d28d424c516aed43ec0df431cbb4dc1ac210127de6f49bb5b8c2",
+    "details": {
+      "period": "Last 30 Days",
+      "format": "JSON"
+    }
+  },
+  {
+    "index": 1463,
+    "timestamp": 1797560686.5164876,
+    "iso_time": "2026-12-18 02:24:46Z",
+    "event_type": "SUPPLEMENTAL_EVIDENCE_ATTACHED",
+    "case_id": "CASE-A758F1B7",
+    "payload_hash": "f182ecaf309c7cff28f31892019f37fd2aaa2a7f6dca2db0ed99f3c617990e22",
+    "previous_hash": "cf08c6c721b6d28d424c516aed43ec0df431cbb4dc1ac210127de6f49bb5b8c2",
+    "nonce": "868001c7126c0126e8a372b94cd9859f",
+    "block_hash": "a34b2e95967e69283943d27bf6c4a7999deb995a2b7d9f3cedbd9bf9aab1f20c",
+    "details": {
+      "evidence_url": "/api/files/evidence/evidence_RXYeQh7-6eYY9uWWjeNXleXs.pdf",
+      "file_size": 431
+    }
+  },
+  {
+    "index": 1464,
+    "timestamp": 1797560687.9607294,
+    "iso_time": "2026-12-18 02:24:47Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-612E9246",
+    "payload_hash": "539dfb66c09d560ec157961d035329f7b5775cfe275d5796fe4ca54f494d94c8",
+    "previous_hash": "a34b2e95967e69283943d27bf6c4a7999deb995a2b7d9f3cedbd9bf9aab1f20c",
+    "nonce": "679d77bde3e3b05c39add6b3886d7829",
+    "block_hash": "3ed03ce66e6a6e0c7f50da1f0bd0d9b708b72ba08a979b945ed42d16553f4fae",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1465,
+    "timestamp": 1797560688.446566,
+    "iso_time": "2026-12-18 02:24:48Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-93ECBDD1",
+    "payload_hash": "4ec125efcd8bf241c761b018a3942246dbc8d4a4037d3cd3f0623a3820f28822",
+    "previous_hash": "3ed03ce66e6a6e0c7f50da1f0bd0d9b708b72ba08a979b945ed42d16553f4fae",
+    "nonce": "1eee607865def705ff567474a6dff1d4",
+    "block_hash": "40a294c889bfb077085ba84bc23c01990d51e2868f14a54099d37025e3d51db6",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1466,
+    "timestamp": 1797560690.716573,
+    "iso_time": "2026-12-18 02:24:50Z",
+    "event_type": "APPLICANT_VERIFICATION_SUBMITTED",
+    "case_id": "CASE-41040BC3",
+    "payload_hash": "007b05d14b849bf90b44461b7d9d6e97f188c5964cc58d55dfd201dcd49fb4bc",
+    "previous_hash": "40a294c889bfb077085ba84bc23c01990d51e2868f14a54099d37025e3d51db6",
+    "nonce": "b1397c53396d4a9f3e5e1d5caeae5f65",
+    "block_hash": "490157b03ec426a4a617291ee46339bcb99207445c287088b7314fdec17b3902",
+    "details": {
+      "credential_type": "Aadhaar Card",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Partial OCR Text Agreement"
+    }
+  },
+  {
+    "index": 1467,
+    "timestamp": 1797560691.1171513,
+    "iso_time": "2026-12-18 02:24:51Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-403635D8",
+    "payload_hash": "d1a0cd8854578756a9bd2c2f77e804ded20cd8dccfcc3e93fffde1378afbf624",
+    "previous_hash": "490157b03ec426a4a617291ee46339bcb99207445c287088b7314fdec17b3902",
+    "nonce": "38979912c5b199363b733606c3ce13da",
+    "block_hash": "b10090646f70eb78f22916f758db37b9c36c6d9c89e7cb2dda91041b5d8ec134",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1468,
+    "timestamp": 1797560691.557715,
+    "iso_time": "2026-12-18 02:24:51Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "b10090646f70eb78f22916f758db37b9c36c6d9c89e7cb2dda91041b5d8ec134",
+    "nonce": "63e048a70ec15d55aa5929c3dff82c31",
+    "block_hash": "cf5e88576c41b62c7a1e87abf5da72c07f2bfe5a757a83902d097d90d071ad56",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1469,
+    "timestamp": 1797560691.629698,
+    "iso_time": "2026-12-18 02:24:51Z",
+    "event_type": "OFFICER_VERIFICATION_DECISION",
+    "case_id": "CASE-41040BC3",
+    "payload_hash": "9de13fb77b9e2df8e85e99945a737b6ed79d77cf9d986e37ee24403320ec0548",
+    "previous_hash": "cf5e88576c41b62c7a1e87abf5da72c07f2bfe5a757a83902d097d90d071ad56",
+    "nonce": "c30c3f15fa3c4b4b8bfe34904a127f37",
+    "block_hash": "00d925f4771f5d44ced9bb70aab6b56e84ad23786dd5073f92301c14e391b37a",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "applicant_feedback": "Please verify clearer utility address if prompted."
+    }
+  },
+  {
+    "index": 1470,
+    "timestamp": 1797560691.8699555,
+    "iso_time": "2026-12-18 02:24:51Z",
+    "event_type": "OFFICER_VERIFICATION_DECISION",
+    "case_id": "CASE-41040BC3",
+    "payload_hash": "4de469ca108be3e46dd42946ad88d339974baff920d9075c47fcda7ff318b0a7",
+    "previous_hash": "00d925f4771f5d44ced9bb70aab6b56e84ad23786dd5073f92301c14e391b37a",
+    "nonce": "0f6dc3234b1bb2335c881f7d421fa41a",
+    "block_hash": "068e27bde934359500d55558e01254898c128bd22ab10cf076940e8b52cff783",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "applicant_feedback": "Identity verified by authorized TrustX officer."
+    }
+  },
+  {
+    "index": 1471,
+    "timestamp": 1797560691.9518907,
+    "iso_time": "2026-12-18 02:24:51Z",
+    "event_type": "CERTIFICATE_PDF_DOWNLOADED",
+    "case_id": "CASE-41040BC3",
+    "payload_hash": "502ec4885f2fe0eb755e82d8bf4650af33622bb41d18d840614c5f3d478ce8df",
+    "previous_hash": "068e27bde934359500d55558e01254898c128bd22ab10cf076940e8b52cff783",
+    "nonce": "f604ac37fafd9a4d8813352b2f8921dc",
+    "block_hash": "1322edbb40d96881a72b5e59e7f891deeca7ca1ef80eb428a20e7c5341acf4d3",
+    "details": {
+      "role": "Applicant"
+    }
+  },
+  {
+    "index": 1472,
+    "timestamp": 1797560692.6394181,
+    "iso_time": "2026-12-18 02:24:52Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-72B73AC4",
+    "payload_hash": "7d0adf9abdadece3fea7bc8e7f483bcf3c402e3ae0c7b222ce0d44a25d6df8e1",
+    "previous_hash": "1322edbb40d96881a72b5e59e7f891deeca7ca1ef80eb428a20e7c5341acf4d3",
+    "nonce": "ef15ed09fa6e957944e52a88c91aa374",
+    "block_hash": "a3591a7403bc85d3ff26455019dd3b639622c43f56525fcf0a2ce01deebe510b",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1473,
+    "timestamp": 1797560694.7164836,
+    "iso_time": "2026-12-18 02:24:54Z",
+    "event_type": "APPLICANT_VERIFICATION_SUBMITTED",
+    "case_id": "CASE-B6539CAC",
+    "payload_hash": "4ede5528bcd0fa7bd3b96ddd829616d4bc68b286db8d0e183211529c4b4b530c",
+    "previous_hash": "a3591a7403bc85d3ff26455019dd3b639622c43f56525fcf0a2ce01deebe510b",
+    "nonce": "d8d5cdbed6a012263054911826d720b0",
+    "block_hash": "5efe47c89b2d7dd3a06aa68387f27db9f921f4f16c69937170dcfc1453865ead",
+    "details": {
+      "credential_type": "PAN Card",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Partial OCR Text Agreement"
+    }
+  },
+  {
+    "index": 1474,
+    "timestamp": 1797560695.1136317,
+    "iso_time": "2026-12-18 02:24:55Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "5efe47c89b2d7dd3a06aa68387f27db9f921f4f16c69937170dcfc1453865ead",
+    "nonce": "22b9bd23bce2447f65d9b4371d3f5212",
+    "block_hash": "86a8e2ccdd028aa2cc44dccf3a3a1fca7d535efd8a033b70c867c74f9446588d",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1475,
+    "timestamp": 1797560695.1788602,
+    "iso_time": "2026-12-18 02:24:55Z",
+    "event_type": "OFFICER_VERIFICATION_DECISION",
+    "case_id": "CASE-B6539CAC",
+    "payload_hash": "6daabad7c76d7475ed3d7860c01ab365ca3107194e484effcaee3ca4b7d89660",
+    "previous_hash": "86a8e2ccdd028aa2cc44dccf3a3a1fca7d535efd8a033b70c867c74f9446588d",
+    "nonce": "40b74426c0b051f496717de5b3c73526",
+    "block_hash": "e1aee7eac5d69d6533bf631bf4d86b269c055603a8b6ff11dd67bba53ceb6dd4",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "applicant_feedback": "Document image could not be authenticated."
+    }
+  },
+  {
+    "index": 1476,
+    "timestamp": 1797560695.6604636,
+    "iso_time": "2026-12-18 02:24:55Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "e1aee7eac5d69d6533bf631bf4d86b269c055603a8b6ff11dd67bba53ceb6dd4",
+    "nonce": "4f3a86d0e2b3532ccc6cf50a34e69228",
+    "block_hash": "45c20099c73da7e147d3b73acbe591a4fe459a010d1389e81ff2881144cadbb6",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1477,
+    "timestamp": 1797560696.0671608,
+    "iso_time": "2026-12-18 02:24:56Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "45c20099c73da7e147d3b73acbe591a4fe459a010d1389e81ff2881144cadbb6",
+    "nonce": "02b0c94729541df6453abaa1026972bf",
+    "block_hash": "9e5df097c35e4a1feba9f9dd8b108064f5ed0113fd0805dd888701ed88dab437",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1478,
+    "timestamp": 1797560696.1604276,
+    "iso_time": "2026-12-18 02:24:56Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "e2873398e60a029cfcfd78847312e15fe406ac843f64e4b8c17e769103416a15",
+    "previous_hash": "9e5df097c35e4a1feba9f9dd8b108064f5ed0113fd0805dd888701ed88dab437",
+    "nonce": "b4ceccba72f2e3e6db7fd8177986511e",
+    "block_hash": "d47fd3cb8a5a8bbec954e319dfd90d965afb8d2676b9a3102044abec65e238a7",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1479,
+    "timestamp": 1797560696.5593488,
+    "iso_time": "2026-12-18 02:24:56Z",
+    "event_type": "PASSWORD_RESET_COMPLETED",
+    "case_id": "AUTH_RECOVERY",
+    "payload_hash": "5459262139f616fe0f266665c4bed97d2a362316c50de6bf6047030ba41e4f1f",
+    "previous_hash": "d47fd3cb8a5a8bbec954e319dfd90d965afb8d2676b9a3102044abec65e238a7",
+    "nonce": "713166854c6ce9596af527f7b4e7a4b7",
+    "block_hash": "886381ffeeaacd721a909bc8bc31a27ad35f07117f233e1c5dee10f6ca6ddb99",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1480,
+    "timestamp": 1797560697.1145425,
+    "iso_time": "2026-12-18 02:24:57Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "886381ffeeaacd721a909bc8bc31a27ad35f07117f233e1c5dee10f6ca6ddb99",
+    "nonce": "5e8fa92ae95fda7eb2620bb2575d5d00",
+    "block_hash": "96be28698c56a7dfd66dfff058bf1a8a73139b844f89583409915c0a91eb97ff",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1481,
+    "timestamp": 1797560697.1867352,
+    "iso_time": "2026-12-18 02:24:57Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "e2873398e60a029cfcfd78847312e15fe406ac843f64e4b8c17e769103416a15",
+    "previous_hash": "96be28698c56a7dfd66dfff058bf1a8a73139b844f89583409915c0a91eb97ff",
+    "nonce": "72081fe76a626268566dced872856217",
+    "block_hash": "182c656aeb1f1420705bf9b2d29c90ad32828810fceace176aaad9dfa3c26a93",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1482,
+    "timestamp": 1797560697.5852618,
+    "iso_time": "2026-12-18 02:24:57Z",
+    "event_type": "PASSWORD_RESET_COMPLETED",
+    "case_id": "AUTH_RECOVERY",
+    "payload_hash": "5459262139f616fe0f266665c4bed97d2a362316c50de6bf6047030ba41e4f1f",
+    "previous_hash": "182c656aeb1f1420705bf9b2d29c90ad32828810fceace176aaad9dfa3c26a93",
+    "nonce": "fec00972775fa5c6196ae85855b46c1b",
+    "block_hash": "c0acd386f16d1541978d05cb8d025c8e18a77c9cb270c2176eac52dd06af2d40",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1483,
+    "timestamp": 1797560699.173485,
+    "iso_time": "2026-12-18 02:24:59Z",
+    "event_type": "DOCUMENT_FORENSIC_ANALYSIS",
+    "case_id": "DOC-60AB51AD",
+    "payload_hash": "a498ef9e6b5e7d050450cde6b69473c7a549dde330fbc8a8f2937287a1a6add6",
+    "previous_hash": "c0acd386f16d1541978d05cb8d025c8e18a77c9cb270c2176eac52dd06af2d40",
+    "nonce": "161cdce02b11c7b78a9390bcc97bedc5",
+    "block_hash": "17da6d6708d7851d5d3e01cf2ce205c5a545f00421544264aba0925353af83dd",
+    "details": {
+      "submitted_by": "officer.chen@trustx.ai",
+      "file_size": 6104
+    }
+  },
+  {
+    "index": 1484,
+    "timestamp": 1797560699.620437,
+    "iso_time": "2026-12-18 02:24:59Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "17da6d6708d7851d5d3e01cf2ce205c5a545f00421544264aba0925353af83dd",
+    "nonce": "4f7300da8ddc91b4b260add6064f7bdd",
+    "block_hash": "d08e644464bcfd868f68edf06106c73f68571b7c48cc0c8e7d6c32aa0441dca7",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1485,
+    "timestamp": 1797560700.047823,
+    "iso_time": "2026-12-18 02:25:00Z",
+    "event_type": "USER_REGISTERED",
+    "case_id": "USR-2507FBF5",
+    "payload_hash": "ef45f16f0f149b07ac71890430814a6d8a87e4b07c1ff98ed48cea2ab3a391b1",
+    "previous_hash": "d08e644464bcfd868f68edf06106c73f68571b7c48cc0c8e7d6c32aa0441dca7",
+    "nonce": "aa208a125ee0bc3ad5ba2094f89d32ce",
+    "block_hash": "1772e657d0d9aa6b1bc20cbedaeac9ff65232643d597ce2ed8756b303a2511c0",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1486,
+    "timestamp": 1797560700.4471076,
+    "iso_time": "2026-12-18 02:25:00Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "1772e657d0d9aa6b1bc20cbedaeac9ff65232643d597ce2ed8756b303a2511c0",
+    "nonce": "034c76e31204749803f3ddd4e7a1f536",
+    "block_hash": "c94978b168e2c7975d55937a9e61306438b35047f1d3a2de789ac15d8c73aa8e",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1487,
+    "timestamp": 1797560702.0683753,
+    "iso_time": "2026-12-18 02:25:02Z",
+    "event_type": "APPLICANT_VERIFICATION_SUBMITTED",
+    "case_id": "CASE-07BA96D5",
+    "payload_hash": "bf07ee3d9aee173b6a9b74737d0dabe438fe4c9d0f1d5e4f48641ef0dbe725cc",
+    "previous_hash": "c94978b168e2c7975d55937a9e61306438b35047f1d3a2de789ac15d8c73aa8e",
+    "nonce": "cdf80f79f813fe9c8b629c36d352ab5a",
+    "block_hash": "90a1ef623bb0f0159092c92a15c39c94a1a3d3a4e5832c66a123986704385f7f",
+    "details": {
+      "credential_type": "Aadhaar Card",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Partial OCR Text Agreement"
+    }
+  },
+  {
+    "index": 1488,
+    "timestamp": 1797560702.141577,
+    "iso_time": "2026-12-18 02:25:02Z",
+    "event_type": "OFFICER_VERIFICATION_DECISION",
+    "case_id": "CASE-07BA96D5",
+    "payload_hash": "28f09cc5f0591381fee20b9793bfdc40bdf24f4f6ad6af051ccb8ce8a3731dd5",
+    "previous_hash": "90a1ef623bb0f0159092c92a15c39c94a1a3d3a4e5832c66a123986704385f7f",
+    "nonce": "600436d38a3e447407187817c8b2ec89",
+    "block_hash": "e1a1f6ca561eb1738c90f3bc49c3c7d0ba1ac93238f6421a6a295a01cd23c811",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "applicant_feedback": "Verified cleanly."
+    }
+  },
+  {
+    "index": 1489,
+    "timestamp": 1797560702.2213063,
+    "iso_time": "2026-12-18 02:25:02Z",
+    "event_type": "CERTIFICATE_PDF_DOWNLOADED",
+    "case_id": "CASE-07BA96D5",
+    "payload_hash": "02eb9a1ca078e942213e43fa320b2c5c40bf52e25559a9531b2ad26bd2e668ad",
+    "previous_hash": "e1a1f6ca561eb1738c90f3bc49c3c7d0ba1ac93238f6421a6a295a01cd23c811",
+    "nonce": "df7a9f88d183f71d39f2e4ffd9dd9341",
+    "block_hash": "48a25f59f20549049da4c49bd3cb4cb1cf1a5ebab527bb5eee7a5cbd8f9571e4",
+    "details": {
+      "role": "Senior Trust Officer"
+    }
+  },
+  {
+    "index": 1490,
+    "timestamp": 1797560702.4596574,
+    "iso_time": "2026-12-18 02:25:02Z",
+    "event_type": "CERTIFICATE_REVOKED",
+    "case_id": "CASE-07BA96D5",
+    "payload_hash": "88c16359fe88da80d454ba3bdd6eb34cefd19973678abb167d1d08c1e5f57c33",
+    "previous_hash": "48a25f59f20549049da4c49bd3cb4cb1cf1a5ebab527bb5eee7a5cbd8f9571e4",
+    "nonce": "1907039da963740c40c9428e0cae95c8",
+    "block_hash": "1ab522e7c455e763f1e6767dc19949df9b14b6037923449eccc0e03503c43dfa",
+    "details": {
+      "reviewer_name": "Dr. Aria Chen",
+      "reason": "Document reported compromised post-issuance."
+    }
+  },
+  {
+    "index": 1491,
+    "timestamp": 1797560702.5842636,
+    "iso_time": "2026-12-18 02:25:02Z",
+    "event_type": "PASSWORD_RESET_REQUESTED",
+    "case_id": "officer.chen@trustx.ai",
+    "payload_hash": "750d3d2806a68945b62dd7ca4b0583374708091c88f6d52fdddd1ee27af3aaab",
+    "previous_hash": "1ab522e7c455e763f1e6767dc19949df9b14b6037923449eccc0e03503c43dfa",
+    "nonce": "ecd41baa82f0eee0581f228e396cdcb8",
+    "block_hash": "06b897aa85f7364c59193535e8e7fc7e9de90848c3b4d95bf771a541d3fb5924",
+    "details": {
+      "ip": "testclient"
+    }
+  },
+  {
+    "index": 1492,
+    "timestamp": 1797560704.4098923,
+    "iso_time": "2026-12-18 02:25:04Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-F006-CE70",
+    "payload_hash": "eda2eef9d1bb3999e8c10bca05869a0c60138fe3aab21b8214687807447dfe7c",
+    "previous_hash": "06b897aa85f7364c59193535e8e7fc7e9de90848c3b4d95bf771a541d3fb5924",
+    "nonce": "4462a23893328b1351840f9258bfd136",
+    "block_hash": "16e61fd935394520701dc8c4cf220553ceb73ad278c3dab92766456a459d6206",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "fb-uid-alpha-001"
+    }
+  },
+  {
+    "index": 1493,
+    "timestamp": 1797560706.8952835,
+    "iso_time": "2026-12-18 02:25:06Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-4748-D029",
+    "payload_hash": "49186b9edbe9701148d024ed099d1da1bcb3f90e4cd9228649ae0710bd70f6aa",
+    "previous_hash": "16e61fd935394520701dc8c4cf220553ceb73ad278c3dab92766456a459d6206",
+    "nonce": "7f73c1733cb4b0349fcb5b6891979d56",
+    "block_hash": "026d935ff6c98659c8db39d81af48892459f03b256332e4e3662df35d27cbbec",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1494,
+    "timestamp": 1797560708.690844,
+    "iso_time": "2026-12-18 02:25:08Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-2AD9-C45A",
+    "payload_hash": "68dfccc33a5bc70f97154ce07978dedbd7e4100313986ca0f775cf44de777807",
+    "previous_hash": "026d935ff6c98659c8db39d81af48892459f03b256332e4e3662df35d27cbbec",
+    "nonce": "e6f122363fbd9737daae432782f359e7",
+    "block_hash": "59276a756ba4e623066ca4ee40018a12a70040311ea2a815f69158bf63ff2706",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1495,
+    "timestamp": 1797560715.9470866,
+    "iso_time": "2026-12-18 02:25:15Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-6C047AC8",
+    "payload_hash": "a5b432e24c574384a8a2522b8ffd4cccd5069a03d260ecbc78d50b02f6208958",
+    "previous_hash": "59276a756ba4e623066ca4ee40018a12a70040311ea2a815f69158bf63ff2706",
+    "nonce": "87dc1131f583a4cb70b1abc0c50a233b",
+    "block_hash": "6fd5332198b1d3e1fc5692f7c81ee2954b697ad568aca56bc37fcb046eaf8770",
+    "details": {
+      "credential_type": "Passport",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "Partial OCR Text Agreement",
+      "verification_id": "VERIFY-911637DE"
+    }
+  },
+  {
+    "index": 1496,
+    "timestamp": 1797560718.3461676,
+    "iso_time": "2026-12-18 02:25:18Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-6D8B13B7",
+    "payload_hash": "0cd5041f667054767a5c8dc65a491a1349ced7be4d7b22bef9dff7a32c39c74c",
+    "previous_hash": "6fd5332198b1d3e1fc5692f7c81ee2954b697ad568aca56bc37fcb046eaf8770",
+    "nonce": "b6c444c679cfd88adcf384d1976e29ba",
+    "block_hash": "db73efc65615db81501c6e024bc09bd3c20a2a8b7830f4d53870d783c4b4dd20",
+    "details": {
+      "credential_type": "National ID",
+      "liveness_verdict": "Likely Authentic Live Capture",
+      "consistency_verdict": "3 Field Mismatches Detected",
+      "verification_id": "VERIFY-8FBDBF4E"
+    }
+  },
+  {
+    "index": 1497,
+    "timestamp": 1797560731.2808397,
+    "iso_time": "2026-12-18 02:25:31Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-E606-15C8",
+    "payload_hash": "ff68f7cb60358836a9e9ec249519010e0b771f5aa4a11adb81c910f3d9860d2a",
+    "previous_hash": "db73efc65615db81501c6e024bc09bd3c20a2a8b7830f4d53870d783c4b4dd20",
+    "nonce": "9a30fa096ca4157fcf1c52ecb2a71a47",
+    "block_hash": "32b3bbf7455ebb57c8578327aaf87eac4215913660483f6f6b6efc002d059763",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1498,
+    "timestamp": 1797560732.2807558,
+    "iso_time": "2026-12-18 02:25:32Z",
+    "event_type": "MEDIA_OFFICER_REVIEW",
+    "case_id": "REP-MED-E606-15C8",
+    "payload_hash": "047e82761b00167588421c3fcd73b8e3905ff1af5f7c7c7b4776b5d2189ceb92",
+    "previous_hash": "32b3bbf7455ebb57c8578327aaf87eac4215913660483f6f6b6efc002d059763",
+    "nonce": "03309eddb41f63b7486cf0e9b7edc660",
+    "block_hash": "bb60f6fbdba0dfd2d6a6209ab5a166196f2ad4dba8896d67407ff55d759eac44",
+    "details": {
+      "engine": "TrustX Adjudication Workstation",
+      "action": "OFFICER_REVIEW_DECISION"
+    }
+  },
+  {
+    "index": 1499,
+    "timestamp": 1797560736.3287864,
+    "iso_time": "2026-12-18 02:25:36Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-B269-41BC",
+    "payload_hash": "1ffd54f07996002ef9054eaa17dba2871474f0fff22288eabfeaf833ba849d6b",
+    "previous_hash": "bb60f6fbdba0dfd2d6a6209ab5a166196f2ad4dba8896d67407ff55d759eac44",
+    "nonce": "38299e131a07b579de54458707764c22",
+    "block_hash": "2e851d6461a4be5a75c310a156d26124ab021e96b5a592272bd3dfabf35ca6c2",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1500,
+    "timestamp": 1797560738.2084537,
+    "iso_time": "2026-12-18 02:25:38Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-BBF4-EF48",
+    "payload_hash": "90e84ceeaa13924a61fdcb3873d28a0cb990648e4247034588fc43f35726eba8",
+    "previous_hash": "2e851d6461a4be5a75c310a156d26124ab021e96b5a592272bd3dfabf35ca6c2",
+    "nonce": "5fc0bc43978322a447dcf0673a15cc48",
+    "block_hash": "fcfd6f28ceedea4c39b51611d9973e963a0a0291aa0e8e3d66d11adfe2d348b3",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1501,
+    "timestamp": 1797560740.539222,
+    "iso_time": "2026-12-18 02:25:40Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "fcfd6f28ceedea4c39b51611d9973e963a0a0291aa0e8e3d66d11adfe2d348b3",
+    "nonce": "bc8ab71b335888699057c2eadca8da7b",
+    "block_hash": "b27b14e9a32c51fc0e8b10422528ef270c47f7e011be1f1236efb3b5278e1932",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1502,
+    "timestamp": 1797560741.1487646,
+    "iso_time": "2026-12-18 02:25:41Z",
+    "event_type": "DOCUMENT_FORENSIC_ANALYSIS",
+    "case_id": "DOC-B72F15D4",
+    "payload_hash": "bc1e51d19c244e35d0af57c69e406d7916395b9b6399987f4107af2f11e6af21",
+    "previous_hash": "b27b14e9a32c51fc0e8b10422528ef270c47f7e011be1f1236efb3b5278e1932",
+    "nonce": "a17459060f7ffc417afc1d83815b3608",
+    "block_hash": "02ab46f5a8a8e6b183075b3010c89dbc87006c57d6288e07975123187132efa3",
+    "details": {
+      "submitted_by": "officer.chen@trustx.ai",
+      "file_size": 1970
+    }
+  },
+  {
+    "index": 1503,
+    "timestamp": 1797560741.246781,
+    "iso_time": "2026-12-18 02:25:41Z",
+    "event_type": "DOCUMENT_RECORD_PURGED",
+    "case_id": "DOC-B72F15D4",
+    "payload_hash": "46ab325c5157dd980f6b9532a249c4b78a0036de6633931bd413ccd61b6ea692",
+    "previous_hash": "02ab46f5a8a8e6b183075b3010c89dbc87006c57d6288e07975123187132efa3",
+    "nonce": "4f3248ad405869a5fba520aec0b0f20e",
+    "block_hash": "38f2cef4cfc99736b7fe031a863d51bf0d4b24056a519c131fbb7b29bb0ffb8d",
+    "details": {
+      "retention_action": "user_requested_delete"
+    }
+  },
+  {
+    "index": 1504,
+    "timestamp": 1797560741.662241,
+    "iso_time": "2026-12-18 02:25:41Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "38f2cef4cfc99736b7fe031a863d51bf0d4b24056a519c131fbb7b29bb0ffb8d",
+    "nonce": "fa5045536fc1e7487c46a30fef39b253",
+    "block_hash": "43b4a49380e6ab8383b06cda67e63a6e2d5e2ab97b9914d3a2f06a2a52ae39db",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1505,
+    "timestamp": 1797560742.874761,
+    "iso_time": "2026-12-18 02:25:42Z",
+    "event_type": "DOCUMENT_FORENSIC_ANALYSIS",
+    "case_id": "DOC-C9408FFF",
+    "payload_hash": "25e579b2ec03053a582dea78c92d0383287c6a4129237b3b1f52cc24964726d4",
+    "previous_hash": "43b4a49380e6ab8383b06cda67e63a6e2d5e2ab97b9914d3a2f06a2a52ae39db",
+    "nonce": "b58ea8b57f8c1e2b54a9dee1f7499979",
+    "block_hash": "e78aeff00d794da32376a423f823ff4cd2108618dd33e425e586608bdd9cd647",
+    "details": {
+      "submitted_by": "officer.chen@trustx.ai",
+      "file_size": 1676
+    }
+  },
+  {
+    "index": 1506,
+    "timestamp": 1797560742.9730456,
+    "iso_time": "2026-12-18 02:25:42Z",
+    "event_type": "DOCUMENT_RECORD_PURGED",
+    "case_id": "DOC-C9408FFF",
+    "payload_hash": "cf237f4c9f113ab8ee6c4644511ee431a176b0ae30dcf0aac9172d69ad9ebf22",
+    "previous_hash": "e78aeff00d794da32376a423f823ff4cd2108618dd33e425e586608bdd9cd647",
+    "nonce": "ab8f3d555444ed2f6c521b394eb7c511",
+    "block_hash": "3824eea74c920913b017eaa842a2900c25b681b3c8e094d73205d46b49cc5da6",
+    "details": {
+      "retention_action": "user_requested_delete"
+    }
+  },
+  {
+    "index": 1507,
+    "timestamp": 1797560744.1783974,
+    "iso_time": "2026-12-18 02:25:44Z",
+    "event_type": "DOCUMENT_FORENSIC_ANALYSIS",
+    "case_id": "DOC-B640D000",
+    "payload_hash": "a47eb67fbf2b5289076f0f36bcb6440271597c41c0a16dc75f349f4481436cb1",
+    "previous_hash": "3824eea74c920913b017eaa842a2900c25b681b3c8e094d73205d46b49cc5da6",
+    "nonce": "765d5536e6f596dbaffbfb5538359c67",
+    "block_hash": "96ffcd8d7339d75419292428bd2d7b87a9fdd3e7bdd3c06e8f9829aa06f2c01d",
+    "details": {
+      "submitted_by": "officer.chen@trustx.ai",
+      "file_size": 5392
+    }
+  },
+  {
+    "index": 1508,
+    "timestamp": 1797560744.273824,
+    "iso_time": "2026-12-18 02:25:44Z",
+    "event_type": "DOCUMENT_RECORD_PURGED",
+    "case_id": "DOC-B640D000",
+    "payload_hash": "1974868ce519731838d2c889e294914a88b2579d459b46b626670b3b266ff96b",
+    "previous_hash": "96ffcd8d7339d75419292428bd2d7b87a9fdd3e7bdd3c06e8f9829aa06f2c01d",
+    "nonce": "9a0aa81bdf961776a3e68750490d59a8",
+    "block_hash": "60488836d09108f39d1bae88437755adf3cfe12aa3a0d7e63d70a70bef6248be",
+    "details": {
+      "retention_action": "user_requested_delete"
+    }
+  },
+  {
+    "index": 1509,
+    "timestamp": 1797560745.6425056,
+    "iso_time": "2026-12-18 02:25:45Z",
+    "event_type": "DOCUMENT_FORENSIC_ANALYSIS",
+    "case_id": "DOC-E5D130FA",
+    "payload_hash": "a26bd10098235ff143e2e4f52ba97a72fb1449d554127abe6f47a82ebf520855",
+    "previous_hash": "60488836d09108f39d1bae88437755adf3cfe12aa3a0d7e63d70a70bef6248be",
+    "nonce": "82cab40d5360aedb86986add2f9aefdb",
+    "block_hash": "4130edf4eed4a460a035d1f93db0d66f72bd3d7d18bf4a3443017f94b43f75f9",
+    "details": {
+      "submitted_by": "officer.chen@trustx.ai",
+      "file_size": 4396
+    }
+  },
+  {
+    "index": 1510,
+    "timestamp": 1797560745.7371182,
+    "iso_time": "2026-12-18 02:25:45Z",
+    "event_type": "DOCUMENT_RECORD_PURGED",
+    "case_id": "DOC-E5D130FA",
+    "payload_hash": "1d579115b75338054b04e2cb2e8fef4b63b6bafd0a35b2448c1b33f82dc6f95f",
+    "previous_hash": "4130edf4eed4a460a035d1f93db0d66f72bd3d7d18bf4a3443017f94b43f75f9",
+    "nonce": "d53cfa225953a41969c46132228def11",
+    "block_hash": "d93ff5e61590c67c287bd3c12f5b76e8017d4ea7444257d5d50262df20899d12",
+    "details": {
+      "retention_action": "user_requested_delete"
+    }
+  },
+  {
+    "index": 1511,
+    "timestamp": 1797560746.1398985,
+    "iso_time": "2026-12-18 02:25:46Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "d93ff5e61590c67c287bd3c12f5b76e8017d4ea7444257d5d50262df20899d12",
+    "nonce": "197f4abe034925d4fa836630c81389d2",
+    "block_hash": "f266176a22a17006e181953e460f8984d60e895b62a73c90b55dbdf49eb5806c",
+    "details": {
+      "ip": "testclient",
+      "remember_me": false
+    }
+  },
+  {
+    "index": 1512,
+    "timestamp": 1797560746.258746,
+    "iso_time": "2026-12-18 02:25:46Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "ad0116b68adb3375d75f939cdce330499a95d4c0851ae91ac3ef3d021161a1cf",
+    "previous_hash": "f266176a22a17006e181953e460f8984d60e895b62a73c90b55dbdf49eb5806c",
+    "nonce": "380d8f1c237b7653aae7d982179b7820",
+    "block_hash": "02c870f3cc66759bddd5f4c2f8ffc850d1eb1d9f0a5ab250eb546bb02de6a614",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1513,
+    "timestamp": 1797560746.3267643,
+    "iso_time": "2026-12-18 02:25:46Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "7bda2a4fdea1d31ac01a3b1c51461794f80b4230a6b6af6b05b2838936874e28",
+    "previous_hash": "02c870f3cc66759bddd5f4c2f8ffc850d1eb1d9f0a5ab250eb546bb02de6a614",
+    "nonce": "8a6b425815e378388dd0f17985f80aa2",
+    "block_hash": "3e5db0c3f1fd0e046ff4516c8b8e2287397ef9310c3e5ddc28de065cde708c60",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1514,
+    "timestamp": 1797560749.860124,
+    "iso_time": "2026-12-18 02:25:49Z",
+    "event_type": "USER_LOGGED_IN",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "dc0202ca1ea5a5cfcd937ca6a7f032681aa72888e047ae82bc4830dbc7cae14b",
+    "previous_hash": "3e5db0c3f1fd0e046ff4516c8b8e2287397ef9310c3e5ddc28de065cde708c60",
+    "nonce": "90ac9e1b753a7210e2a1d414ae08d5c6",
+    "block_hash": "f3fc19214a501dc5a567a689e5520f21987478d22db5ade5c54ab9c3e9c90050",
+    "details": {
+      "ip": "testclient",
+      "remember_me": true
+    }
+  },
+  {
+    "index": 1515,
+    "timestamp": 1797560749.9556534,
+    "iso_time": "2026-12-18 02:25:49Z",
+    "event_type": "USER_LOGGED_OUT",
+    "case_id": "USR-ACHEN-9921",
+    "payload_hash": "b2530da834db050cfa374140116b50f0d9b73465572178887da33f3bfe95f2e2",
+    "previous_hash": "f3fc19214a501dc5a567a689e5520f21987478d22db5ade5c54ab9c3e9c90050",
+    "nonce": "9886ee66e8cabb3a17cb116466bf7013",
+    "block_hash": "c145ebc0c90a3eeb7541e6aaf96e3521bd797167e4d51f9459efc7a8d358bdb1",
+    "details": {}
+  },
+  {
+    "index": 1516,
+    "timestamp": 1797560751.725466,
+    "iso_time": "2026-12-18 02:25:51Z",
+    "event_type": "ASSESSMENT_PRODUCED",
+    "case_id": "CASE-DCEEB473",
+    "payload_hash": "ba38420a2cb9cf9774b015efcc9f790ae0e8685f617fafe788b70614f1c274ac",
+    "previous_hash": "c145ebc0c90a3eeb7541e6aaf96e3521bd797167e4d51f9459efc7a8d358bdb1",
+    "nonce": "272b8ad616022ccc02e7aa0403ca517b",
+    "block_hash": "eb4f42c12c9438820d15e9af504bee7df6ad7b42aaa3cc623ede4c610b0cb57a",
+    "details": {
+      "credential_type": "National ID",
+      "liveness_verdict": "Inconclusive Presentation (Retake Recommended)",
+      "consistency_verdict": "Partial OCR Text Agreement",
+      "verification_id": "VERIFY-4B39E0F6"
+    }
+  },
+  {
+    "index": 1517,
+    "timestamp": 1797560752.3028655,
+    "iso_time": "2026-12-18 02:25:52Z",
+    "event_type": "SYSTEM_CALIBRATION_MODIFIED",
+    "case_id": "SYSTEM-CONFIG",
+    "payload_hash": "7bda2a4fdea1d31ac01a3b1c51461794f80b4230a6b6af6b05b2838936874e28",
+    "previous_hash": "eb4f42c12c9438820d15e9af504bee7df6ad7b42aaa3cc623ede4c610b0cb57a",
+    "nonce": "eb2eedc7108092d24fbdca8f3ba7566f",
+    "block_hash": "9e9bb9e7b63ba3181e731f916225b7b6b9558175bf32a1d06f42df749df634a3",
+    "details": {
+      "status": "Configuration successfully applied to running instance."
+    }
+  },
+  {
+    "index": 1518,
+    "timestamp": 1797560753.8914385,
+    "iso_time": "2026-12-18 02:25:53Z",
+    "event_type": "DOCUMENT_FORENSIC_ANALYSIS",
+    "case_id": "DOC-9CB17D48",
+    "payload_hash": "738a6b2a5728d11573e0ebda77b20278ecda3b61c2afd5f18d95fe4111bfa786",
+    "previous_hash": "9e9bb9e7b63ba3181e731f916225b7b6b9558175bf32a1d06f42df749df634a3",
+    "nonce": "adee9cc5321f5eb359ae6b775dd5edf8",
+    "block_hash": "9a1c520e89882f264b0965a047e1e6d6901141f2decda33e17c3daa16483631c",
+    "details": {
+      "submitted_by": "alpha@example.org",
+      "file_size": 1043
+    }
+  },
+  {
+    "index": 1519,
+    "timestamp": 1797560754.023458,
+    "iso_time": "2026-12-18 02:25:54Z",
+    "event_type": "DOCUMENT_RECORD_PURGED",
+    "case_id": "DOC-9CB17D48",
+    "payload_hash": "f5f93a1ee8dd25dbf31f02efa2eea5b87f1e30386cc6c1715e4b2874798535af",
+    "previous_hash": "9a1c520e89882f264b0965a047e1e6d6901141f2decda33e17c3daa16483631c",
+    "nonce": "9933a1c539a159e470bb1d97963a241c",
+    "block_hash": "afea4090c6e569cc140ea6d21a523019f997dac6c759e62d2b4113aea2e915c6",
+    "details": {
+      "retention_action": "user_requested_delete"
+    }
+  },
+  {
+    "index": 1520,
+    "timestamp": 1797560756.3104148,
+    "iso_time": "2026-12-18 02:25:56Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-A54E-8C31",
+    "payload_hash": "b3dba2bd23f7a51e5fd209a1b4421eb75bcbf6e8229c35493f31cae1ef18b7a1",
+    "previous_hash": "afea4090c6e569cc140ea6d21a523019f997dac6c759e62d2b4113aea2e915c6",
+    "nonce": "25ca715fe7ed774e63184fc910c1a9ef",
+    "block_hash": "a5b73191e3c4ee6c18f01ae5e40737474f87ffdc902a06c20fe785c4458499b8",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1521,
+    "timestamp": 1797560759.1756537,
+    "iso_time": "2026-12-18 02:25:59Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-58E0-45A7",
+    "payload_hash": "f7d110b7d6ce2d3c1b95cf33892d5668a99ec64576661cce3217cc67360eeac9",
+    "previous_hash": "a5b73191e3c4ee6c18f01ae5e40737474f87ffdc902a06c20fe785c4458499b8",
+    "nonce": "f80bc5856519c6703263307fc30cccc9",
+    "block_hash": "d6804b3290666276d0d8e9e13d6cbb20b7dd2d9261e4034bdcbbad9c642a58ff",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1522,
+    "timestamp": 1797560761.9569364,
+    "iso_time": "2026-12-18 02:26:01Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-B780-18AF",
+    "payload_hash": "07c8c7daaad9a99a00785cfe6e2886ec600bfdef4e86fc5530b34c9d5f7e9ed1",
+    "previous_hash": "d6804b3290666276d0d8e9e13d6cbb20b7dd2d9261e4034bdcbbad9c642a58ff",
+    "nonce": "e86a9daf30c3e2bf471c1bbe71dec019",
+    "block_hash": "c7e23a9ca035ccf35936d90dacf548fc38de09fc1eea023a154c7c22846395df",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1523,
+    "timestamp": 1797560768.1880453,
+    "iso_time": "2026-12-18 02:26:08Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-2E04-1722",
+    "payload_hash": "2479158eb89fb427f28af0c6f5c3f7ccdf8c7b8375327764599dd134d177145f",
+    "previous_hash": "c7e23a9ca035ccf35936d90dacf548fc38de09fc1eea023a154c7c22846395df",
+    "nonce": "57df8d9962aa4d3a7423645a7f249ade",
+    "block_hash": "a509e3b994f1601a21a6bd308bd7bbe2f177d75b803ef7454cd5037e308a3967",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1524,
+    "timestamp": 1797560770.1432564,
+    "iso_time": "2026-12-18 02:26:10Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-C203-4D52",
+    "payload_hash": "fbae59fec19746441c66fa8a50797f5aba421e40a17a29ffb42b63c9df99aae8",
+    "previous_hash": "a509e3b994f1601a21a6bd308bd7bbe2f177d75b803ef7454cd5037e308a3967",
+    "nonce": "1a8acbc427b12a15e5c821e21e1e2a5a",
+    "block_hash": "d119c160e8a8d2077ca5e3b0b362f4ed4f4d27a2e86d5fcc693f380cdabf6c1b",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
+  },
+  {
+    "index": 1525,
+    "timestamp": 1797560774.1152904,
+    "iso_time": "2026-12-18 02:26:14Z",
+    "event_type": "MEDIA_FORENSIC_ANALYSIS",
+    "case_id": "REP-MED-DE19-FA0F",
+    "payload_hash": "04fec4ea248fff693c5d5c9cd70e8631dd8a32090b2d49b8b36914f2f91b645f",
+    "previous_hash": "d119c160e8a8d2077ca5e3b0b362f4ed4f4d27a2e86d5fcc693f380cdabf6c1b",
+    "nonce": "c320a0cb8c1531eee8759ce8301e3258",
+    "block_hash": "b2c9a6fd1504e987a92367cc3ef73cb9d2b0ccdb6526b566717747940b239f25",
+    "details": {
+      "engine": "TrustX Media Authenticity & Forensics Engine",
+      "action": "AUTOMATED_FORENSIC_ANALYSIS",
+      "owner_uid": "USR-ACHEN-9921"
+    }
   }
 ]

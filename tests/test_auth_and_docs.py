@@ -57,7 +57,8 @@ def test_user_registration_and_duplicate_prevention():
         "terms_accepted": True
     })
     assert dup_res.status_code == 400
-    assert "already exists" in dup_res.json()["detail"]
+    assert "already exists" not in dup_res.json()["detail"].lower()
+    assert "unable to complete registration" in dup_res.json()["detail"].lower()
 
 def test_password_recovery_and_reset_flow():
     email = "officer.chen@trustx.ai"

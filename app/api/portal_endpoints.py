@@ -27,6 +27,13 @@ from app.core.auth import (
 )
 from app.core.case_store import case_store
 from app.core.config import settings
+from app.core.file_security import (
+    file_owner_registry,
+    generate_secure_filename,
+    save_sanitized_image,
+    validate_upload_payload,
+)
+from app.core.rate_limiter import create_rate_limiter
 from app.core.security import calculate_sha256
 from app.core.user_store import RateLimiter, user_store
 from app.core.verification_store import mask_document_number, verification_store
@@ -58,7 +65,9 @@ from app.services.email_service import email_service
 
 portal_router = APIRouter(prefix="/api", tags=["Applicant Portal & Verification"])
 share_router = APIRouter(tags=["Share Previews"])
-_public_verify_limiter = RateLimiter(max_attempts=60, window_seconds=60)
+_public_verify_limiter = create_rate_limiter(
+    max_attempts=60, window_seconds=60, lockout_seconds=60, namespace="trustx:public_verify"
+)
 
 
 def _safe_extract_ocr_summary(id_result, doc_result) -> Dict[str, Any]:
@@ -241,14 +250,26 @@ async def submit_applicant_verification(
     doc_name = os.path.basename(document.filename or "document.jpg")
     selfie_name = os.path.basename(selfie.filename or "selfie.jpg")
 
-    is_doc_valid, _dm, doc_desc = doc_forensics_engine.validate_file_signature(doc_bytes, doc_name)
-    if not is_doc_valid:
-        raise HTTPException(status_code=400, detail=f"Document validation failed: {doc_desc}")
-    is_selfie_valid, _sm, selfie_desc = doc_forensics_engine.validate_file_signature(selfie_bytes, selfie_name)
-    if not is_selfie_valid:
-        raise HTTPException(status_code=400, detail=f"Selfie validation failed: {selfie_desc}")
+    doc_mime, _ = validate_upload_payload(
+        doc_bytes,
+        document.filename,
+        declared_content_type=document.content_type,
+        allow_pdf=True,
+        allow_video=False,
+        max_bytes=max_size,
+        label="Document",
+    )
+    validate_upload_payload(
+        selfie_bytes,
+        selfie.filename,
+        declared_content_type=selfie.content_type,
+        allow_pdf=False,
+        allow_video=False,
+        max_bytes=max_size,
+        label="Selfie",
+    )
 
-    is_pdf = doc_bytes.startswith(b"%PDF-") or doc_name.lower().endswith(".pdf")
+    is_pdf = doc_mime == "application/pdf"
     doc_text_extracted = ""
     if is_pdf:
         struct_data, _pdf_findings, extracted_img = doc_forensics_engine.analyze_pdf_structure(doc_bytes)
@@ -282,13 +303,16 @@ async def submit_applicant_verification(
     if secondary_document:
         sec_bytes = await secondary_document.read()
         if sec_bytes:
-            if len(sec_bytes) > max_size:
-                raise HTTPException(status_code=400, detail="Secondary document exceeds 25MB limit.")
-            sec_name = os.path.basename(secondary_document.filename or "secondary.jpg")
-            is_sec_valid, _scm, sec_desc = doc_forensics_engine.validate_file_signature(sec_bytes, sec_name)
-            if not is_sec_valid:
-                raise HTTPException(status_code=400, detail=f"Secondary document validation failed: {sec_desc}")
-            is_sec_pdf = sec_bytes.startswith(b"%PDF-") or sec_name.lower().endswith(".pdf")
+            sec_mime, _ = validate_upload_payload(
+                sec_bytes,
+                secondary_document.filename,
+                declared_content_type=secondary_document.content_type,
+                allow_pdf=True,
+                allow_video=False,
+                max_bytes=max_size,
+                label="Secondary document",
+            )
+            is_sec_pdf = sec_mime == "application/pdf"
             if is_sec_pdf:
                 _, _, sec_extracted = doc_forensics_engine.analyze_pdf_structure(sec_bytes)
                 try:
@@ -321,14 +345,16 @@ async def submit_applicant_verification(
     case_id = draft.get("case_id") or f"CASE-{uuid.uuid4().hex[:8].upper()}"
     now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
 
-    # Save uploaded artifacts
+    # Save EXIF-stripped artifacts with unguessable filenames
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    doc_filename = f"{case_id}_document.jpg"
-    selfie_filename = f"{case_id}_selfie.jpg"
-    doc_img.save(settings.UPLOAD_DIR / doc_filename, "JPEG", quality=95)
-    selfie_img.save(settings.UPLOAD_DIR / selfie_filename, "JPEG", quality=95)
-    doc_url = f"/data/uploads/{doc_filename}"
-    selfie_url = f"/data/uploads/{selfie_filename}"
+    doc_filename = generate_secure_filename("doc", ".jpg")
+    selfie_filename = generate_secure_filename("selfie", ".jpg")
+    save_sanitized_image(doc_img, settings.UPLOAD_DIR / doc_filename, "JPEG", quality=95)
+    save_sanitized_image(selfie_img, settings.UPLOAD_DIR / selfie_filename, "JPEG", quality=95)
+    file_owner_registry.register(doc_filename, current_user["id"])
+    file_owner_registry.register(selfie_filename, current_user["id"])
+    doc_url = f"/api/files/uploads/{doc_filename}"
+    selfie_url = f"/api/files/uploads/{selfie_filename}"
 
     # 1. Document Forensics
     doc_data = doc_forensics_engine.analyze_document(doc_img)

@@ -6,13 +6,13 @@
   - [x] 1.3 Remove hardcoded credentials (`_seed_default_user` gated behind `academic_demo` + env vars)
   - [x] 1.3b Demo auth bypass gated behind `APP_ENV=academic_demo` + `ALLOW_DEMO_AUTH=true`
   - [x] Phase 1 test gate (`pytest -q` & `frontend` build/test)
-- [ ] **Phase 2: High-Severity Security**
-  - [ ] 2.1 Remove public `/data/uploads` mount; add authenticated `/api/files/{kind}/{filename}` with traversal checks & headers; unguessable filenames; demo-only synthetic mount; frontend blob URLs
-  - [ ] 2.2 Auth on `/synthetic/*`, `/digilocker/simulate`, `/verify/cross-field`, and read-only rate-limited `/audit/verify`
-  - [ ] 2.3 Rate limiting & progressive brute-force lockout (IP + normalized email, generic errors, register/forgot/reset/verify limits, Redis-ready limiter abstraction)
-  - [ ] 2.4 60-min JWT + refresh/revocation (`jti`, `iat`), security-headers middleware, tightened CORS, App Check enabled in production by default
-  - [ ] 2.5 Upload validation (size limits, magic bytes, MIME types, GPS EXIF stripping, `Image.MAX_IMAGE_PIXELS`)
-  - [ ] Phase 2 test gate
+- [x] **Phase 2: High-Severity Security**
+  - [x] 2.1 Remove public `/data/uploads` mount; add authenticated `/api/files/{kind}/{filename}` with traversal checks & headers; unguessable filenames; demo-only synthetic mount; frontend blob URLs
+  - [x] 2.2 Auth on `/synthetic/*`, `/digilocker/simulate`, `/verify/cross-field`, and read-only rate-limited `/audit/verify`
+  - [x] 2.3 Rate limiting & progressive brute-force lockout (IP + normalized email, generic errors, register/forgot/reset/verify limits, Redis-ready limiter abstraction)
+  - [x] 2.4 60-min JWT + refresh/revocation (`jti`, `iat`), security-headers middleware, tightened CORS, App Check enabled in production by default
+  - [x] 2.5 Upload validation (size limits, magic bytes, MIME types, GPS EXIF stripping, `Image.MAX_IMAGE_PIXELS`)
+  - [x] Phase 2 test gate
 - [ ] **Phase 3: Reliability and Data**
   - [ ] 3.1 Repository/storage abstraction (`STORAGE_BACKEND=json|firestore`), atomic JSON writes + locking, append-only hash-linked Firestore audit chain + tamper detection test
   - [ ] 3.2 Concurrency & config (`CalibrationConfig` lock-protected, stop mutating global `settings`)

@@ -16,6 +16,7 @@ import jwt
 from passlib.context import CryptContext
 
 from app.core.config import settings
+from app.core.rate_limiter import RateLimiterBackend, InMemoryRateLimiterBackend, create_rate_limiter
 
 # Password hashing context using standard bcrypt
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -24,42 +25,62 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 JWT_ALGORITHM = "HS256"
 # Ensure secret key is at least 32 bytes for HMAC-SHA256
 JWT_SECRET_KEY = (settings.SECRET_KEY * 2)[:64] if len(settings.SECRET_KEY) < 32 else settings.SECRET_KEY
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours standard
-REMEMBER_ME_EXPIRE_DAYS = 7  # 7 days extended session
+ACCESS_TOKEN_EXPIRE_MINUTES = 60  # 60-minute short-lived access token
+REFRESH_TOKEN_EXPIRE_DAYS = 7  # 7-day refresh token for extended sessions
 
-class RateLimiter:
-    """Thread-safe in-memory sliding-window rate limiter for sensitive endpoints."""
-    def __init__(self, max_attempts: int = 5, window_seconds: int = 300):
-        self.max_attempts = max_attempts
-        self.window_seconds = window_seconds
-        self.attempts: Dict[str, List[float]] = {}
+# Backward-compatible alias for RateLimiter
+RateLimiter = InMemoryRateLimiterBackend
+
+
+class TokenRevocationStore:
+    """Thread-safe JTI revocation registry with automatic expired-entry pruning."""
+
+    def __init__(self):
+        self._revoked: Dict[str, float] = {}
         self._lock = threading.Lock()
 
-    def is_rate_limited(self, key: str) -> Tuple[bool, int]:
+    def revoke(self, jti: str, exp_ts: Optional[float] = None) -> None:
+        if not jti:
+            return
+        now = time.time()
+        expires_at = float(exp_ts) if exp_ts else (now + ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+        with self._lock:
+            self._prune_locked(now)
+            self._revoked[jti] = expires_at
+
+    def is_revoked(self, jti: Optional[str]) -> bool:
+        if not jti:
+            return False
         now = time.time()
         with self._lock:
-            if key not in self.attempts:
-                self.attempts[key] = []
-            
-            # Filter attempts within window
-            self.attempts[key] = [t for t in self.attempts[key] if now - t < self.window_seconds]
-            
-            if len(self.attempts[key]) >= self.max_attempts:
-                retry_after = int(self.window_seconds - (now - self.attempts[key][0]))
-                return True, max(1, retry_after)
-            
-            self.attempts[key].append(now)
-            return False, 0
+            self._prune_locked(now)
+            exp = self._revoked.get(jti)
+            return exp is not None and exp > now
 
-    def reset(self, key: str):
-        with self._lock:
-            if key in self.attempts:
-                del self.attempts[key]
+    def _prune_locked(self, now: float) -> None:
+        expired = [k for k, v in self._revoked.items() if v <= now]
+        for k in expired:
+            del self._revoked[k]
 
-# Rate limiters for auth & analysis endpoints
-login_rate_limiter = RateLimiter(max_attempts=8, window_seconds=300)
-recovery_rate_limiter = RateLimiter(max_attempts=4, window_seconds=600)
-analysis_rate_limiter = RateLimiter(max_attempts=60, window_seconds=60)
+
+token_revocation_store = TokenRevocationStore()
+
+# Rate limiters for auth, audit & analysis endpoints
+login_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=5, window_seconds=900, lockout_seconds=900, namespace="trustx:login"
+)
+register_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=5, window_seconds=300, lockout_seconds=900, namespace="trustx:register"
+)
+recovery_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=4, window_seconds=600, lockout_seconds=900, namespace="trustx:recovery"
+)
+analysis_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=60, window_seconds=60, lockout_seconds=60, namespace="trustx:analysis"
+)
+audit_verify_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=30, window_seconds=60, lockout_seconds=60, namespace="trustx:audit_verify"
+)
 
 class UserStore:
     def __init__(self, user_file=None, reset_file=None):
@@ -183,24 +204,70 @@ class UserStore:
 
     @staticmethod
     def create_access_token(user_id: str, email: str, role: str, remember_me: bool = False) -> str:
-        delta = timedelta(days=REMEMBER_ME_EXPIRE_DAYS) if remember_me else timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-        expire = datetime.now(timezone.utc) + delta
+        now = datetime.now(timezone.utc)
+        expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         payload = {
             "sub": user_id,
             "email": email,
             "role": role,
+            "type": "access",
+            "jti": secrets.token_hex(16),
             "exp": expire,
-            "iat": datetime.now(timezone.utc)
+            "iat": now,
         }
         return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
 
     @staticmethod
-    def decode_token(token: str) -> Optional[Dict[str, Any]]:
+    def create_refresh_token(user_id: str, email: str, role: str, remember_me: bool = False) -> str:
+        now = datetime.now(timezone.utc)
+        delta = timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS) if remember_me else timedelta(hours=12)
+        expire = now + delta
+        payload = {
+            "sub": user_id,
+            "email": email,
+            "role": role,
+            "type": "refresh",
+            "jti": secrets.token_hex(16),
+            "exp": expire,
+            "iat": now,
+        }
+        return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+    @staticmethod
+    def decode_token(token: str, expected_type: Optional[str] = "access") -> Optional[Dict[str, Any]]:
         try:
             payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+            tok_type = payload.get("type")
+            if expected_type == "refresh" and tok_type != "refresh":
+                return None
+            if expected_type == "access" and tok_type == "refresh":
+                return None
+            jti = payload.get("jti")
+            if token_revocation_store.is_revoked(jti):
+                return None
             return payload
         except (jwt.PyJWTError, Exception):
             return None
+
+    @staticmethod
+    def revoke_token(token: Optional[str]) -> bool:
+        if not token:
+            return False
+        try:
+            payload = jwt.decode(
+                token,
+                JWT_SECRET_KEY,
+                algorithms=[JWT_ALGORITHM],
+                options={"verify_exp": False},
+            )
+            jti = payload.get("jti")
+            exp = payload.get("exp")
+            if jti:
+                token_revocation_store.revoke(str(jti), float(exp) if exp else None)
+                return True
+        except Exception:
+            pass
+        return False
 
     # ----------------- User Management -----------------
 

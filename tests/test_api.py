@@ -225,10 +225,15 @@ def test_attach_supplemental_evidence_endpoint():
     assert len(cases) > 0
     case_id = cases[0]["case_id"]
 
-    # 2. Attach evidence file
-    file_content = b"TrustX AI Supplemental Notarized Affidavit Specimen Content"
+    # 2. Attach valid PDF evidence file
+    import pypdf
+    writer = pypdf.PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    pdf_buf = io.BytesIO()
+    writer.write(pdf_buf)
+    pdf_buf.seek(0)
     files = {
-        "evidence_file": ("affidavit.pdf", io.BytesIO(file_content), "application/pdf")
+        "evidence_file": ("affidavit.pdf", pdf_buf, "application/pdf")
     }
     data = {
         "evidence_type": "NOTARIZED_AFFIDAVIT",

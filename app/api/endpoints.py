@@ -17,7 +17,21 @@ from app.core.config import settings
 from app.core.security import calculate_sha256
 from app.core.app_check import verify_app_check_token
 from app.core.case_store import case_store
-from app.core.user_store import user_store, login_rate_limiter, recovery_rate_limiter
+from app.core.file_security import (
+    file_owner_registry,
+    generate_secure_filename,
+    safe_resolve_upload_path,
+    save_sanitized_image,
+    strip_exif_gps_bytes,
+    validate_upload_payload,
+)
+from app.core.user_store import (
+    user_store,
+    login_rate_limiter,
+    register_rate_limiter,
+    recovery_rate_limiter,
+    audit_verify_rate_limiter,
+)
 from app.core.auth import (
     get_current_user,
     get_optional_user,
@@ -47,6 +61,7 @@ from app.models.schemas import (
     UserLoginRequest,
     UserResponse,
     TokenResponse,
+    RefreshTokenRequest,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     ResetPasswordRequest,
@@ -199,6 +214,50 @@ def get_health_ready():
         "ready": is_ready,
         "details": health
     }
+
+@router.get("/files/{kind}/{filename}")
+def get_protected_upload_file(
+    kind: str,
+    filename: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Serve uploaded identity documents, selfies, and evidence strictly to
+    the file owner or an authorized officer/admin. Prevents path traversal
+    and disables shared caching.
+    """
+    file_path = safe_resolve_upload_path(kind, filename)
+    caller_uid = str(current_user.get("firebase_uid") or current_user.get("id") or "")
+    is_officer = user_store.is_officer_role(current_user.get("role"))
+
+    if not is_officer:
+        owner_uid = file_owner_registry.get_owner(filename)
+        if not owner_uid:
+            # Fallback lookup from verification records or case records
+            from app.core.verification_store import verification_store
+            for rec in verification_store.list_for_applicant(caller_uid):
+                if (rec.get("document_image_url") or "").endswith(f"/{filename}") or (
+                    rec.get("selfie_image_url") or ""
+                ).endswith(f"/{filename}"):
+                    owner_uid = caller_uid
+                    break
+        if not owner_uid or owner_uid != caller_uid:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: you are not authorized to access this identity file.",
+            )
+
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Requested file not found.")
+
+    return FileResponse(
+        path=str(file_path),
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
 
 @router.get("/download/apk")
 def download_apk():
@@ -536,37 +595,33 @@ async def assess_identity(
     case_id = f"CASE-{uuid.uuid4().hex[:8].upper()}"
     now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
 
-    # Read bytes and validate payloads
+    # Read bytes and validate payloads (size, magic bytes, extension, MIME, decompression bomb)
     try:
         doc_bytes = await document.read()
         selfie_bytes = await selfie.read()
-        
-        # 1. Reject empty files
-        if not doc_bytes or len(doc_bytes) == 0:
-            raise HTTPException(status_code=400, detail="Document file payload is empty (0 bytes).")
-        if not selfie_bytes or len(selfie_bytes) == 0:
-            raise HTTPException(status_code=400, detail="Selfie portrait file payload is empty (0 bytes).")
-
-        # 2. File size limit enforcement (25 MB max)
         MAX_UPLOAD_SIZE = 25 * 1024 * 1024
-        if len(doc_bytes) > MAX_UPLOAD_SIZE:
-            raise HTTPException(status_code=400, detail="Document file size exceeds 25MB limit.")
-        if len(selfie_bytes) > MAX_UPLOAD_SIZE:
-            raise HTTPException(status_code=400, detail="Selfie file size exceeds 25MB limit.")
 
-        # 3. Magic header / file signature validation (never rely on extension alone)
+        doc_mime, _ = validate_upload_payload(
+            doc_bytes,
+            document.filename,
+            declared_content_type=document.content_type,
+            allow_pdf=True,
+            allow_video=False,
+            max_bytes=MAX_UPLOAD_SIZE,
+            label="Document",
+        )
+        validate_upload_payload(
+            selfie_bytes,
+            selfie.filename,
+            declared_content_type=selfie.content_type,
+            allow_pdf=False,
+            allow_video=False,
+            max_bytes=MAX_UPLOAD_SIZE,
+            label="Selfie",
+        )
+
         doc_name = os.path.basename(document.filename or "document.jpg")
-        selfie_name = os.path.basename(selfie.filename or "selfie.jpg")
-
-        is_doc_valid, doc_mime, doc_desc = doc_forensics_engine.validate_file_signature(doc_bytes, doc_name)
-        if not is_doc_valid:
-            raise HTTPException(status_code=400, detail=f"Document validation failed: {doc_desc}")
-
-        is_selfie_valid, selfie_mime, selfie_desc = doc_forensics_engine.validate_file_signature(selfie_bytes, selfie_name)
-        if not is_selfie_valid:
-            raise HTTPException(status_code=400, detail=f"Selfie validation failed: {selfie_desc}")
-
-        is_pdf = doc_bytes.startswith(b"%PDF-") or doc_name.lower().endswith(".pdf")
+        is_pdf = doc_mime == "application/pdf"
         doc_text_extracted = ""
         if is_pdf:
             struct_data, pdf_findings, extracted_img = doc_forensics_engine.analyze_pdf_structure(doc_bytes)
@@ -588,16 +643,16 @@ async def assess_identity(
         sec_text_extracted = ""
         if secondary_document:
             sec_bytes = await secondary_document.read()
-            if len(sec_bytes) == 0:
-                raise HTTPException(status_code=400, detail="Secondary document file payload is empty.")
-            if len(sec_bytes) > MAX_UPLOAD_SIZE:
-                raise HTTPException(status_code=400, detail="Secondary document exceeds 25MB limit.")
-            sec_name = os.path.basename(secondary_document.filename or "secondary.jpg")
-            is_sec_valid, sec_mime, sec_desc = doc_forensics_engine.validate_file_signature(sec_bytes, sec_name)
-            if not is_sec_valid:
-                raise HTTPException(status_code=400, detail=f"Secondary document validation failed: {sec_desc}")
-
-            is_sec_pdf = sec_bytes.startswith(b"%PDF-") or sec_name.lower().endswith(".pdf")
+            sec_mime, _ = validate_upload_payload(
+                sec_bytes,
+                secondary_document.filename,
+                declared_content_type=secondary_document.content_type,
+                allow_pdf=True,
+                allow_video=False,
+                max_bytes=MAX_UPLOAD_SIZE,
+                label="Secondary document",
+            )
+            is_sec_pdf = sec_mime == "application/pdf"
             if is_sec_pdf:
                 _, _, sec_extracted = doc_forensics_engine.analyze_pdf_structure(sec_bytes)
                 try:
@@ -616,18 +671,21 @@ async def assess_identity(
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Invalid image format: {str(e)}")
 
-    # Save images to upload dir
+    # Save EXIF-stripped images with unguessable filenames to upload dir
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    doc_filename = f"{case_id}_document.jpg"
-    selfie_filename = f"{case_id}_selfie.jpg"
+    doc_filename = generate_secure_filename("doc", ".jpg")
+    selfie_filename = generate_secure_filename("selfie", ".jpg")
     doc_path = settings.UPLOAD_DIR / doc_filename
     selfie_path = settings.UPLOAD_DIR / selfie_filename
 
-    doc_img.save(doc_path, "JPEG", quality=95)
-    selfie_img.save(selfie_path, "JPEG", quality=95)
+    save_sanitized_image(doc_img, doc_path, "JPEG", quality=95)
+    save_sanitized_image(selfie_img, selfie_path, "JPEG", quality=95)
+    owner_uid = _firebase_scoped_uid(current_user) or str(current_user.get("id") or "")
+    file_owner_registry.register(doc_filename, owner_uid)
+    file_owner_registry.register(selfie_filename, owner_uid)
 
-    doc_url = f"/data/uploads/{doc_filename}"
-    selfie_url = f"/data/uploads/{selfie_filename}"
+    doc_url = f"/api/files/uploads/{doc_filename}"
+    selfie_url = f"/api/files/uploads/{selfie_filename}"
 
     # Fallback client telemetry
     client_ip = ip_address or (request.client.host if request.client else "127.0.0.1")
@@ -752,7 +810,8 @@ async def verify_cross_field(
     consent_given: bool = Form(True),
     selfie: Optional[UploadFile] = File(None),
     secondary_document: Optional[UploadFile] = File(None),
-    digilocker_document_number: Optional[str] = Form(None)
+    digilocker_document_number: Optional[str] = Form(None),
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
 ):
     """
     Perform direct cross-field consistency verification between user-entered claims
@@ -760,7 +819,16 @@ async def verify_cross_field(
     """
     try:
         doc_bytes = await document.read()
-        is_pdf = doc_bytes.startswith(b"%PDF-") or (getattr(document, "filename", "") and document.filename.lower().endswith(".pdf"))
+        doc_mime, _ = validate_upload_payload(
+            doc_bytes,
+            document.filename,
+            declared_content_type=document.content_type,
+            allow_pdf=True,
+            allow_video=False,
+            max_bytes=25 * 1024 * 1024,
+            label="Document",
+        )
+        is_pdf = doc_mime == "application/pdf"
         doc_text_extracted = ""
         if is_pdf:
             _, _, extracted_img = doc_forensics_engine.analyze_pdf_structure(doc_bytes)
@@ -779,6 +847,15 @@ async def verify_cross_field(
         selfie_img = None
         if selfie:
             selfie_bytes = await selfie.read()
+            validate_upload_payload(
+                selfie_bytes,
+                selfie.filename,
+                declared_content_type=selfie.content_type,
+                allow_pdf=False,
+                allow_video=False,
+                max_bytes=25 * 1024 * 1024,
+                label="Selfie",
+            )
             selfie_img = Image.open(io.BytesIO(selfie_bytes)).convert("RGB")
         else:
             # Self-reference portrait crop if selfie not provided
@@ -788,7 +865,16 @@ async def verify_cross_field(
         sec_text_extracted = ""
         if secondary_document:
             sec_bytes = await secondary_document.read()
-            is_sec_pdf = sec_bytes.startswith(b"%PDF-") or (getattr(secondary_document, "filename", "") and secondary_document.filename.lower().endswith(".pdf"))
+            sec_mime, _ = validate_upload_payload(
+                sec_bytes,
+                secondary_document.filename,
+                declared_content_type=secondary_document.content_type,
+                allow_pdf=True,
+                allow_video=False,
+                max_bytes=25 * 1024 * 1024,
+                label="Secondary document",
+            )
+            is_sec_pdf = sec_mime == "application/pdf"
             if is_sec_pdf:
                 _, _, sec_extracted = doc_forensics_engine.analyze_pdf_structure(sec_bytes)
                 try:
@@ -802,6 +888,8 @@ async def verify_cross_field(
                 secondary_img = sec_extracted or Image.new("RGB", (640, 480), color=(245, 248, 252))
             else:
                 secondary_img = Image.open(io.BytesIO(sec_bytes)).convert("RGB")
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Image reading error: {str(e)}")
 
@@ -1013,23 +1101,47 @@ def get_audit_chain(
     """Retrieve the tamper-evident audit ledger."""
     return audit_chain.load_chain()
 
+@router.get("/audit/verify")
 @router.post("/audit/verify")
-def verify_audit_ledger():
+def verify_audit_ledger(request: Request):
     """
-    Cryptographically verify all block header hashes and linkage in the audit ledger.
+    Read-only cryptographic verification of all block header hashes and linkage
+    in the audit ledger. Publicly accessible and rate-limited.
     """
+    client_ip = request.client.host if request.client else "unknown"
+    limited, retry_after = audit_verify_rate_limiter.is_rate_limited(f"audit_verify:{client_ip}")
+    if limited:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Audit verification rate limit exceeded. Please wait {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
     return audit_chain.verify_ledger_integrity()
 
+def _require_demo_mode_enabled() -> None:
+    if settings.APP_ENV != "academic_demo":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Synthetic benchmarks and simulation sandboxes are disabled outside academic_demo mode.",
+        )
+
 @router.get("/synthetic/personas", response_model=List[SyntheticPersona])
-def list_synthetic_personas():
-    """List available academic synthetic personas and scenarios."""
+def list_synthetic_personas(
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
+    """List available academic synthetic personas and scenarios (demo mode & officer role required)."""
+    _require_demo_mode_enabled()
     return dataset_generator.generate_preset_scenarios()
 
 @router.post("/synthetic/run-scenario/{persona_id}", response_model=CaseRecord)
-def run_synthetic_scenario(persona_id: str):
+def run_synthetic_scenario(
+    persona_id: str,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """
     Execute full forensic assessment pipeline on a specific synthetic scenario.
     """
+    _require_demo_mode_enabled()
     personas = dataset_generator.generate_preset_scenarios()
     target = next((p for p in personas if p.persona_id == persona_id), None)
     if not target:
@@ -1138,15 +1250,18 @@ def run_synthetic_scenario(persona_id: str):
     return case
 
 @router.post("/synthetic/generate-all")
-def generate_and_evaluate_all_scenarios():
+def generate_and_evaluate_all_scenarios(
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """
     Run all 4 academic benchmark scenarios to populate the case registry with
     comprehensive test specimens covering all risk tiers.
     """
+    _require_demo_mode_enabled()
     personas = dataset_generator.generate_preset_scenarios()
     created_cases = []
     for p in personas:
-        case = run_synthetic_scenario(p.persona_id)
+        case = run_synthetic_scenario(p.persona_id, current_user=current_user)
         created_cases.append(case)
     return {
         "message": f"Successfully evaluated and populated {len(created_cases)} synthetic benchmark cases.",
@@ -1174,12 +1289,16 @@ def get_digilocker_status():
     }
 
 @router.post("/digilocker/simulate", response_model=DigiLockerSimulateResponse)
-def simulate_digilocker_verification(req: DigiLockerSimulateRequest):
+def simulate_digilocker_verification(
+    req: DigiLockerSimulateRequest,
+    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+):
     """
     Dedicated institutional DigiLocker verification simulator.
     Seals cryptographic attestation evidence into the audit ledger.
     Explicitly labeled as development/demo sandbox until government API credentials are provisioned.
     """
+    _require_demo_mode_enabled()
     if not req.consent_given:
         raise HTTPException(
             status_code=400,
@@ -1289,15 +1408,27 @@ async def attach_supplemental_evidence(
         raise HTTPException(status_code=400, detail="Evidence file must be provided")
 
     file_bytes = await target_file.read()
-    file_hash = calculate_sha256(file_bytes)
-    
+    ev_mime, ev_ext = validate_upload_payload(
+        file_bytes,
+        target_file.filename,
+        declared_content_type=target_file.content_type,
+        allow_pdf=True,
+        allow_video=False,
+        max_bytes=25 * 1024 * 1024,
+        label="Evidence",
+    )
+    sanitized_bytes = strip_exif_gps_bytes(file_bytes, ev_mime)
+    file_hash = calculate_sha256(sanitized_bytes)
+
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    ext = os.path.splitext(target_file.filename)[1] if target_file.filename else ".jpg"
-    evidence_filename = f"{case_id}_evidence_{uuid.uuid4().hex[:6]}{ext}"
+    evidence_filename = generate_secure_filename("evidence", ev_ext)
     evidence_path = settings.UPLOAD_DIR / evidence_filename
     with open(evidence_path, "wb") as f:
-        f.write(file_bytes)
-    
+        f.write(sanitized_bytes)
+    owner_uid = _firebase_scoped_uid(current_user) or str(current_user.get("id") or "")
+    file_owner_registry.register(evidence_filename, owner_uid)
+
+    evidence_url = f"/api/files/evidence/{evidence_filename}"
     combined_notes = notes or description or ""
     # Record in audit chain
     audit_block = audit_chain.record_event(
@@ -1310,8 +1441,8 @@ async def attach_supplemental_evidence(
             "notes": combined_notes
         },
         details={
-            "evidence_url": f"/data/uploads/{evidence_filename}",
-            "file_size": len(file_bytes)
+            "evidence_url": evidence_url,
+            "file_size": len(sanitized_bytes)
         }
     )
 
@@ -1319,7 +1450,7 @@ async def attach_supplemental_evidence(
         "message": "Supplemental evidence attached and sealed into audit ledger.",
         "case_id": case_id,
         "filename": evidence_filename,
-        "evidence_url": f"/data/uploads/{evidence_filename}",
+        "evidence_url": evidence_url,
         "file_hash": file_hash,
         "audit_block_hash": audit_block.block_hash
     }
@@ -1387,13 +1518,15 @@ def generate_report(
 
 @router.post("/auth/register", response_model=TokenResponse)
 def register(req: UserRegisterRequest, request: Request):
-    """Register a new user account with secure password hashing."""
+    """Register a new user account with secure password hashing and anti-enumeration errors."""
     client_ip = request.client.host if request.client else "unknown"
-    limited, retry_after = login_rate_limiter.is_rate_limited(client_ip)
+    norm_email = req.email.strip().lower()
+    limited, retry_after = register_rate_limiter.is_rate_limited(f"reg:{client_ip}:{norm_email}")
     if limited:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Too many registration attempts. Please wait {retry_after} seconds before trying again."
+            detail=f"Too many registration attempts. Please wait {retry_after} seconds before trying again.",
+            headers={"Retry-After": str(retry_after)},
         )
 
     if not req.terms_accepted:
@@ -1416,9 +1549,21 @@ def register(req: UserRegisterRequest, request: Request):
             role=req.role or "Applicant"
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        msg = str(e)
+        if "already exists" in msg.lower():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Unable to complete registration with the provided details.",
+            )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
 
     token = user_store.create_access_token(
+        user_id=user["id"],
+        email=user["email"],
+        role=user["role"],
+        remember_me=False
+    )
+    refresh_tok = user_store.create_refresh_token(
         user_id=user["id"],
         email=user["email"],
         role=user["role"],
@@ -1446,38 +1591,54 @@ def register(req: UserRegisterRequest, request: Request):
     return TokenResponse(
         access_token=token,
         token_type="bearer",
+        refresh_token=refresh_tok,
+        expires_in=3600,
         user=UserResponse(**user)
     )
 
 
 @router.post("/auth/login", response_model=TokenResponse)
 def login(req: UserLoginRequest, request: Request):
-    """Authenticate user with email and password, returning JWT bearer token."""
+    """Authenticate user with email and password, returning short-lived JWT + refresh token."""
     client_ip = request.client.host if request.client else "unknown"
-    rate_key = f"{client_ip}:{req.email.lower()}"
-    limited, retry_after = login_rate_limiter.is_rate_limited(rate_key)
-    if limited:
+    norm_email = req.email.strip().lower()
+    rate_key = f"{client_ip}:{norm_email}"
+    locked, retry_after = login_rate_limiter.is_locked(rate_key)
+    if locked:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Too many failed login attempts. Please wait {retry_after} seconds."
+            detail=f"Too many failed login attempts. Please wait {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
         )
 
-    user = user_store.get_by_email(req.email)
-    if not user or not user_store.verify_password(req.password, user.get("password_hash", "")):
+    user = user_store.get_by_email(norm_email)
+    valid_creds = bool(
+        user
+        and user.get("is_active", True)
+        and user_store.verify_password(req.password, user.get("password_hash", ""))
+    )
+    if not valid_creds:
+        now_locked, lock_retry = login_rate_limiter.record_failure(rate_key)
+        if now_locked:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Too many failed login attempts. Account sign-in temporarily locked for {lock_retry} seconds.",
+                headers={"Retry-After": str(lock_retry)},
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password. Please verify your credentials."
         )
 
-    if not user.get("is_active", True):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account is deactivated. Contact system administrator."
-        )
-
     login_rate_limiter.reset(rate_key)
     user_store.update_last_login(user["id"])
     token = user_store.create_access_token(
+        user_id=user["id"],
+        email=user["email"],
+        role=user["role"],
+        remember_me=bool(req.remember_me)
+    )
+    refresh_tok = user_store.create_refresh_token(
         user_id=user["id"],
         email=user["email"],
         role=user["role"],
@@ -1494,7 +1655,40 @@ def login(req: UserLoginRequest, request: Request):
     return TokenResponse(
         access_token=token,
         token_type="bearer",
+        refresh_token=refresh_tok,
+        expires_in=3600,
         user=UserResponse(**user)
+    )
+
+
+@router.post("/auth/refresh", response_model=TokenResponse)
+def refresh_access_token(req: RefreshTokenRequest):
+    """Exchange a valid, non-revoked refresh token for a fresh 60-minute access token."""
+    payload = user_store.decode_token(req.refresh_token, expected_type="refresh")
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token is invalid, expired, or revoked.",
+        )
+    user = user_store.get_by_id(payload.get("sub", ""))
+    if not user or not user.get("is_active", True):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session is no longer active.",
+        )
+    user_store.revoke_token(req.refresh_token)
+    new_access = user_store.create_access_token(
+        user_id=user["id"], email=user["email"], role=user["role"], remember_me=False
+    )
+    new_refresh = user_store.create_refresh_token(
+        user_id=user["id"], email=user["email"], role=user["role"], remember_me=True
+    )
+    return TokenResponse(
+        access_token=new_access,
+        token_type="bearer",
+        refresh_token=new_refresh,
+        expires_in=3600,
+        user=UserResponse(**user),
     )
 
 
@@ -1505,8 +1699,15 @@ def get_me(current_user: Dict[str, Any] = Depends(get_current_user)):
 
 
 @router.post("/auth/logout")
-def logout(current_user: Optional[Dict[str, Any]] = Depends(get_optional_user)):
-    """Logout current user and record security audit log."""
+def logout(
+    request: Request,
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_user),
+):
+    """Logout current user, revoke active JWT jti, and record security audit log."""
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        raw_tok = auth_header[7:].strip()
+        user_store.revoke_token(raw_tok)
     if current_user:
         audit_chain.record_event(
             event_type="USER_LOGGED_OUT",
@@ -1524,11 +1725,13 @@ def forgot_password(req: ForgotPasswordRequest, request: Request):
     Follows security best practices by always returning a generic success response to prevent account enumeration.
     """
     client_ip = request.client.host if request.client else "unknown"
-    limited, retry_after = recovery_rate_limiter.is_rate_limited(client_ip)
+    norm_email = req.email.strip().lower()
+    limited, retry_after = recovery_rate_limiter.is_rate_limited(f"fp:{client_ip}:{norm_email}")
     if limited:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Too many password reset requests. Please wait {retry_after} seconds."
+            detail=f"Too many password reset requests. Please wait {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
         )
 
     token = user_store.create_password_reset_token(req.email)
@@ -1568,6 +1771,13 @@ def forgot_password(req: ForgotPasswordRequest, request: Request):
 def reset_password(req: ResetPasswordRequest, request: Request):
     """Reset account password using a validated, non-expired recovery token."""
     client_ip = request.client.host if request.client else "unknown"
+    limited, retry_after = recovery_rate_limiter.is_rate_limited(f"rp:{client_ip}")
+    if limited:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many password reset attempts. Please wait {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
     if req.new_password != req.confirm_password:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwords do not match.")
     if len(req.new_password) < 8:
@@ -1607,10 +1817,15 @@ async def analyze_document(
     import json
 
     file_bytes = await file.read()
-    if len(file_bytes) == 0:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if len(file_bytes) > 25 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="File size exceeds maximum permitted 25MB.")
+    doc_mime, doc_ext = validate_upload_payload(
+        file_bytes,
+        file.filename,
+        declared_content_type=file.content_type,
+        allow_pdf=True,
+        allow_video=False,
+        max_bytes=25 * 1024 * 1024,
+        label="Document",
+    )
 
     filename = os.path.basename(file.filename or "uploaded_document")
     doc_id = f"DOC-{uuid.uuid4().hex[:8].upper()}"
@@ -1622,12 +1837,15 @@ async def analyze_document(
         except Exception:
             parsed_client_ocr = None
 
-    # Save to uploads dir with sanitized filename
-    os.makedirs(settings.DATA_DIR / "uploads", exist_ok=True)
-    safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in filename)[:80]
-    saved_path = settings.DATA_DIR / "uploads" / f"{doc_id}_{safe_name}"
+    # Save EXIF-stripped artifact with unguessable filename to UPLOAD_DIR
+    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+    sanitized_bytes = strip_exif_gps_bytes(file_bytes, doc_mime)
+    secure_doc_filename = generate_secure_filename("doc_analysis", doc_ext)
+    saved_path = settings.UPLOAD_DIR / secure_doc_filename
     with open(saved_path, "wb") as f:
-        f.write(file_bytes)
+        f.write(sanitized_bytes)
+    owner_uid = _firebase_scoped_uid(current_user) or str(current_user.get("id") or "")
+    file_owner_registry.register(secure_doc_filename, owner_uid)
 
     # Run complete forensic + understanding pipeline
     try:
@@ -1653,7 +1871,7 @@ async def analyze_document(
         event_type="DOCUMENT_FORENSIC_ANALYSIS",
         case_id=doc_id,
         payload={
-            "filename": safe_name,
+            "filename": secure_doc_filename,
             "authenticity_score": saved_report["authenticity_score"],
             "category": saved_report["category"],
             "sha256": calculate_sha256(file_bytes),

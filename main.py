@@ -33,9 +33,32 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Firebase-AppCheck", "Accept", "Origin"],
 )
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    """Attach hardened security headers to all HTTP responses."""
+    response = await call_next(request)
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if "Content-Security-Policy" not in response.headers:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob: https:; "
+            "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com "
+            "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://trustx-ai-api.onrender.com; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'"
+        )
+    return response
 
 
 @app.middleware("http")
@@ -76,17 +99,15 @@ async def firebase_app_check_middleware(request: Request, call_next):
 # Ensure runtime directories exist
 settings.init_directories()
 
-# Mount Static Directories for uploaded files and synthetic specimens
-app.mount(
-    "/data/uploads",
-    StaticFiles(directory=str(settings.UPLOAD_DIR), html=False),
-    name="uploads"
-)
-app.mount(
-    "/data/synthetic_samples",
-    StaticFiles(directory=str(settings.SYNTHETIC_DIR), html=False),
-    name="synthetic"
-)
+# Identity uploads (/data/uploads) are NEVER mounted publicly; served strictly via
+# authenticated GET /api/files/{kind}/{filename}.
+# Non-sensitive synthetic sample images are mounted only in academic_demo mode.
+if settings.APP_ENV == "academic_demo":
+    app.mount(
+        "/data/synthetic_samples",
+        StaticFiles(directory=str(settings.SYNTHETIC_DIR), html=False),
+        name="synthetic"
+    )
 
 # Include primary API router (/api/...)
 app.include_router(api_router)

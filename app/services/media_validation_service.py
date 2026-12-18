@@ -20,6 +20,7 @@ from typing import Tuple, Dict, Any, Optional
 MAX_IMAGE_SIZE_BYTES = 50 * 1024 * 1024   # 50 MB
 MAX_VIDEO_SIZE_BYTES = 150 * 1024 * 1024  # 150 MB
 MAX_VIDEO_DURATION_SEC = 120.0            # 2 minutes max to prevent DoS
+Image.MAX_IMAGE_PIXELS = 40_000_000       # Decompression-bomb guard (~40 MP)
 
 class MediaValidationService:
     @staticmethod

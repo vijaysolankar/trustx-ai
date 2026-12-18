@@ -103,7 +103,7 @@ def verify_firebase_id_token(token: str) -> Optional[Dict[str, Any]]:
 
 def _resolve_bearer_user(token: str) -> Optional[Dict[str, Any]]:
     """Resolve either a local HS256 JWT user or a verified Firebase Auth RS256 user."""
-    payload = user_store.decode_token(token)
+    payload = user_store.decode_token(token, expected_type="access")
     if payload:
         user_id = payload.get("sub")
         user = user_store.get_by_id(user_id)
