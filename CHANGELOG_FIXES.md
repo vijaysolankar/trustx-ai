@@ -1,0 +1,24 @@
+# TrustX AI — Changelog of Fixes & Additions
+
+## Phase 1: Critical Security
+- **1.1 Secrets hygiene:** Verified `.env` is untracked (`git rm --cached --ignore-unmatch .env`) and absent from git history (`git log -p -- .env`); updated `.gitignore` for `.env`, `.env.*`, `dist/`, `frontend/dist/`, `frontend/android/local.properties`, `frontend/android/app/src/main/assets/public/`, and `*.apk`; updated `.env.example` with placeholders for all app environment variables.
+- **1.2 Fail-fast config:** Set default `APP_ENV` to `"production"` and `ALLOW_DEMO_AUTH` to `false` in `app/core/config.py`; enforced startup validation raising `ValueError` on missing, short (`< 32` chars), or default/demo `SECRET_KEY` / `HASH_SALT` in production; enforced fusion weights sum to `1.0` (±`0.001`) at startup and in `POST`/`PUT /api/config` (`422` on invalid sums) in `app/api/endpoints.py` and `main.py`.
+- **1.3 Hardcoded credentials & demo auth bypass:** Removed hardcoded passwords from `app/core/user_store.py` (`_seed_default_user` now seeds only in `academic_demo` mode from `DEMO_OFFICER_PASSWORD`, `DEMO_ADMIN_PASSWORD`, and `DEMO_SPECIALIST_PASSWORD`); gated demo-auth fallbacks in `app/core/auth.py` behind `APP_ENV == "academic_demo" and ALLOW_DEMO_AUTH`.
+- **Verification:** Added `tests/conftest.py` and `tests/test_phase1_security.py` (16/16 passed); updated `tests/test_api.py::test_config_update_endpoint`.
+
+## Phase 6: Liquid-Glass Micro-interactions + Share Previews
+
+### Part A: Liquid Micro-Interaction Kit
+- **Shared base & controls (`frontend/src/components/motion/`):** Created `LiquidGlass.tsx` (single page-level SVG gooey filter `#tx-liquid-goo`, single-active-gooey lock, `visibilitychange` pausing, `prefers-reduced-motion` and no-SVG-filter flat pill fallbacks, optional Capacitor Haptics), `VerifyButton.tsx`, `LiquidTabs.tsx`, `LivenessUnlock.tsx`, `SplitConfirm.tsx`, `MagneticSave.tsx`, `StatusIsland.tsx`, and lazy-loaded `/dev/motion` playground (`MotionDemoPage.tsx`).
+- **App integrations:** Mounted `LiquidGlassProvider` and dev-only `/dev/motion` route in `frontend/src/App.tsx`; wired `LiquidTabs` into `BottomNavigation.tsx`, `ApplicantPortal.tsx`, and `CaseDetailModal.tsx`; wired `VerifyButton`, `LivenessUnlock`, and `MagneticSave` into `ApplicantVerificationWizard.tsx`; wired `SplitConfirm` and `MagneticSave` into `CaseDetailModal.tsx`; wired `StatusIsland` into `MediaUploadHub.tsx` and `UnifiedMediaDocumentAnalysisView.tsx`.
+- **Performance budget & tests:** Split `motion-kit` chunk in `frontend/vite.config.ts` with automated `< 15 KB` gzipped enforcement in `frontend/scripts/check-motion-budget.mjs`; added `frontend/src/MotionKit.test.tsx`.
+
+### Part B: Share Previews (OpenGraph)
+- **Static site tags & assets:** Generated `1200x630` PNG cards (< 300 KB) in `frontend/public/og-trustx.png`, `frontend/public/og/{verified,revoked,under-review,not-found}.png`, and `app/static/og/`; added `frontend/public/manifest.webmanifest` and complete OpenGraph/Twitter/canonical/theme-color tags in `frontend/index.html`.
+- **Server-rendered verification previews:** Added `GET /share/verify/{token}` and crawler User-Agent handling on `GET /verify/{token}` in `app/api/portal_endpoints.py` and `main.py` with token regex validation, HTML attribute escaping, zero PII exposure, `X-Robots-Tag: noindex, nofollow`, `Cache-Control: public, max-age=300` (404 + `no-store` for invalid/unknown tokens), and `_public_verify_limiter` rate limiting.
+- **Firebase Hosting routing (`firebase.json`):** Added a `redirects` rule mapping `/share/verify/:token` (302) to `https://trustx-ai-api.onrender.com/share/verify/:token`, while `/verify/**` continues serving `/index.html` for the SPA redirect target.
+- **Share UI & verification:** Created `frontend/src/utils/qrSvg.ts` and `frontend/src/components/applicant/ShareCredentialCard.tsx` (Capacitor Share / `navigator.share`, clipboard copy fallback, scannable QR SVG, privacy note) wired into `ApplicantPortal.tsx` and `PublicVerifyView.tsx`; added `scripts/check_og.py`, `tests/test_phase6_og.py`, and `frontend/src/SharePreview.test.tsx`.
+
+### Manual Social Preview Verification Steps
+1. **Facebook Sharing Debugger:** Open `https://developers.facebook.com/tools/debug/`, enter `https://trustx-ai.web.app/` and a live `https://trustx-ai.web.app/share/verify/<TOKEN>` URL, click **Debug** (and **Scrape Again** if cached) to verify the `1200x630` image, title, and description render with zero PII.
+2. **WhatsApp:** Paste the live URL into your **"Message yourself"** chat in WhatsApp and wait ~2 seconds for the preview card to populate before sending. Note that WhatsApp aggressively caches OpenGraph previews by URL — if you update an image later, append a version query or change the image filename/URL to bust WhatsApp's cache.

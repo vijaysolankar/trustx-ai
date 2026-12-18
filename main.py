@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.app_check import verify_app_check_token
 from app.api.endpoints import router as api_router
 from app.api.media_endpoints import router as media_router, analysis_router
-from app.api.portal_endpoints import portal_router
+from app.api.portal_endpoints import portal_router, share_router, render_share_verify_response
 from app.engines.audit_chain import audit_chain
 from app.synthetic.dataset_generator import dataset_generator
 
@@ -91,6 +91,46 @@ app.mount(
 # Include primary API router (/api/...)
 app.include_router(api_router)
 app.include_router(portal_router)
+app.include_router(share_router)
+
+_OG_STATIC_DIR = settings.BASE_DIR / "app" / "static" / "og"
+if _OG_STATIC_DIR.exists():
+    app.mount(
+        "/share/og",
+        StaticFiles(directory=str(_OG_STATIC_DIR), html=False),
+        name="share_og_images",
+    )
+
+_CRAWLER_UA_RE = (
+    "whatsapp",
+    "facebookexternalhit",
+    "facebot",
+    "telegrambot",
+    "twitterbot",
+    "slackbot",
+    "linkedinbot",
+    "discordbot",
+)
+
+
+@app.get("/verify/{token}")
+def verify_spa_or_crawler(token: str, request: Request):
+    """Serve OpenGraph HTML to link crawlers on /verify/{token}, or SPA shell to browsers."""
+    ua = (request.headers.get("user-agent") or "").lower()
+    if any(marker in ua for marker in _CRAWLER_UA_RE):
+        return render_share_verify_response(
+            request=request,
+            token=token,
+            cert_id=request.query_params.get("id"),
+        )
+    dist_index = settings.BASE_DIR / "frontend" / "dist" / "index.html"
+    if dist_index.exists():
+        return FileResponse(dist_index)
+    return render_share_verify_response(
+        request=request,
+        token=token,
+        cert_id=request.query_params.get("id"),
+    )
 # Include media & unified analysis routers under both /api/... and direct mount paths
 app.include_router(media_router)
 app.include_router(analysis_router, prefix="/api")
@@ -121,7 +161,7 @@ else:
 def startup_event():
     startup_logger = logging.getLogger("trustx.startup")
     # Validate startup configuration (without printing any secret values)
-    validation = settings.validate_startup_config()
+    validation = settings.validate_startup_config(raise_on_error=True)
     if validation["valid"]:
         startup_logger.info(
             "[TrustX Startup] Gemini backend validated (model=%s, source=%s, key_len=%d, sdk=%s)",

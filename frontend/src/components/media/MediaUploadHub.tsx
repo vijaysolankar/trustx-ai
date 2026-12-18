@@ -20,6 +20,7 @@ import { analyzeMedia, getMediaJob } from '../../api';
 import { runAlternativeMediaModel, saveReportToLocalCache } from '../../alternativeMediaModel';
 import { syncMediaReportToFirestore, saveAnalysisHistoryToRtdb, getActiveUid } from '../../firebase';
 import { MediaAnalysisReport } from '../../types';
+import { StatusIsland } from '../motion';
 
 interface MediaUploadHubProps {
   onAnalysisCompleted: (report: MediaAnalysisReport) => void;
@@ -45,6 +46,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [currentStepMessage, setCurrentStepMessage] = useState('');
+  const [completedReport, setCompletedReport] = useState<MediaAnalysisReport | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -159,6 +161,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
       if (res.status === 'COMPLETED' && res.report) {
         setAnalysisProgress(100);
         setCurrentStepMessage('Cryptographic Digital Trust ID generated.');
+        setCompletedReport(res.report);
         if (onNotify) {
           onNotify(
             'success',
@@ -187,6 +190,7 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
                 clearInterval(interval);
                 setIsAnalyzing(false);
                 setAnalysisProgress(100);
+                setCompletedReport(jobData.report);
                 saveReportToLocalCache(jobData.report);
                 syncMediaReportToFirestore(jobData.report).catch(() => {});
                 const uid = getActiveUid();
@@ -541,22 +545,14 @@ export const MediaUploadHub: React.FC<MediaUploadHubProps> = ({
           </div>
         )}
 
-        {isAnalyzing && (
-          <div className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-[var(--tx-text)] flex items-center gap-2 min-w-0">
-                <Loader2 className="w-4 h-4 animate-spin text-[var(--tx-cta)] shrink-0" />
-                <span className="truncate">{currentStepMessage || 'Forensic engine executing...'}</span>
-              </span>
-              <span className="font-mono text-[var(--tx-cta)] font-bold shrink-0">{analysisProgress}%</span>
-            </div>
-
-            <div className="w-full h-2 rounded-full bg-[var(--tx-surface)] overflow-hidden border border-[var(--tx-border)]">
-              <div
-                className="h-full bg-[var(--tx-cta)] transition-all duration-300 ease-out"
-                style={{ width: `${analysisProgress}%` }}
-              />
-            </div>
+        {(isAnalyzing || completedReport) && (
+          <div className="flex justify-start">
+            <StatusIsland
+              state={isAnalyzing ? 'loading' : 'success'}
+              progress={analysisProgress}
+              message={currentStepMessage || 'Forensic engine executing...'}
+              onOpenReport={completedReport ? () => onAnalysisCompleted(completedReport) : undefined}
+            />
           </div>
         )}
 

@@ -342,4 +342,108 @@ describe('TrustX AI — Applicant Portal Separation, Real States & Public Verifi
     expect(container.textContent).toContain('Ananya Verma');
     expect(container.textContent).toContain('CERT-2026-99887766');
   });
+
+  it('Applicant session after page refresh never switches to Officer menu even if RTDB/Firestore emit a stale non-applicant role', async () => {
+    (window as any).happyDOM?.setURL('http://localhost:3000/applicant');
+    localStorage.setItem('trustx_token', 'applicant-jwt-token');
+    localStorage.setItem('trustx_portal_role', 'applicant');
+    localStorage.setItem(
+      'trustx_auth_user',
+      JSON.stringify({
+        id: 'USR-APP-99',
+        email: 'applicant.refresh@trustx-test.org',
+        full_name: 'Rohan Kulkarni',
+        role: 'Applicant',
+        badge_id: 'APP-998877',
+        department: 'Applicant Self-Service Portal',
+        tid: 'TID-2026-REFRESH1',
+        created_at: '2026-12-11T05:00:00Z',
+        is_active: true
+      })
+    );
+
+    vi.spyOn(firebaseClient, 'getActiveUid').mockReturnValue('USR-APP-99');
+    vi.spyOn(firebaseClient, 'subscribeToRtdbUserProfile').mockImplementation((_uid, cb) => {
+      cb({
+        uid: 'USR-APP-99',
+        email: 'applicant.refresh@trustx-test.org',
+        full_name: 'Rohan Kulkarni',
+        role: 'Senior Trust Officer',
+        badge_id: 'TX-LEGACY',
+        department: 'Digital Trust Forensic Unit'
+      });
+      return () => {};
+    });
+    vi.spyOn(firebaseClient, 'subscribeToUserProfile').mockImplementation((_uid, cb) => {
+      cb({
+        uid: 'USR-APP-99',
+        email: 'applicant.refresh@trustx-test.org',
+        full_name: 'Rohan Kulkarni',
+        role: 'Senior Trust Officer',
+        badge_id: 'TX-LEGACY',
+        department: 'Digital Trust Forensic Unit'
+      });
+      return () => {};
+    });
+    const healRtdbSpy = vi.spyOn(firebaseClient, 'syncUserProfileToRtdb').mockResolvedValue({ success: true });
+
+    vi.spyOn(api, 'fetchHealth').mockResolvedValue({
+      status: 'healthy',
+      backend_healthy: true,
+      environment: 'test',
+      timestamp: '2026-12-11T06:00:00Z'
+    } as any);
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      id: 'USR-APP-99',
+      email: 'applicant.refresh@trustx-test.org',
+      full_name: 'Rohan Kulkarni',
+      role: 'Applicant',
+      badge_id: 'APP-998877',
+      department: 'Applicant Self-Service Portal',
+      tid: 'TID-2026-REFRESH1',
+      created_at: '2026-12-11T05:00:00Z',
+      is_active: true
+    } as any);
+    const fetchCasesSpy = vi.spyOn(api, 'fetchCases').mockResolvedValue([]);
+    vi.spyOn(api, 'fetchMyVerifications').mockResolvedValue([]);
+    vi.spyOn(api, 'fetchMyEmails').mockResolvedValue({ emails: [], count: 0, smtp_configured: false });
+    vi.spyOn(firebaseClient, 'subscribeToApplicantVerifications').mockImplementation(() => () => {});
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-testid="applicant-portal-shell"]')).toBeTruthy();
+    });
+
+    // Allow RTDB & Firestore listeners to fire and settle
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(container.querySelector('[data-testid="applicant-portal-shell"]')).toBeTruthy();
+    expect(window.location.pathname).toBe('/applicant');
+    expect(container.textContent).toContain('Applicant Portal');
+    expect(container.textContent).not.toContain('Verification Queue');
+    expect(container.textContent).not.toContain('Audit Ledger');
+    expect(container.textContent).not.toContain('AI Engine');
+    expect(fetchCasesSpy).not.toHaveBeenCalled();
+    expect(healRtdbSpy).toHaveBeenCalledWith(
+      'USR-APP-99',
+      expect.objectContaining({ role: 'Applicant' })
+    );
+  });
+
+  it('isApplicantRole and isOfficerRole safely prevent empty or generic User roles from entering Officer menu', () => {
+    expect(api.isApplicantRole('Applicant')).toBe(true);
+    expect(api.isApplicantRole('User')).toBe(true);
+    expect(api.isApplicantRole('')).toBe(true);
+    expect(api.isApplicantRole(null)).toBe(true);
+    expect(api.isOfficerRole('Applicant')).toBe(false);
+    expect(api.isOfficerRole('User')).toBe(false);
+    expect(api.isOfficerRole('')).toBe(false);
+    expect(api.isOfficerRole('Senior Trust Officer')).toBe(true);
+    expect(api.isOfficerRole('Forensics Specialist')).toBe(true);
+  });
 });

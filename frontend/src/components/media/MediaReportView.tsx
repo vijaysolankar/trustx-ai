@@ -21,7 +21,8 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { MediaAnalysisReport, GeminiAnalysisResult } from '../../types';
-import { getMediaReportPdfUrl, reviewMediaReport, getCustomApiUrl } from '../../api';
+import { getApiBase, getAuthHeaders, getMediaReportPdfUrl, reviewMediaReport } from '../../api';
+import { firebaseAuth, getAppCheckTokenSafe } from '../../firebase';
 
 interface MediaReportViewProps {
   report: MediaAnalysisReport;
@@ -120,13 +121,51 @@ export const MediaReportView: React.FC<MediaReportViewProps> = ({
     audit_block_hash
   } = report;
 
-  const handleDownloadPdf = () => {
-    if (typeof window !== 'undefined' && (!getCustomApiUrl() && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1')) {
+  const handleDownloadPdf = async () => {
+    const base = getApiBase();
+    const isLocal =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    if (!base.startsWith('http://') && !base.startsWith('https://') && !isLocal) {
       window.print();
       return;
     }
-    const url = getMediaReportPdfUrl(report_id);
-    window.open(url, '_blank');
+
+    try {
+      const headers = new Headers(getAuthHeaders());
+      if (firebaseAuth?.currentUser) {
+        const fresh = await firebaseAuth.currentUser.getIdToken().catch(() => null);
+        if (fresh) {
+          headers.set('Authorization', `Bearer ${fresh}`);
+        }
+      }
+      const appCheckTok = await getAppCheckTokenSafe().catch(() => null);
+      if (appCheckTok?.ok && appCheckTok.token) {
+        headers.set('X-Firebase-AppCheck', appCheckTok.token);
+      }
+      const res = await fetch(getMediaReportPdfUrl(report_id), { method: 'GET', headers });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `TrustX-Media-Report-${report_id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err: any) {
+      if (onNotify) {
+        onNotify(
+          'warning',
+          'PDF Download Fallback',
+          `Backend PDF fetch failed (${err?.message || 'offline'}); opening browser print view.`
+        );
+      }
+      window.print();
+    }
   };
 
   const handleSubmitReview = async () => {

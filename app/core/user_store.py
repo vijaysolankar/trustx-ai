@@ -105,59 +105,68 @@ class UserStore:
             json.dump(data, f, indent=2)
 
     def _seed_default_user(self):
-        """Seed primary demo officer account if not already present."""
+        """Seed demo accounts only in academic_demo mode when passwords are provided via env vars."""
+        if settings.APP_ENV != "academic_demo":
+            return
+
+        seed_specs = [
+            (
+                os.getenv("DEMO_OFFICER_PASSWORD", "").strip(),
+                {
+                    "id": "USR-ACHEN-9921",
+                    "email": "officer.chen@trustx.ai",
+                    "full_name": "Dr. Aria Chen",
+                    "role": "Senior Trust Officer",
+                    "badge_id": "AUTH-9921",
+                    "department": "Forensic Intelligence Division",
+                    "last_login": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
+                },
+            ),
+            (
+                os.getenv("DEMO_SPECIALIST_PASSWORD", "").strip(),
+                {
+                    "id": "USR-BB458C34",
+                    "email": "analyst.valkyrie@trustx.ai",
+                    "full_name": "Valkyrie Security Specialist",
+                    "role": "Forensics Specialist",
+                    "badge_id": "AUTH-7454",
+                    "department": "Digital Trust Forensic Unit",
+                    "last_login": None,
+                },
+            ),
+            (
+                os.getenv("DEMO_ADMIN_PASSWORD", "").strip(),
+                {
+                    "id": "USR-ADMIN-0001",
+                    "email": "admin@trustx.ai",
+                    "full_name": "System Administrator",
+                    "role": "System Administrator",
+                    "badge_id": "AUTH-0001",
+                    "department": "Platform Administration",
+                    "last_login": None,
+                },
+            ),
+        ]
+
         users = self._read_users()
-        demo_email = "officer.chen@trustx.ai"
-        if not any(u.get("email") == demo_email for u in users):
-            demo_user = {
-                "id": "USR-ACHEN-9921",
-                "email": demo_email,
-                "password_hash": pwd_context.hash("TrustX@2026!"),
-                "full_name": "Dr. Aria Chen",
-                "role": "Senior Trust Officer",
-                "badge_id": "AUTH-9921",
-                "department": "Forensic Intelligence Division",
-                "is_active": True,
-                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
-                "last_login": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
-            }
-            users.append(demo_user)
-            self._write_users(users)
+        changed = False
+        now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+        for raw_password, spec in seed_specs:
+            if not raw_password:
+                continue
+            if any(u.get("email", "").lower() == spec["email"] for u in users):
+                continue
+            users.append(
+                {
+                    **spec,
+                    "password_hash": pwd_context.hash(raw_password),
+                    "is_active": True,
+                    "created_at": now_iso,
+                }
+            )
+            changed = True
 
-        valk_email = "analyst.valkyrie@trustx.ai"
-        if not any(u.get("email") == valk_email for u in users):
-            users = self._read_users()
-            valk_user = {
-                "id": "USR-BB458C34",
-                "email": valk_email,
-                "password_hash": pwd_context.hash("SecurePassword#2026"),
-                "full_name": "Valkyrie Security Specialist",
-                "role": "Forensics Specialist",
-                "badge_id": "AUTH-7454",
-                "department": "Digital Trust Forensic Unit",
-                "is_active": True,
-                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
-                "last_login": None
-            }
-            users.append(valk_user)
-            self._write_users(users)
-
-        admin_email = "admin@trustx.ai"
-        if not any(u.get("email") == admin_email for u in users):
-            users = self._read_users()
-            admin_user = {
-                "id": "USR-ADMIN-0001",
-                "email": admin_email,
-                "password_hash": pwd_context.hash("AdminRoot#2026!"),
-                "full_name": "System Administrator",
-                "role": "System Administrator",
-                "badge_id": "AUTH-0001",
-                "department": "Platform Administration",
-                "is_active": True,
-                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
-                "last_login": None
-            }
-            users.append(admin_user)
+        if changed:
             self._write_users(users)
 
     # ----------------- Password Utilities -----------------
@@ -247,6 +256,10 @@ class UserStore:
                 raise ValueError("An account with this email address already exists.")
 
             clean_role = (role or "Applicant").strip()
+            lowered_role = clean_role.lower()
+            restricted_terms = ("admin", "administrator", "director", "superuser", "root")
+            if any(term in lowered_role for term in restricted_terms):
+                raise ValueError("Self-registration for administrative roles is not permitted.")
             is_app = self.is_applicant_role(clean_role)
             user_id = f"USR-{uuid.uuid4().hex[:8].upper()}"
             badge_id = f"APP-{uuid.uuid4().hex[:6].upper()}" if is_app else f"AUTH-{uuid.uuid4().hex[:4].upper()}"

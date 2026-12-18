@@ -642,7 +642,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   type="text"
                   value={customUrl}
                   onChange={(e) => setCustomUrl(e.target.value)}
-                  placeholder="e.g. https://trustx-ai-api.onrender.com/api"
+                  placeholder="e.g. https://trustx-ai-api-uc.a.run.app/api"
                   className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-lg glass-input focus:outline-none font-mono"
                 />
                 <button

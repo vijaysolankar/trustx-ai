@@ -106,13 +106,17 @@ export function getApiBase(): string {
   if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) {
     return normalizeApiBase(import.meta.env.VITE_API_URL);
   }
-  // When running inside Capacitor Android environment
+  // When running inside Capacitor Android or Firebase Hosting without explicit VITE_API_URL
   if (typeof window !== 'undefined' && window.location) {
     const protocol = window.location.protocol || '';
     const origin = window.location.origin || '';
+    const hostname = window.location.hostname || '';
     const port = window.location.port || '';
     if (protocol === 'capacitor:' || (origin.includes('localhost') && port === '')) {
       return 'http://10.0.2.2:8000/api';
+    }
+    if (hostname === 'trustx-ai.web.app' || hostname === 'trustx-ai.firebaseapp.com') {
+      return 'https://trustx-ai-api.onrender.com/api';
     }
   }
   return '/api';
@@ -160,18 +164,6 @@ async function requestJson<T>(
   const url = `${base}${cleanEndpoint}`;
 
   const isMedia = cleanEndpoint.startsWith('/media');
-  const isPriorityLiveEndpoint =
-    isMedia ||
-    cleanEndpoint.startsWith('/cases/search') ||
-    cleanEndpoint === '/health' ||
-    options.method === 'POST' ||
-    options.method === 'PUT' ||
-    options.method === 'DELETE';
-
-  const hasRemoteUrl = base.startsWith('http://') || base.startsWith('https://');
-  if (_isDemoMode && !hasRemoteUrl && !isPriorityLiveEndpoint) {
-    return await fallback();
-  }
 
   let res: Response;
   try {
@@ -185,8 +177,10 @@ async function requestJson<T>(
     const timeoutId = setTimeout(() => controller.abort(), isLongRunning ? 60000 : 30000);
 
     // Attach fresh Firebase ID token (avoids 1-hour expiry) and App Check token when signed in
+    // Never overwrite a local backend HS256 JWT with a stale Firebase Auth user token
     const mergedHeaders = new Headers(options.headers || {});
-    if (mergedHeaders.has('Authorization') && firebaseAuth?.currentUser) {
+    const currentBearer = mergedHeaders.get('Authorization')?.replace(/^Bearer\s+/i, '').trim() || getAuthToken();
+    if (mergedHeaders.has('Authorization') && firebaseAuth?.currentUser && !isLocalJwtToken(currentBearer)) {
       const freshIdToken = await firebaseAuth.currentUser.getIdToken().catch(() => null);
       if (freshIdToken) {
         const remember = Boolean(typeof window !== 'undefined' && localStorage.getItem('trustx_token'));
@@ -262,14 +256,82 @@ async function requestJson<T>(
 
 // ==================== USER-SCOPED CACHE HELPERS (NO FAKE PRODUCTION SEEDING) ====================
 
-const AUTH_USER_STORAGE_KEY = 'trustx_auth_user';
+export const AUTH_USER_STORAGE_KEY = 'trustx_auth_user';
+export const LEGACY_AUTH_USER_STORAGE_KEY = 'trustx_user';
+export const PORTAL_ROLE_STORAGE_KEY = 'trustx_portal_role';
 const USER_CASES_STORAGE_KEY = 'trustx_user_cases';
 const USER_AUDIT_STORAGE_KEY = 'trustx_user_audit';
 const USER_DOCS_STORAGE_KEY = 'trustx_user_docs';
 
+export function isLocalJwtToken(token?: string | null): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const header = JSON.parse(atob(padded));
+    return header?.alg === 'HS256';
+  } catch {
+    return false;
+  }
+}
+
+export function getStoredAuthUser(): AuthUser | null {
+  if (typeof window === 'undefined') return null;
+  const raw =
+    localStorage.getItem(AUTH_USER_STORAGE_KEY) ||
+    localStorage.getItem(LEGACY_AUTH_USER_STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as AuthUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAuthUser(user: AuthUser | null) {
+  if (typeof window === 'undefined') return;
+  if (!user) {
+    localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    localStorage.removeItem(LEGACY_AUTH_USER_STORAGE_KEY);
+    return;
+  }
+  localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(user));
+}
+
+export function getStoredPortalRole(): 'applicant' | 'reviewer' | null {
+  if (typeof window === 'undefined') return null;
+  const raw =
+    localStorage.getItem(PORTAL_ROLE_STORAGE_KEY) ||
+    sessionStorage.getItem(PORTAL_ROLE_STORAGE_KEY);
+  if (raw === 'applicant' || raw === 'reviewer') return raw;
+  return null;
+}
+
+export function setStoredPortalRole(role: 'applicant' | 'reviewer' | null, rememberMe: boolean = true) {
+  if (typeof window === 'undefined') return;
+  if (!role) {
+    localStorage.removeItem(PORTAL_ROLE_STORAGE_KEY);
+    sessionStorage.removeItem(PORTAL_ROLE_STORAGE_KEY);
+    return;
+  }
+  if (rememberMe) {
+    localStorage.setItem(PORTAL_ROLE_STORAGE_KEY, role);
+    sessionStorage.removeItem(PORTAL_ROLE_STORAGE_KEY);
+  } else {
+    sessionStorage.setItem(PORTAL_ROLE_STORAGE_KEY, role);
+    localStorage.removeItem(PORTAL_ROLE_STORAGE_KEY);
+  }
+}
+
 export function clearSessionCaches() {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+  localStorage.removeItem(LEGACY_AUTH_USER_STORAGE_KEY);
+  localStorage.removeItem(PORTAL_ROLE_STORAGE_KEY);
+  sessionStorage.removeItem(PORTAL_ROLE_STORAGE_KEY);
   localStorage.removeItem('trustx_demo_user');
   localStorage.removeItem(USER_CASES_STORAGE_KEY);
   localStorage.removeItem(USER_AUDIT_STORAGE_KEY);
@@ -467,8 +529,29 @@ function formatFirebaseAuthError(code?: string, fallbackMsg?: string): string {
   return fallbackMsg || 'Authentication failed. Please verify your email and password.';
 }
 
+const OFFICER_ROLE_KEYWORDS = [
+  'officer',
+  'specialist',
+  'investigator',
+  'analyst',
+  'compliance',
+  'admin',
+  'administrator',
+  'director',
+  'auditor',
+  'senior'
+];
+
+export function isOfficerRole(role?: string | null): boolean {
+  const r = (role || '').trim().toLowerCase();
+  if (!r || r === 'applicant' || r === 'user') return false;
+  return OFFICER_ROLE_KEYWORDS.some((kw) => r.includes(kw));
+}
+
 export function isApplicantRole(role?: string | null): boolean {
-  return (role || '').trim().toLowerCase() === 'applicant';
+  const r = (role || '').trim().toLowerCase();
+  if (!r || r === 'applicant' || r === 'user') return true;
+  return !isOfficerRole(r);
 }
 
 function buildAuthUserFromFirebase(
@@ -547,13 +630,21 @@ export async function loginUser(
       profile: null,
       missing: true
     }));
+    const fsRole = fsLookup.profile?.role;
+    if (portalRole === 'applicant' && fsRole && isOfficerRole(fsRole)) {
+      await signOutFirebase().catch(() => {});
+      throw new Error(
+        'Access denied: Officer/Reviewer accounts must sign in using the Reviewer portal role.'
+      );
+    }
+
     const backendSynced = await syncFirebaseSessionWithBackend(
       fbRes.idToken,
       fsLookup.profile?.full_name || fbRes.displayName || undefined,
-      fsLookup.profile?.role || defaultRequestedRole
+      fsRole || defaultRequestedRole
     );
 
-    const resolvedRole = backendSynced?.role || fsLookup.profile?.role || defaultRequestedRole;
+    const resolvedRole = backendSynced?.role || fsRole || defaultRequestedRole;
     if (portalRole === 'reviewer' && isApplicantRole(resolvedRole)) {
       await signOutFirebase().catch(() => {});
       throw new Error(
@@ -580,9 +671,8 @@ export async function loginUser(
     );
 
     setAuthToken(fbRes.idToken, rememberMe);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(matchedUser));
-    }
+    setStoredAuthUser(matchedUser);
+    setStoredPortalRole(portalRole || (isApplicantRole(matchedUser.role) ? 'applicant' : 'reviewer'), rememberMe);
 
     return {
       access_token: fbRes.idToken,
@@ -592,6 +682,7 @@ export async function loginUser(
   };
 
   let res: TokenResponse;
+  let usedBackendJwtFallback = false;
   try {
     // Firebase Auth is the primary cross-device identity source
     res = await loginViaFirebase();
@@ -622,6 +713,7 @@ export async function loginUser(
           'Access denied: Officer/Reviewer accounts must sign in using the Reviewer portal role.'
         );
       }
+      usedBackendJwtFallback = true;
     } catch (innerErr: any) {
       if (String(innerErr?.message || '').startsWith('Access denied:')) {
         throw innerErr;
@@ -630,15 +722,25 @@ export async function loginUser(
     }
   }
 
+  if (usedBackendJwtFallback) {
+    // Clear any stale Firebase Auth session in IndexedDB so refresh does not hijack the backend JWT session
+    await signOutFirebase().catch(() => {});
+  }
   if (res?.access_token) {
     setAuthToken(res.access_token, rememberMe);
   }
   if (res?.user) {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(res.user));
+    setStoredAuthUser(res.user);
+    setStoredPortalRole(portalRole || (isApplicantRole(res.user.role) ? 'applicant' : 'reviewer'), rememberMe);
+    if (!usedBackendJwtFallback) {
+      await Promise.race([
+        Promise.allSettled([
+          syncUserProfileToFirestore(res.user).catch((e) => console.warn('[Firestore] Sync warning:', e)),
+          syncUserProfileToRtdb(res.user.id, res.user).catch(() => {})
+        ]),
+        new Promise<void>((resolve) => setTimeout(resolve, 1500))
+      ]);
     }
-    syncUserProfileToFirestore(res.user).catch((e) => console.warn('[Firestore] Sync warning:', e));
-    syncUserProfileToRtdb(res.user.id, res.user).catch(() => {});
   }
 
   return res;
@@ -699,6 +801,7 @@ export async function registerUser(payload: {
   };
 
   let res: TokenResponse;
+  let usedBackendJwtFallback = false;
   try {
     // Primary cross-device registration via Firebase Auth
     res = await registerViaFirebase();
@@ -715,20 +818,30 @@ export async function registerUser(payload: {
           throw fbErr;
         }
       );
+      usedBackendJwtFallback = true;
     } catch {
       throw fbErr;
     }
   }
 
+  if (usedBackendJwtFallback) {
+    await signOutFirebase().catch(() => {});
+  }
   if (res?.access_token) {
     setAuthToken(res.access_token, true);
   }
   if (res?.user) {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(res.user));
+    setStoredAuthUser(res.user);
+    setStoredPortalRole(isApplicantRole(res.user.role) ? 'applicant' : 'reviewer', true);
+    if (!usedBackendJwtFallback) {
+      await Promise.race([
+        Promise.allSettled([
+          syncUserProfileToFirestore(res.user).catch((e) => console.warn('[Firestore] Sync warning:', e)),
+          syncUserProfileToRtdb(res.user.id, res.user).catch(() => {})
+        ]),
+        new Promise<void>((resolve) => setTimeout(resolve, 1500))
+      ]);
     }
-    syncUserProfileToFirestore(res.user).catch((e) => console.warn('[Firestore] Sync warning:', e));
-    syncUserProfileToRtdb(res.user.id, res.user).catch(() => {});
   }
 
   return res;
@@ -738,68 +851,84 @@ export async function getCurrentUser(): Promise<AuthUser> {
   await waitForAuthInit(3500).catch(() => null);
 
   const token = getAuthToken();
-  const fbCurrent = firebaseAuth?.currentUser || null;
+  const tokenIsLocalJwt = isLocalJwtToken(token);
+  const fbCurrent = tokenIsLocalJwt ? null : firebaseAuth?.currentUser || null;
   if (!token && !fbCurrent) {
     throw new Error('No active authenticated session found.');
   }
 
+  const storedPortalRole = getStoredPortalRole();
+
+  const applyApplicantSessionGuard = (user: AuthUser): AuthUser => {
+    const cached = getStoredAuthUser();
+    const sameCachedApplicant =
+      cached &&
+      isApplicantRole(cached.role) &&
+      (cached.id === user.id ||
+        (cached.email && user.email && cached.email.toLowerCase() === user.email.toLowerCase()));
+    if (storedPortalRole === 'applicant' && (sameCachedApplicant || !cached)) {
+      if (!isApplicantRole(user.role)) {
+        return {
+          ...user,
+          role: 'Applicant',
+          department: cached?.department || 'Applicant Self-Service Portal'
+        };
+      }
+    }
+    return user;
+  };
+
   const resolveFromFirebaseOrCache = async (): Promise<AuthUser> => {
-    const fbUser = firebaseAuth?.currentUser;
+    const fbUser = tokenIsLocalJwt ? null : firebaseAuth?.currentUser;
     if (fbUser) {
       const freshToken = await fbUser.getIdToken().catch(() => null);
       if (freshToken) {
         setAuthToken(freshToken, Boolean(typeof window !== 'undefined' && localStorage.getItem('trustx_token')));
       }
-      const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem(AUTH_USER_STORAGE_KEY) : null;
-      let cachedProfile: Partial<AuthUser> = {};
-      if (cachedRaw) {
-        try {
-          cachedProfile = JSON.parse(cachedRaw);
-        } catch {
-          cachedProfile = {};
-        }
-      }
+      const cachedProfile: Partial<AuthUser> = getStoredAuthUser() || {};
+      const preferredRole =
+        storedPortalRole === 'applicant' ? 'Applicant' : cachedProfile.role;
+
       const { profile: firestoreProfile } = await ensureUserProfileDocument(fbUser, {
         full_name: cachedProfile.full_name,
-        role: cachedProfile.role,
+        role: preferredRole,
         badge_id: cachedProfile.badge_id,
         department: cachedProfile.department
       }).catch(() => ({ profile: null }));
 
-      const merged = buildAuthUserFromFirebase(
-        fbUser.uid,
-        fbUser.email || firestoreProfile?.email || cachedProfile.email || '',
-        firestoreProfile?.full_name || fbUser.displayName,
-        {
-          ...cachedProfile,
-          role: firestoreProfile?.role || cachedProfile.role,
-          badge_id: firestoreProfile?.badge_id || cachedProfile.badge_id,
-          department: firestoreProfile?.department || cachedProfile.department
-        }
+      const merged = applyApplicantSessionGuard(
+        buildAuthUserFromFirebase(
+          fbUser.uid,
+          fbUser.email || firestoreProfile?.email || cachedProfile.email || '',
+          firestoreProfile?.full_name || fbUser.displayName,
+          {
+            ...cachedProfile,
+            role: firestoreProfile?.role || preferredRole,
+            badge_id: firestoreProfile?.badge_id || cachedProfile.badge_id,
+            department: firestoreProfile?.department || cachedProfile.department
+          }
+        )
       );
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(merged));
-      }
+      setStoredAuthUser(merged);
       return merged;
     }
 
     if (typeof window !== 'undefined' && token) {
-      const stored = localStorage.getItem(AUTH_USER_STORAGE_KEY);
+      const stored = getStoredAuthUser();
       if (stored) {
-        try {
-          return JSON.parse(stored);
-        } catch {
-          // Corrupted profile cache
-        }
+        return applyApplicantSessionGuard(stored);
       }
     }
     throw new Error('Session expired or invalid. Please sign in again.');
   };
 
   try {
-    return await requestJson<AuthUser>('/auth/me', { headers: getAuthHeaders() }, resolveFromFirebaseOrCache);
+    const me = await requestJson<AuthUser>('/auth/me', { headers: getAuthHeaders() }, resolveFromFirebaseOrCache);
+    const guarded = applyApplicantSessionGuard(me);
+    setStoredAuthUser(guarded);
+    return guarded;
   } catch (err) {
-    if (firebaseAuth?.currentUser) {
+    if (!tokenIsLocalJwt && firebaseAuth?.currentUser) {
       return await resolveFromFirebaseOrCache();
     }
     setAuthToken(null);
@@ -829,33 +958,33 @@ export async function requestPasswordReset(email: string): Promise<ForgotPasswor
   if (!cleanEmail) {
     throw new Error('Please enter your registered email address.');
   }
-  return requestJson<ForgotPasswordResponse>(
+  const backendPromise = requestJson<ForgotPasswordResponse>(
     '/auth/forgot-password',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: cleanEmail })
     },
-    async () => {
-      const fbRes = await sendFirebaseResetEmail(cleanEmail);
-      if (!fbRes.success) {
-        // Avoid exposing whether an email exists if user-not-found
-        if (fbRes.code === 'auth/user-not-found') {
-          return {
-            message: 'If an account is registered for this email, a password reset link has been sent.',
-            reset_token: '',
-            delivery_method: 'Firebase Authentication Email'
-          };
-        }
-        throw new Error(formatFirebaseAuthError(fbRes.code, fbRes.error));
-      }
+    async () => ({
+      message: 'If an account is registered for this email, password reset instructions have been initiated.',
+      reset_token: '',
+      delivery_method: 'firebase_auth'
+    })
+  );
+
+  // Trigger Firebase reset link in parallel when Firebase Auth is configured and SMTP is not handling email delivery
+  const res = await backendPromise;
+  if (firebaseAuth && !res.reset_token && res.delivery_method !== 'smtp_email') {
+    const fbRes = await sendFirebaseResetEmail(cleanEmail).catch(() => ({ success: false, code: '' }));
+    if (fbRes.success) {
       return {
         message: 'If an account is registered for this email, a password reset link has been sent via Firebase Authentication.',
         reset_token: '',
         delivery_method: 'Firebase Authentication Email'
       };
     }
-  );
+  }
+  return res;
 }
 
 export async function confirmPasswordReset(payload: {
@@ -1992,10 +2121,70 @@ export async function submitOfficerVerificationDecision(
   return res;
 }
 
-export async function verifyPublicToken(tokenOrTid: string): Promise<PublicTokenVerificationResult> {
+export async function revokeOfficerVerification(
+  applicationId: string,
+  payload: { reason: string; internal_reviewer_notes?: string }
+): Promise<OfficerVerificationRecord> {
+  const res = await requestJson<OfficerVerificationRecord>(
+    `/officer/verifications/${encodeURIComponent(applicationId)}/revoke`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders()
+      },
+      body: JSON.stringify(payload)
+    },
+    () => {
+      throw new Error('Live TrustX AI backend is required to revoke an issued certificate.');
+    }
+  );
+  if (res?.application_id) {
+    syncVerificationToFirestore(res, res.applicant_uid).catch(() => {});
+    if (res.token_id) {
+      syncPublicVerificationToFirestore(res).catch(() => {});
+    }
+  }
+  return res;
+}
+
+export async function downloadOfficerCertificatePdf(applicationId: string): Promise<Blob> {
+  const base = getApiBase();
+  const headers = new Headers(getAuthHeaders());
+  if (firebaseAuth?.currentUser) {
+    const fresh = await firebaseAuth.currentUser.getIdToken().catch(() => null);
+    if (fresh) {
+      headers.set('Authorization', `Bearer ${fresh}`);
+    }
+  }
+  const appCheckTok = await getAppCheckTokenSafe().catch(() => null);
+  if (appCheckTok?.ok && appCheckTok.token) {
+    headers.set('X-Firebase-AppCheck', appCheckTok.token);
+  }
+  const res = await fetch(`${base}/officer/verifications/${encodeURIComponent(applicationId)}/certificate/pdf`, {
+    method: 'GET',
+    headers
+  });
+  if (!res.ok) {
+    let errText = `Unable to download certificate (HTTP ${res.status})`;
+    try {
+      const json = await res.json();
+      if (json?.detail) errText = json.detail;
+    } catch {}
+    throw new Error(errText);
+  }
+  return await res.blob();
+}
+
+export async function verifyPublicToken(
+  tokenOrTid: string,
+  certId?: string
+): Promise<PublicTokenVerificationResult> {
   const clean = tokenOrTid.trim();
+  const cleanCertId = certId?.trim();
+  const qs = cleanCertId ? `?id=${encodeURIComponent(cleanCertId)}` : '';
   return requestJson<PublicTokenVerificationResult>(
-    `/verify/token/${encodeURIComponent(clean)}`,
+    `/verify/token/${encodeURIComponent(clean)}${qs}`,
     {},
     async () => {
       const fsData = await lookupPublicVerificationInFirestore(clean);
@@ -2007,6 +2196,16 @@ export async function verifyPublicToken(tokenOrTid: string): Promise<PublicToken
           scope: 'No verification record found for the provided token or TrustX ID.',
           disclaimer:
             'Verification Scope Disclaimer: Real-time backend verification is currently offline; only published public verification snapshots were checked.'
+        };
+      }
+      if (cleanCertId && fsData.certificate_id && cleanCertId !== fsData.certificate_id) {
+        return {
+          valid: false,
+          status: 'Invalid',
+          issuer: 'TrustX AI – Digital Identity Verification Authority',
+          scope: 'Certificate identifier does not match the verification token.',
+          disclaimer:
+            'Verification Scope Disclaimer: Certificate parameter mismatch detected.'
         };
       }
       const isValid = fsData.status === 'Verified' && !fsData.revoked;
@@ -2038,5 +2237,38 @@ export async function fetchMyEmails(limit: number = 25): Promise<{
     `/notifications/emails?limit=${limit}`,
     { headers: getAuthHeaders() },
     () => ({ emails: [], count: 0, smtp_configured: false })
+  );
+}
+
+export async function fetchOfficerEmails(limit: number = 50): Promise<{
+  emails: EmailOutboxItem[];
+  count: number;
+  smtp_configured: boolean;
+}> {
+  return requestJson<{ emails: EmailOutboxItem[]; count: number; smtp_configured: boolean }>(
+    `/officer/emails?limit=${limit}`,
+    { headers: getAuthHeaders() },
+    () => ({ emails: [], count: 0, smtp_configured: false })
+  );
+}
+
+export async function retryOfficerEmails(emailId?: string): Promise<{
+  smtp_configured: boolean;
+  attempted: number;
+  sent: number;
+  failed: number;
+  pending_remaining: number;
+  message: string;
+}> {
+  const qs = emailId ? `?email_id=${encodeURIComponent(emailId)}` : '';
+  return requestJson(
+    `/officer/emails/retry${qs}`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders()
+    },
+    () => {
+      throw new Error('Live TrustX AI backend is required to retry email delivery.');
+    }
   );
 }

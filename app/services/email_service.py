@@ -131,6 +131,8 @@ class EmailService:
         issue_date: Optional[str] = None,
         instructions: Optional[str] = None,
         extra_details: Optional[Dict[str, str]] = None,
+        custom_title: Optional[str] = None,
+        custom_subject: Optional[str] = None,
     ) -> Dict[str, str]:
         meta = EMAIL_EVENTS.get(event_type, EMAIL_EVENTS["verification_submitted"])
         safe_name = html.escape(applicant_name or "Applicant")
@@ -139,10 +141,12 @@ class EmailService:
         safe_status = html.escape(verification_status or meta["default_status"])
         safe_date = html.escape(issue_date or time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
         safe_instructions = html.escape(instructions or meta["instructions"])
-        safe_title = html.escape(meta["title"])
+        title_str = custom_title or meta["title"]
+        subject_str = custom_subject or meta["subject"]
+        safe_title = html.escape(title_str)
         accent = meta["accent"]
-        portal_url = html.escape(settings.PUBLIC_APP_URL)
-        support_email = html.escape(settings.SUPPORT_CONTACT_EMAIL)
+        portal_url = html.escape(settings.get_public_app_url())
+        support_email = html.escape(settings.get_smtp_config()["support_email"])
 
         extra_rows_html = ""
         extra_text_lines = []
@@ -164,26 +168,31 @@ class EmailService:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{html.escape(meta['subject'])}</title>
+  <title>{html.escape(subject_str)}</title>
+  <style>
+    @media only screen and (max-width: 640px) {{
+      .tx-email-outer {{ padding: 14px 8px !important; }}
+      .tx-email-pad {{ padding: 18px 16px !important; }}
+      .tx-email-hdr-badge {{ display: block !important; margin-top: 10px !important; text-align: left !important; }}
+      .tx-email-col {{ display: block !important; width: 100% !important; box-sizing: border-box !important; }}
+    }}
+  </style>
 </head>
 <body style="margin:0;padding:0;background-color:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F1F5F9;padding:28px 12px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="tx-email-outer" style="background-color:#F1F5F9;padding:28px 12px;">
     <tr>
       <td align="center">
         <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%;background-color:#FFFFFF;border:1px solid #CBD5E1;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,0.08);">
           <!-- Official Letterhead Header -->
           <tr>
-            <td style="background:linear-gradient(135deg,#0F172A 0%,#312E81 55%,#0E7490 100%);padding:24px 28px;color:#FFFFFF;">
+            <td class="tx-email-pad" style="background-color:#0F172A;background-image:linear-gradient(135deg,#0F172A 0%,#312E81 55%,#0E7490 100%);padding:24px 28px;color:#FFFFFF;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td style="vertical-align:middle;">
                     <table role="presentation" cellspacing="0" cellpadding="0">
                       <tr>
-                        <td style="width:42px;height:42px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.28);border-radius:10px;text-align:center;vertical-align:middle;">
-                          <svg width="26" height="26" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M32 6 L54 15 V33 C54 46 44.5 55 32 59 C19.5 55 10 46 10 33 V15 L32 6 Z" fill="#38BDF8" fill-opacity="0.25" stroke="#38BDF8" stroke-width="3"/>
-                            <path d="M23 32 L29 38 L42 25" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-                          </svg>
+                        <td style="width:42px;height:42px;background-color:#1E293B;background:rgba(255,255,255,0.14);border:1px solid #38BDF8;border-radius:10px;text-align:center;vertical-align:middle;font-family:Arial,sans-serif;font-weight:900;font-size:15px;color:#38BDF8;letter-spacing:-0.5px;">
+                          TX
                         </td>
                         <td style="padding-left:12px;">
                           <div style="font-size:20px;font-weight:800;letter-spacing:-0.4px;color:#FFFFFF;">TrustX <span style="color:#38BDF8;">AI</span></div>
@@ -192,8 +201,8 @@ class EmailService:
                       </tr>
                     </table>
                   </td>
-                  <td align="right" style="vertical-align:middle;">
-                    <span style="display:inline-block;padding:5px 11px;border-radius:999px;background-color:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.3);font-size:11px;font-weight:700;color:#FFFFFF;letter-spacing:0.4px;">
+                  <td align="right" class="tx-email-hdr-badge" style="vertical-align:middle;">
+                    <span style="display:inline-block;padding:5px 11px;border-radius:999px;background-color:#312E81;border:1px solid #93C5FD;font-size:11px;font-weight:700;color:#FFFFFF;letter-spacing:0.4px;">
                       OFFICIAL NOTICE
                     </span>
                   </td>
@@ -202,12 +211,12 @@ class EmailService:
             </td>
           </tr>
           <tr>
-            <td style="height:4px;background:linear-gradient(90deg,#7C3AED 0%,#3B82F6 50%,#06B6D4 100%);"></td>
+            <td style="height:4px;background-color:#6366F1;background-image:linear-gradient(90deg,#7C3AED 0%,#3B82F6 50%,#06B6D4 100%);"></td>
           </tr>
 
           <!-- Document Title & Salutation -->
           <tr>
-            <td style="padding:28px 28px 18px 28px;">
+            <td class="tx-email-pad" style="padding:28px 28px 18px 28px;">
               <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.8px;color:#6366F1;font-weight:700;margin-bottom:6px;">
                 Official Verification Communication
               </div>
@@ -249,7 +258,7 @@ class EmailService:
               </table>
 
               <div style="margin-top:22px;text-align:center;">
-                <a href="{portal_url}" style="display:inline-block;padding:11px 22px;background:linear-gradient(135deg,#6366F1,#7C3AED);color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;border-radius:10px;">
+                <a href="{portal_url}" style="display:inline-block;padding:11px 22px;background-color:#6366F1;background-image:linear-gradient(135deg,#6366F1,#7C3AED);color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;border-radius:10px;">
                   Open TrustX AI Applicant Portal
                 </a>
               </div>
@@ -258,7 +267,7 @@ class EmailService:
 
           <!-- Official Footer & Support Contact -->
           <tr>
-            <td style="background-color:#F8FAFC;border-top:1px solid #E2E8F0;padding:18px 28px;">
+            <td class="tx-email-pad" style="background-color:#F8FAFC;border-top:1px solid #E2E8F0;padding:18px 28px;">
               <div style="font-size:12px;font-weight:700;color:#0F172A;">
                 TrustX AI – Digital Trust. Safer Tomorrow.
               </div>
@@ -279,7 +288,7 @@ class EmailService:
         text_body = "\n".join(
             [
                 "TrustX AI – Digital Trust. Safer Tomorrow.",
-                f"=== {meta['title']} ===",
+                f"=== {title_str} ===",
                 "",
                 f"Dear {applicant_name or 'Applicant'},",
                 "",
@@ -293,12 +302,12 @@ class EmailService:
                 *extra_text_lines,
                 "",
                 "Confidentiality & Document-Authenticity Notice: Verify certificates exclusively at TrustX AI.",
-                f"Portal: {settings.PUBLIC_APP_URL}",
-                f"Support Contact: {settings.SUPPORT_CONTACT_EMAIL}",
+                f"Portal: {settings.get_public_app_url()}",
+                f"Support Contact: {settings.get_smtp_config()['support_email']}",
             ]
         )
         return {
-            "subject": meta["subject"],
+            "subject": subject_str,
             "html": html_body,
             "text": text_body,
         }
@@ -311,7 +320,8 @@ class EmailService:
         html_body: str,
         text_body: str,
     ) -> tuple[str, str, Optional[str]]:
-        if not settings.is_smtp_configured() or not recipient_email:
+        smtp_cfg = settings.get_smtp_config()
+        if not smtp_cfg["host"] or not recipient_email:
             return (
                 "delivery_pending",
                 "Delivery pending: SMTP_HOST not configured; email preserved in local audit outbox.",
@@ -320,20 +330,26 @@ class EmailService:
         try:
             msg = MIMEMultipart("alternative")
             msg["Subject"] = subject
-            msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_FROM_EMAIL}>"
+            msg["From"] = f"{smtp_cfg['from_name']} <{smtp_cfg['from_email']}>"
             msg["To"] = recipient_email
             msg.attach(MIMEText(text_body, "plain", "utf-8"))
             msg.attach(MIMEText(html_body, "html", "utf-8"))
 
-            with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
-                if settings.SMTP_USE_TLS:
-                    server.starttls()
-                if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-                    server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-                server.sendmail(settings.SMTP_FROM_EMAIL, [recipient_email], msg.as_string())
+            if smtp_cfg["port"] == 465:
+                with smtplib.SMTP_SSL(smtp_cfg["host"], smtp_cfg["port"], timeout=10) as server:
+                    if smtp_cfg["username"] and smtp_cfg["password"]:
+                        server.login(smtp_cfg["username"], smtp_cfg["password"])
+                    server.sendmail(smtp_cfg["from_email"], [recipient_email], msg.as_string())
+            else:
+                with smtplib.SMTP(smtp_cfg["host"], smtp_cfg["port"], timeout=10) as server:
+                    if smtp_cfg["use_tls"]:
+                        server.starttls()
+                    if smtp_cfg["username"] and smtp_cfg["password"]:
+                        server.login(smtp_cfg["username"], smtp_cfg["password"])
+                    server.sendmail(smtp_cfg["from_email"], [recipient_email], msg.as_string())
             return (
                 "sent",
-                f"Delivered via SMTP ({settings.SMTP_HOST}:{settings.SMTP_PORT}).",
+                f"Delivered via SMTP ({smtp_cfg['host']}:{smtp_cfg['port']}).",
                 None,
             )
         except Exception as exc:
@@ -343,6 +359,37 @@ class EmailService:
                 f"SMTP delivery failed: {err_msg}",
                 err_msg,
             )
+
+    def send_password_reset_email(
+        self,
+        *,
+        recipient_email: str,
+        reset_token: str,
+        applicant_name: str = "Account Holder",
+    ) -> tuple[str, str, Optional[str]]:
+        """Dispatch a password reset token via SMTP using the official TrustX AI letterhead without storing credentials in outbox."""
+        rendered = self.render_letterhead_html(
+            event_type="account_registration",
+            applicant_name=applicant_name,
+            recipient_email=recipient_email,
+            tid="Account Security",
+            application_id="PASSWORD-RESET",
+            verification_status="Password Reset Requested",
+            instructions=(
+                "A password recovery request was initiated for your TrustX AI account. "
+                "Use the 15-minute single-use security token below on the TrustX AI Passcode Reset screen. "
+                "If you did not request this reset, you can safely ignore this message."
+            ),
+            extra_details={"Reset Token (15m expiry)": reset_token},
+            custom_title="TrustX AI Account Password Recovery",
+            custom_subject="TrustX AI – Security Passcode Recovery Request",
+        )
+        return self._attempt_smtp_send(
+            recipient_email=recipient_email,
+            subject=rendered["subject"],
+            html_body=rendered["html"],
+            text_body=rendered["text"],
+        )
 
     def send_event_email(
         self,

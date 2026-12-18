@@ -13,7 +13,8 @@ import {
   Sparkles,
   Lock,
   Layers,
-  History
+  History,
+  Mail
 } from 'lucide-react';
 import { TrustXLogo } from '../ui/TrustXLogo';
 
@@ -24,6 +25,7 @@ export type NavTab =
   | 'media-history'
   | 'intake'
   | 'cases'
+  | 'emails'
   | 'ai-engine'
   | 'audit'
   | 'reports'
@@ -90,6 +92,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       id: 'ai-engine',
       label: 'AI Engine',
       icon: <Cpu className="w-5 h-5" />
+    },
+    {
+      id: 'emails',
+      label: 'Official Emails',
+      icon: <Mail className="w-5 h-5" />
     },
     {
       id: 'audit',

@@ -169,12 +169,29 @@ def require_authenticated_applicant(
     return user
 
 
+def _demo_auth_enabled() -> bool:
+    return settings.APP_ENV == "academic_demo" and bool(settings.ALLOW_DEMO_AUTH)
+
+
+def _get_demo_officer_user() -> Dict[str, Any]:
+    demo_user = user_store.get_by_email("officer.chen@trustx.ai")
+    if demo_user:
+        return demo_user
+    return {
+        "id": "USR-ACHEN-9921",
+        "email": "officer.chen@trustx.ai",
+        "full_name": "Dr. Aria Chen",
+        "role": "Senior Trust Officer",
+    }
+
+
 def require_authenticated_user_or_demo(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
 ) -> Dict[str, Any]:
     """
     Accept any valid authenticated user (Applicant or Officer) for owner-scoped
     analysis endpoints, rejecting invalid tokens with 401.
+    Demo bypass requires both APP_ENV == 'academic_demo' and ALLOW_DEMO_AUTH=true.
     """
     if credentials and credentials.credentials:
         user = _resolve_bearer_user(credentials.credentials)
@@ -186,17 +203,8 @@ def require_authenticated_user_or_demo(
             )
         return user
 
-    from app.core.config import settings
-    if settings.APP_ENV == "academic_demo":
-        demo_user = user_store.get_by_email("officer.chen@trustx.ai")
-        if demo_user:
-            return demo_user
-        return {
-            "id": "USR-ACHEN-9921",
-            "email": "officer.chen@trustx.ai",
-            "full_name": "Dr. Aria Chen",
-            "role": "Senior Trust Officer"
-        }
+    if _demo_auth_enabled():
+        return _get_demo_officer_user()
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -257,17 +265,8 @@ def require_authenticated_officer(
             )
         return user
 
-    from app.core.config import settings
-    if settings.APP_ENV == "academic_demo":
-        demo_user = user_store.get_by_email("officer.chen@trustx.ai")
-        if demo_user:
-            return demo_user
-        return {
-            "id": "USR-ACHEN-9921",
-            "email": "officer.chen@trustx.ai",
-            "full_name": "Dr. Aria Chen",
-            "role": "Senior Trust Officer"
-        }
+    if _demo_auth_enabled():
+        return _get_demo_officer_user()
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -282,18 +281,11 @@ def require_admin_role(
     Enforces that caller holds administrative privileges to modify system configuration.
     """
     if credentials and credentials.credentials:
-        payload = user_store.decode_token(credentials.credentials)
-        if not payload:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Session has expired or token is invalid. Please sign in again.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        user = user_store.get_by_id(payload.get("sub"))
+        user = _resolve_bearer_user(credentials.credentials)
         if not user or not user.get("is_active", True):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="User account is deactivated or not found.",
+                detail="Session has expired or token is invalid, or account is deactivated. Please sign in again.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
         role = (user.get("role") or "").lower()
@@ -305,17 +297,8 @@ def require_admin_role(
             )
         return user
 
-    from app.core.config import settings
-    if settings.APP_ENV == "academic_demo":
-        demo_user = user_store.get_by_email("officer.chen@trustx.ai")
-        if demo_user:
-            return demo_user
-        return {
-            "id": "USR-ACHEN-9921",
-            "email": "officer.chen@trustx.ai",
-            "full_name": "Dr. Aria Chen",
-            "role": "Senior Trust Officer"
-        }
+    if _demo_auth_enabled():
+        return _get_demo_officer_user()
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

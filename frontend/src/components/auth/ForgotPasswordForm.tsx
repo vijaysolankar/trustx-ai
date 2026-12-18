@@ -48,7 +48,7 @@ export const ForgotPasswordForm: React.FC<ForgotPasswordFormProps> = ({
           Password Recovery
         </h2>
         <p className="text-xs sm:text-sm text-[var(--tx-muted)] mt-1">
-          Initiate secure, cryptographically hashed passcode reset for your officer account.
+          Initiate secure, cryptographically hashed passcode reset for your TrustX AI account.
         </p>
       </div>
 
@@ -107,14 +107,14 @@ export const ForgotPasswordForm: React.FC<ForgotPasswordFormProps> = ({
             className="w-full py-2.5 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Return to Officer Sign In</span>
+            <span>Return to Sign In</span>
           </button>
         </motion.div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-[var(--tx-text)] mb-1.5" htmlFor="recovery-email">
-              Registered Officer Email
+              Registered Account Email
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />

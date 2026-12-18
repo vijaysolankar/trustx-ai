@@ -3,9 +3,10 @@ TrustX AI - Application Configuration
 Academic B.Tech Final Year Project Prototype
 """
 
+import math
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 # Base Directory Resolution
@@ -50,6 +51,15 @@ _ENV_SAFE_KEYS = {
     "MAX_DOCUMENT_BYTES",
     "MAX_VIDEO_BYTES",
     "MAX_OCR_PDF_PAGES",
+    "PUBLIC_APP_URL",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_USERNAME",
+    "SMTP_PASSWORD",
+    "SMTP_FROM_EMAIL",
+    "SMTP_FROM_NAME",
+    "SMTP_USE_TLS",
+    "SUPPORT_CONTACT_EMAIL",
 }
 if _ENV_PATH.exists():
     try:
@@ -76,14 +86,42 @@ _PLACEHOLDER_KEY_MARKERS = (
     "<gemini_api_key>",
 )
 
+_INSECURE_DEFAULT_SECRETS = (
+    "academic-trustx-prototype-secret-key-2026",
+    "academic-salt-trustx-demo",
+    "trustx-academic-secret-key-change-in-production-2026",
+    "trustx-salt-academic-demo-only",
+    "replace-with-random",
+)
+
+
+def _default_secret_key() -> str:
+    env_val = os.getenv("SECRET_KEY")
+    if env_val is not None:
+        return env_val
+    if os.getenv("APP_ENV", "production") == "production":
+        return ""
+    return "academic-trustx-prototype-secret-key-2026"
+
+
+def _default_hash_salt() -> str:
+    env_val = os.getenv("HASH_SALT")
+    if env_val is not None:
+        return env_val
+    if os.getenv("APP_ENV", "production") == "production":
+        return ""
+    return "academic-salt-trustx-demo"
+
+
 class Settings(BaseModel):
     BASE_DIR: Path = BASE_DIR
 
     # Application Info
     APP_NAME: str = os.getenv("APP_NAME", "TrustX AI")
     APP_VERSION: str = os.getenv("APP_VERSION", "1.0.0")
-    APP_ENV: str = os.getenv("APP_ENV", "academic_demo")
-    DEBUG: bool = os.getenv("DEBUG", "true").lower() == "true"
+    APP_ENV: str = Field(default_factory=lambda: os.getenv("APP_ENV", "production"))
+    DEBUG: bool = Field(default_factory=lambda: os.getenv("DEBUG", "false").lower() == "true")
+    ALLOW_DEMO_AUTH: bool = Field(default_factory=lambda: os.getenv("ALLOW_DEMO_AUTH", "false").lower() == "true")
     
     # Server Binding & CORS
     HOST: str = os.getenv("HOST", "0.0.0.0")
@@ -111,8 +149,8 @@ class Settings(BaseModel):
     
     # Security & Hashing
     # Note: In production GCP deployments, this is injected from Google Cloud Secret Manager
-    SECRET_KEY: str = Field(default=os.getenv("SECRET_KEY", "academic-trustx-prototype-secret-key-2026"), repr=False)
-    HASH_SALT: str = Field(default=os.getenv("HASH_SALT", "academic-salt-trustx-demo"), repr=False)
+    SECRET_KEY: str = Field(default_factory=_default_secret_key, repr=False)
+    HASH_SALT: str = Field(default_factory=_default_hash_salt, repr=False)
     
     # Storage Paths
     DATA_DIR: Path = BASE_DIR / os.getenv("DATA_DIR", "data")
@@ -121,10 +159,10 @@ class Settings(BaseModel):
     SYNTHETIC_DIR: Path = BASE_DIR / os.getenv("SYNTHETIC_DIR", "data/synthetic_samples")
     
     # Multi-Modal Trust Weights (Sum must equal 1.0)
-    WEIGHT_DOCUMENT_FORENSICS: float = float(os.getenv("WEIGHT_DOCUMENT_FORENSICS", "0.35"))
-    WEIGHT_BIOMETRIC_LIVENESS: float = float(os.getenv("WEIGHT_BIOMETRIC_LIVENESS", "0.30"))
-    WEIGHT_METADATA_INTEGRITY: float = float(os.getenv("WEIGHT_METADATA_INTEGRITY", "0.15"))
-    WEIGHT_CONTEXTUAL_BEHAVIOR: float = float(os.getenv("WEIGHT_CONTEXTUAL_BEHAVIOR", "0.20"))
+    WEIGHT_DOCUMENT_FORENSICS: float = Field(default_factory=lambda: float(os.getenv("WEIGHT_DOCUMENT_FORENSICS", "0.35")))
+    WEIGHT_BIOMETRIC_LIVENESS: float = Field(default_factory=lambda: float(os.getenv("WEIGHT_BIOMETRIC_LIVENESS", "0.30")))
+    WEIGHT_METADATA_INTEGRITY: float = Field(default_factory=lambda: float(os.getenv("WEIGHT_METADATA_INTEGRITY", "0.15")))
+    WEIGHT_CONTEXTUAL_BEHAVIOR: float = Field(default_factory=lambda: float(os.getenv("WEIGHT_CONTEXTUAL_BEHAVIOR", "0.20")))
     
     # Academic & Ethical Risk Thresholds
     # In accordance with IEEE and EU AI Act guidelines for identity risk assessment:
@@ -177,9 +215,36 @@ class Settings(BaseModel):
     SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
     SUPPORT_CONTACT_EMAIL: str = os.getenv("SUPPORT_CONTACT_EMAIL", "vijaysolankar.ce@gmail.com")
 
+    def get_public_app_url(self) -> str:
+        """Resolve public frontend URL from runtime environment or settings."""
+        return (os.getenv("PUBLIC_APP_URL") or self.PUBLIC_APP_URL or "https://trustx-ai.web.app").strip().rstrip("/")
+
+    def get_smtp_config(self) -> dict:
+        """Resolve current SMTP configuration dynamically from environment or settings."""
+        host = (os.getenv("SMTP_HOST") or self.SMTP_HOST or "").strip()
+        port_raw = os.getenv("SMTP_PORT")
+        port = int(port_raw) if (port_raw and port_raw.isdigit()) else int(self.SMTP_PORT or 587)
+        username = (os.getenv("SMTP_USERNAME") or self.SMTP_USERNAME or "").strip() or None
+        password = (os.getenv("SMTP_PASSWORD") or self.SMTP_PASSWORD or "").strip() or None
+        from_email = (os.getenv("SMTP_FROM_EMAIL") or self.SMTP_FROM_EMAIL or "noreply@trustx-ai.org").strip()
+        from_name = (os.getenv("SMTP_FROM_NAME") or self.SMTP_FROM_NAME or "TrustX AI Verification Authority").strip()
+        use_tls_raw = os.getenv("SMTP_USE_TLS")
+        use_tls = (use_tls_raw.lower() == "true") if use_tls_raw is not None else bool(self.SMTP_USE_TLS)
+        support_email = (os.getenv("SUPPORT_CONTACT_EMAIL") or self.SUPPORT_CONTACT_EMAIL or "vijaysolankar.ce@gmail.com").strip()
+        return {
+            "host": host,
+            "port": port,
+            "username": username,
+            "password": password,
+            "from_email": from_email,
+            "from_name": from_name,
+            "use_tls": use_tls,
+            "support_email": support_email,
+        }
+
     def is_smtp_configured(self) -> bool:
         """Check whether an SMTP server is configured for outbound transactional emails."""
-        return bool((os.getenv("SMTP_HOST") or self.SMTP_HOST or "").strip())
+        return bool(self.get_smtp_config()["host"])
 
     def is_digilocker_configured(self) -> bool:
         """Check if production/sandbox DigiLocker API credentials are configured."""
@@ -208,8 +273,53 @@ class Settings(BaseModel):
             return "settings:GEMINI_API_KEY"
         return "missing"
 
-    def validate_startup_config(self) -> dict:
+    def model_post_init(self, __context: Any) -> None:
+        self.validate_security_and_weights()
+
+    @staticmethod
+    def validate_weights_sum(
+        document_forensics: float,
+        biometric_liveness: float,
+        metadata_integrity: float,
+        contextual_behavior: float,
+    ) -> None:
+        weights = {
+            "document_forensics": document_forensics,
+            "biometric_liveness": biometric_liveness,
+            "metadata_integrity": metadata_integrity,
+            "contextual_behavior": contextual_behavior,
+        }
+        for name, val in weights.items():
+            if not math.isfinite(val) or val < 0.0 or val > 1.0:
+                raise ValueError(f"Fusion weight '{name}' must be between 0.0 and 1.0 (got {val}).")
+        total = sum(weights.values())
+        if abs(total - 1.0) > 0.001:
+            raise ValueError(f"Fusion weights must sum to 1.0 (+/- 0.001); got {total:.6f}.")
+
+    def validate_security_and_weights(self) -> None:
+        if self.APP_ENV == "production":
+            for var_name, val in (("SECRET_KEY", self.SECRET_KEY), ("HASH_SALT", self.HASH_SALT)):
+                cleaned = (val or "").strip()
+                if not cleaned:
+                    raise ValueError(f"{var_name} must be configured in production.")
+                if len(cleaned) < 32:
+                    raise ValueError(f"{var_name} must be at least 32 characters in production.")
+                lowered = cleaned.lower()
+                if any(marker in lowered for marker in _INSECURE_DEFAULT_SECRETS):
+                    raise ValueError(f"{var_name} cannot use or contain default/demo values in production.")
+
+        self.validate_weights_sum(
+            self.WEIGHT_DOCUMENT_FORENSICS,
+            self.WEIGHT_BIOMETRIC_LIVENESS,
+            self.WEIGHT_METADATA_INTEGRITY,
+            self.WEIGHT_CONTEXTUAL_BEHAVIOR,
+        )
+
+    def validate_startup_config(self, raise_on_error: bool = False) -> dict:
         """Validate backend startup configuration without exposing secret values."""
+        if raise_on_error:
+            self.validate_security_and_weights()
+
         key = self.get_gemini_api_key()
         sdk_installed = False
         sdk_version = None
@@ -230,8 +340,10 @@ class Settings(BaseModel):
         if not sdk_installed:
             warnings.append("google-genai SDK is not installed in Python environment.")
 
-        if self.APP_ENV == "production" and "academic" in self.SECRET_KEY.lower():
-            warnings.append("Default academic SECRET_KEY detected in production environment.")
+        try:
+            self.validate_security_and_weights()
+        except ValueError as exc:
+            warnings.append(str(exc))
 
         return {
             "environment": self.APP_ENV,

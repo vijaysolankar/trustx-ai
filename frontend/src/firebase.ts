@@ -913,13 +913,21 @@ export async function syncUserProfileToRtdb(
   }
   try {
     const profileRef = rtdbRef(rtdbInstance, `users/${uid}/profile`);
+    const resolvedRole = String(profile.role || 'Applicant').trim() || 'Applicant';
+    const isApp = resolvedRole.toLowerCase() === 'applicant' || resolvedRole.toLowerCase() === 'user';
     const cleanProfile: Record<string, any> = {
       uid,
       email: String(profile.email || ''),
       full_name: String(profile.full_name || profile.name || 'TrustX User'),
-      role: String(profile.role || 'Senior Trust Officer'),
-      badge_id: String(profile.badge_id || profile.badgeId || ''),
-      department: String(profile.department || 'Digital Trust Forensic Unit'),
+      role: resolvedRole,
+      badge_id: String(
+        profile.badge_id ||
+          profile.badgeId ||
+          (isApp ? `APP-${uid.slice(0, 6).toUpperCase()}` : `TX-${uid.slice(0, 6).toUpperCase()}`)
+      ),
+      department: String(
+        profile.department || (isApp ? 'Applicant Self-Service Portal' : 'Digital Trust Forensic Unit')
+      ),
       updatedAt: rtdbServerTimestamp()
     };
     await rtdbUpdate(profileRef, cleanProfile);

@@ -5,6 +5,7 @@ import { attachEvidence, getCaseIdentityVerification, fetchAuditChain } from '..
 import { RadarChart } from '../ui/RadarChart';
 import { WaterfallChart } from '../ui/WaterfallChart';
 import { TierBadge, StatusBadge, CaseQueueStatusPill, getCaseQueueStatus } from '../ui/StatusBadge';
+import { LiquidTabs, SplitConfirm, MagneticSave, SplitDecisionAction } from '../motion';
 import {
   FileText,
   ScanFace,
@@ -102,8 +103,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
   const [showElaHeatmap, setShowElaHeatmap] = useState(true);
   const [reviewerId, setReviewerId] = useState('OFFICER-DEMO-01');
-  const [reviewerNotes, setReviewerNotes] = useState('');
+  const [reviewerNotes, setReviewerNotes] = useState(() => {
+    try {
+      return localStorage.getItem(`trustx_case_notes_${caseRecord.case_id}`) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [notesSaved, setNotesSaved] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [decisionRecorded, setDecisionRecorded] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
 
   // Supplemental Evidence Attachment State
@@ -123,20 +132,39 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     `DT-${caseRecord.case_id.replace(/^CASE-/, '').slice(0, 4)}-${caseRecord.case_id.replace(/^CASE-/, '').slice(4, 8)}`;
   const queueStatus = getCaseQueueStatus(caseRecord);
 
-  const handleDecisionSubmit = async (decision: ReviewAction) => {
-    if (!reviewerNotes.trim()) {
+  const handleDecisionSubmit = async (decision: ReviewAction, notesOverride?: string) => {
+    const finalNotes = (notesOverride ?? reviewerNotes).trim();
+    if (!finalNotes) {
       setDecisionError('Please enter reviewer adjudication remarks explaining your decision.');
       return;
     }
     setDecisionError(null);
+    setDecisionRecorded(false);
     setIsSubmitting(true);
     try {
-      await onSubmitDecision(caseRecord.case_id, decision, reviewerId, reviewerNotes);
+      await onSubmitDecision(caseRecord.case_id, decision, reviewerId, finalNotes);
+      setDecisionRecorded(true);
     } catch (err: any) {
       setDecisionError(err.message || 'Failed to submit review decision');
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSaveNotesDraft = () => {
+    try {
+      localStorage.setItem(`trustx_case_notes_${caseRecord.case_id}`, reviewerNotes);
+      setNotesSaved(true);
+      setTimeout(() => setNotesSaved(false), 2000);
+    } catch {}
+  };
+
+  const handleSplitDecision = (action: SplitDecisionAction) => {
+    if (action === 'REQUEST_EVIDENCE') {
+      void handleDecisionSubmit('ESCALATED', `[Evidence Requested] ${reviewerNotes.trim()}`);
+      return;
+    }
+    void handleDecisionSubmit(action);
   };
 
   const handleUploadEvidence = async (e: React.FormEvent) => {
@@ -314,32 +342,21 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
         {/* Horizontal Touch-Scrollable Tab Strip */}
         <div className="px-3 sm:px-6 py-2 bg-transparent border-b border-[var(--tx-border)] shrink-0 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-1.5 min-w-max">
-            {(
-              [
-                { id: 'identity', label: 'Identity & Fields' },
-                { id: 'forensics', label: 'Forensics' },
-                { id: 'xai', label: 'XAI Waterfall' },
-                { id: 'review', label: 'Review Station' },
-                { id: 'evidence', label: 'Evidence Upload' },
-                { id: 'audit', label: 'Audit Hash' }
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`py-1.5 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-all border cursor-pointer ${
-                  activeTab === tab.id
-                    ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border-[var(--tx-border)] shadow-sm'
-                    : 'bg-[var(--tx-bg)] text-[var(--tx-text)] border-[var(--tx-border)] hover:bg-[var(--tx-highlight)]'
-                }`}
-                role="tab"
-                aria-selected={activeTab === tab.id}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <LiquidTabs
+            layout="compact"
+            layoutId={`case-tabs-${caseRecord.case_id}`}
+            ariaLabel="Case detail sections"
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            tabs={[
+              { id: 'identity', label: 'Identity & Fields' },
+              { id: 'forensics', label: 'Forensics' },
+              { id: 'xai', label: 'XAI Waterfall' },
+              { id: 'review', label: 'Review Station' },
+              { id: 'evidence', label: 'Evidence Upload' },
+              { id: 'audit', label: 'Audit Hash' },
+            ]}
+          />
         </div>
 
         {/* Scrollable Modal Content */}
@@ -1017,33 +1034,31 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                  <button
-                    onClick={() => handleDecisionSubmit('APPROVED')}
-                    disabled={isSubmitting}
-                    className="py-2.5 rounded-xl tx-btn-primary text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Approve &amp; Certify</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleDecisionSubmit('ESCALATED')}
-                    disabled={isSubmitting}
-                    className="py-2.5 rounded-xl tx-badge-warning text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                  >
-                    <AlertTriangle className="w-4 h-4" />
-                    <span>Escalate Anomaly</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleDecisionSubmit('REJECTED')}
-                    disabled={isSubmitting}
-                    className="py-2.5 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] font-bold text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                  >
-                    <XCircle className="w-4 h-4 text-[var(--tx-cta)]" />
-                    <span>Reject Credential</span>
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 sticky bottom-0 bg-[var(--tx-bg)] py-2 border-t border-[var(--tx-border)]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SplitConfirm
+                      state={isSubmitting ? 'loading' : decisionRecorded ? 'success' : decisionError ? 'error' : 'idle'}
+                      reason={reviewerNotes}
+                      onDecide={handleSplitDecision}
+                      statusText={decisionError || (decisionRecorded ? 'Decision sealed' : undefined)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleDecisionSubmit('REJECTED')}
+                      disabled={isSubmitting}
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    >
+                      <XCircle className="w-4 h-4 text-[var(--tx-cta)]" />
+                      <span>Reject Credential</span>
+                    </button>
+                  </div>
+                  <MagneticSave
+                    state={notesSaved ? 'success' : 'idle'}
+                    onClick={handleSaveNotesDraft}
+                    idleLabel="Save Notes"
+                    savedLabel="Saved"
+                    collectionTag="Case"
+                  />
                 </div>
               </div>
             </div>

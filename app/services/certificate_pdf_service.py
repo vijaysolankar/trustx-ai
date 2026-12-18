@@ -58,7 +58,7 @@ def _build_qr_drawing(verify_url: str, size: int = 96) -> Drawing:
 class CertificatePdfService:
     @staticmethod
     def build_verification_url(cert: CertificateRecord) -> str:
-        base = settings.PUBLIC_APP_URL.rstrip("/")
+        base = settings.get_public_app_url().rstrip("/")
         qs = urlencode({"token": cert.token_id, "id": cert.certificate_id, "tid": cert.tid})
         return f"{base}/verify?{qs}"
 
@@ -257,7 +257,11 @@ class CertificatePdfService:
                 Paragraph("<font color='#059669'><b>VERIFIED (AUTHORIZED APPROVAL)</b></font>", value_style),
             ],
             [
-                Paragraph("VERIFICATION COMPLETION DATE", label_style),
+                Paragraph("VERIFICATION DATE", label_style),
+                Paragraph(html.escape(cert.verified_at or cert.issued_at), value_style),
+            ],
+            [
+                Paragraph("CERTIFICATE ISSUE DATE", label_style),
                 Paragraph(html.escape(cert.issued_at), value_style),
             ],
             [
@@ -274,8 +278,8 @@ class CertificatePdfService:
                     ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#CBD5E1")),
                     ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 7),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
                     ("LEFTPADDING", (0, 0), (-1, -1), 10),
                     ("RIGHTPADDING", (0, 0), (-1, -1), 10),
                 ]
@@ -363,11 +367,12 @@ class CertificatePdfService:
 
         # 6. Footer & Scope Disclaimer
         elements.append(HRFlowable(width="100%", thickness=0.8, color=colors.HexColor("#CBD5E1"), spaceAfter=6))
+        support_email = settings.get_smtp_config()["support_email"]
         elements.append(
             Paragraph(
                 "<b>Authenticity Instructions:</b> Relying parties must independently verify this certificate by scanning "
                 "the embedded QR code or querying the TrustX AI Verification Endpoint using the Certificate ID, TrustX ID (TID), "
-                f"or Token Reference ({cert.token_id}). Support contact: {settings.SUPPORT_CONTACT_EMAIL}.",
+                f"or Token Reference ({html.escape(cert.token_id)}). Support contact: {html.escape(support_email)}.",
                 disclaimer_style,
             )
         )

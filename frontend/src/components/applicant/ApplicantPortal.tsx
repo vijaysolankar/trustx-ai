@@ -43,6 +43,8 @@ import {
 } from '../ui';
 import { ApplicantVerificationWizard } from './ApplicantVerificationWizard';
 import { PublicVerifyView } from './PublicVerifyView';
+import { ShareCredentialCard } from './ShareCredentialCard';
+import { LiquidTabs } from '../motion';
 
 export type ApplicantTab = 'dashboard' | 'apply' | 'certificate' | 'emails' | 'profile';
 
@@ -90,6 +92,7 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
   const [smtpConfigured, setSmtpConfigured] = useState<boolean>(false);
   const [selectedEmail, setSelectedEmail] = useState<EmailOutboxItem | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [downloadingCert, setDownloadingCert] = useState(false);
   const [printingCert, setPrintingCert] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -98,11 +101,16 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const [vList, mailRes] = await Promise.all([
-        fetchMyVerifications().catch(() => []),
-        fetchMyEmails().catch(() => ({ emails: [], count: 0, smtp_configured: false }))
-      ]);
+      const [vRes, mRes] = await Promise.allSettled([fetchMyVerifications(), fetchMyEmails()]);
+      const vList = vRes.status === 'fulfilled' ? vRes.value : [];
+      const mailRes =
+        mRes.status === 'fulfilled' ? mRes.value : { emails: [], count: 0, smtp_configured: false };
+
+      if (vRes.status === 'rejected' && mRes.status === 'rejected') {
+        setLoadError('Unable to reach TrustX AI backend right now. Showing any cached verification snapshots.');
+      }
       if (vList.length > 0) {
         setVerifications(vList);
         setSelectedRecord((prev) =>
@@ -682,7 +690,19 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
                 )}
               </GlassCard>
 
-              <PublicVerifyView initialToken={activeApp?.token_id || activeApp?.tid || ''} />
+              {(activeApp?.token_id || activeApp?.tid) && (
+                <ShareCredentialCard
+                  token={activeApp.token_id || activeApp.tid || ''}
+                  certId={activeApp.certificate_id || undefined}
+                  onNotify={onNotify}
+                />
+              )}
+
+              <PublicVerifyView
+                embedded={true}
+                initialToken={activeApp?.token_id || activeApp?.tid || ''}
+                initialCertId={activeApp?.certificate_id || undefined}
+              />
             </div>
           )}
 
@@ -707,6 +727,19 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
                   <span>Refresh</span>
                 </button>
               </GlassCard>
+
+              {loadError && (
+                <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2" role="alert">
+                  <span>{loadError}</span>
+                  <button
+                    type="button"
+                    onClick={loadData}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--tx-surface)] border border-[var(--tx-border)] text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
 
               {!smtpConfigured && (
                 <div
@@ -750,19 +783,34 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
                           <span className="text-[10px] text-[var(--tx-muted)] font-mono">{mail.sent_at}</span>
                         </div>
                         <div className="text-xs font-bold mt-1.5">{mail.subject}</div>
-                        <div className="text-[10px] text-[var(--tx-muted)] mt-1">
-                          Delivery:{' '}
-                          <span className="font-semibold">
+                        <div className="text-[10px] text-[var(--tx-muted)] mt-1 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-mono font-semibold ${
+                              mail.delivery_status === 'sent'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : mail.delivery_status === 'delivery_failed'
+                                  ? 'bg-red-500/15 text-red-700 dark:text-red-300'
+                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {mail.delivery_status}
+                          </span>
+                          <span>
                             {mail.delivery_status === 'sent'
-                              ? 'Delivered'
+                              ? 'Delivered via SMTP'
                               : mail.delivery_status === 'delivery_failed'
                                 ? 'Delivery Failed'
-                                : 'Delivery Pending (Outbox)'}
+                                : 'Queued in Outbox'}
                           </span>
                           {mail.delivery_attempts && mail.delivery_attempts > 1
                             ? ` • Attempt #${mail.delivery_attempts}`
                             : ''}
                         </div>
+                        {mail.last_error && (
+                          <div className="text-[10px] text-red-600 dark:text-red-300 mt-1 truncate">
+                            {mail.last_error}
+                          </div>
+                        )}
                       </button>
                     ))}
                   </div>
@@ -830,26 +878,24 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(env(safe-area-inset-bottom,0px),0.65rem)] pt-1 md:hidden flex justify-center pointer-events-none">
-        <div className="pointer-events-auto rounded-full px-2 py-1.5 flex items-center justify-between gap-1 glass-panel border border-[var(--glass-border)] shadow-xl max-w-md w-full">
-          {navItems.slice(0, 4).map((item) => {
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 px-1 rounded-full text-[10px] font-bold cursor-pointer ${
-                  isActive ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)]' : 'text-[var(--tx-text)]'
-                }`}
-              >
-                {item.icon}
-                <span className="mt-0.5 truncate max-w-full">
-                  {item.id === 'dashboard' ? 'Home' : item.id === 'apply' ? 'Verify' : item.id === 'certificate' ? 'Cert' : 'Emails'}
-                </span>
-              </button>
-            );
-          })}
+      <nav
+        aria-label="Applicant mobile navigation"
+        className="fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(env(safe-area-inset-bottom,0px),0.65rem)] pt-1 md:hidden flex justify-center pointer-events-none"
+      >
+        <div className="pointer-events-auto max-w-md w-full flex justify-center">
+          <LiquidTabs
+            ariaLabel="Applicant portal navigation"
+            layout="compact"
+            layoutId="applicant-bottom-nav-pill"
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            tabs={navItems.slice(0, 4).map((item) => ({
+              id: item.id,
+              label: item.id === 'dashboard' ? 'Home' : item.id === 'apply' ? 'Verify' : item.id === 'certificate' ? 'Cert' : 'Emails',
+              icon: item.icon,
+            }))}
+            className="w-full justify-between shadow-xl"
+          />
         </div>
       </nav>
 

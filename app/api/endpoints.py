@@ -109,7 +109,7 @@ def get_health():
     persistence_ok = True
     try:
         blocks = audit_chain.load_chain()
-        cases = case_store.list_cases()
+        cases = case_store.list_cases(owner_uid=_firebase_scoped_uid(current_user))
         docs = document_store.list_documents()
     except Exception:
         persistence_ok = False
@@ -247,14 +247,33 @@ def update_config(
     Protected by role-based authorization: administrative privileges mandatory.
     """
     if req.weights:
-        if "document_forensics" in req.weights:
-            settings.WEIGHT_DOCUMENT_FORENSICS = float(req.weights["document_forensics"])
-        if "biometric_liveness" in req.weights:
-            settings.WEIGHT_BIOMETRIC_LIVENESS = float(req.weights["biometric_liveness"])
-        if "metadata_integrity" in req.weights:
-            settings.WEIGHT_METADATA_INTEGRITY = float(req.weights["metadata_integrity"])
-        if "contextual_behavior" in req.weights:
-            settings.WEIGHT_CONTEXTUAL_BEHAVIOR = float(req.weights["contextual_behavior"])
+        allowed_weight_keys = {
+            "document_forensics",
+            "biometric_liveness",
+            "metadata_integrity",
+            "contextual_behavior",
+        }
+        unknown_keys = set(req.weights.keys()) - allowed_weight_keys
+        if unknown_keys:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Unknown fusion weight key(s): {', '.join(sorted(unknown_keys))}",
+            )
+        cand_doc = float(req.weights.get("document_forensics", settings.WEIGHT_DOCUMENT_FORENSICS))
+        cand_bio = float(req.weights.get("biometric_liveness", settings.WEIGHT_BIOMETRIC_LIVENESS))
+        cand_meta = float(req.weights.get("metadata_integrity", settings.WEIGHT_METADATA_INTEGRITY))
+        cand_ctx = float(req.weights.get("contextual_behavior", settings.WEIGHT_CONTEXTUAL_BEHAVIOR))
+        try:
+            settings.validate_weights_sum(cand_doc, cand_bio, cand_meta, cand_ctx)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            )
+        settings.WEIGHT_DOCUMENT_FORENSICS = cand_doc
+        settings.WEIGHT_BIOMETRIC_LIVENESS = cand_bio
+        settings.WEIGHT_METADATA_INTEGRITY = cand_meta
+        settings.WEIGHT_CONTEXTUAL_BEHAVIOR = cand_ctx
     
     if req.thresholds:
         if "low_risk_fast_track" in req.thresholds:
@@ -879,6 +898,7 @@ def get_case(
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     _enforce_record_owner(case.owner_uid, current_user)
+    _enforce_record_owner(case.owner_uid, current_user)
     return case
 
 @router.post("/cases/{case_id}/decision", response_model=CaseRecord)
@@ -894,6 +914,7 @@ def submit_case_decision(
     case = case_store.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    _enforce_record_owner(case.owner_uid, current_user)
     _enforce_record_owner(case.owner_uid, current_user)
 
     reviewer_id = request.reviewer_id or current_user.get("id")
@@ -1261,6 +1282,7 @@ async def attach_supplemental_evidence(
     case = case_store.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    _enforce_record_owner(case.owner_uid, current_user)
 
     target_file = evidence_file or file
     if not target_file:
@@ -1311,7 +1333,7 @@ def generate_report(
     Generate an authoritative compliance and audit report.
     Logs the generation event in the cryptographic audit ledger.
     """
-    cases = case_store.list_cases()
+    cases = case_store.list_cases(owner_uid=_firebase_scoped_uid(current_user))
     if req.status_filter and req.status_filter != "ALL":
         cases = [c for c in cases if c.status == req.status_filter]
 
@@ -1510,18 +1532,35 @@ def forgot_password(req: ForgotPasswordRequest, request: Request):
         )
 
     token = user_store.create_password_reset_token(req.email)
+    is_prod = settings.APP_ENV == "production"
+    delivery_method = "simulation_sandbox"
+
+    if token and settings.is_smtp_configured():
+        from app.services.email_service import email_service
+        user_rec = user_store.get_by_email(req.email)
+        send_status, _, _ = email_service.send_password_reset_email(
+            recipient_email=req.email,
+            reset_token=token,
+            applicant_name=(user_rec or {}).get("full_name") or "Account Holder",
+        )
+        if send_status == "sent":
+            delivery_method = "smtp_email"
+        elif is_prod:
+            delivery_method = "smtp_delivery_failed"
+    elif is_prod:
+        delivery_method = "firebase_auth_or_support"
 
     audit_chain.record_event(
         event_type="PASSWORD_RESET_REQUESTED",
         case_id=req.email,
-        payload={"email": req.email, "token_generated": bool(token)},
+        payload={"email": req.email, "token_generated": bool(token), "delivery_method": delivery_method},
         details={"ip": client_ip}
     )
 
     return ForgotPasswordResponse(
         message="If an account exists for this email, password reset instructions have been generated.",
-        reset_token=token if token else None,
-        delivery_method="simulation_sandbox"
+        reset_token=None if is_prod else (token if token else None),
+        delivery_method=delivery_method,
     )
 
 

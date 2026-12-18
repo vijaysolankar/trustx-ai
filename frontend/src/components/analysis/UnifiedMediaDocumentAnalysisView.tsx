@@ -32,6 +32,7 @@ import {
   RealtimeProcessingItem
 } from '../../firebase';
 import { MediaAnalysisReport } from '../../types';
+import { StatusIsland } from '../motion';
 
 export type AnalysisMode = 'image' | 'video' | 'document';
 
@@ -88,6 +89,7 @@ export const UnifiedMediaDocumentAnalysisView: React.FC<UnifiedMediaDocumentAnal
   const [workflowStage, setWorkflowStage] = useState<WorkflowStageId>('uploading');
   const [progressPercent, setProgressPercent] = useState(0);
   const [stageMessage, setStageMessage] = useState('');
+  const [readyReport, setReadyReport] = useState<MediaAnalysisReport | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [engineReady, setEngineReady] = useState<{
     ocrAvailable: boolean;
@@ -333,6 +335,7 @@ export const UnifiedMediaDocumentAnalysisView: React.FC<UnifiedMediaDocumentAnal
         await new Promise((r) => setTimeout(r, 150));
         publishProgress('report', 95, 'Finalizing structured analysis report...', rtdbJobId, rtdbUploadId);
         publishProgress('completed', 100, 'Analysis completed.', rtdbJobId, rtdbUploadId);
+        setReadyReport(finalReport);
 
         saveReportToLocalCache(finalReport);
         syncMediaReportToFirestore(finalReport).catch(() => {});
@@ -384,6 +387,7 @@ export const UnifiedMediaDocumentAnalysisView: React.FC<UnifiedMediaDocumentAnal
             if (j.status === 'COMPLETED' && jobRes.report) {
               clearInterval(pollInterval);
               publishProgress('completed', 100, 'Video analysis completed.', jobId, rtdbUploadId);
+              setReadyReport(jobRes.report);
               setIsAnalyzing(false);
               saveReportToLocalCache(jobRes.report);
               syncMediaReportToFirestore(jobRes.report).catch(() => {});
@@ -737,26 +741,18 @@ export const UnifiedMediaDocumentAnalysisView: React.FC<UnifiedMediaDocumentAnal
               </span>
             </label>
 
-            {/* 6-Stage Progress Tracker */}
-            {isAnalyzing && (
+            {/* 6-Stage Progress Tracker + Dynamic StatusIsland */}
+            {(isAnalyzing || readyReport) && (
               <div
                 data-testid="analysis-workflow-progress"
                 className="p-4 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3"
               >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-[var(--tx-text)] flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-[var(--tx-cta)]" />
-                    <span>{stageMessage || 'Running pipeline...'}</span>
-                  </span>
-                  <span className="font-mono font-bold text-[var(--tx-cta)]">{progressPercent}%</span>
-                </div>
-
-                <div className="w-full h-2 rounded-full bg-[var(--tx-surface)] overflow-hidden">
-                  <div
-                    className="h-full bg-[var(--tx-cta)] transition-all duration-300"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </div>
+                <StatusIsland
+                  state={isAnalyzing ? 'loading' : 'success'}
+                  progress={progressPercent}
+                  message={stageMessage || 'Running pipeline...'}
+                  onOpenReport={readyReport ? () => onAnalysisCompleted(readyReport, selectedFile || undefined, previewUrl) : undefined}
+                />
 
                 <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5">
                   {WORKFLOW_STAGES.map((stage, idx) => {

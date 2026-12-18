@@ -1,0 +1,16 @@
+{
+  "name": "TrustX AI — Digital Trust & Identity Verification",
+  "short_name": "TrustX AI",
+  "description": "Multi-modal identity verification, forensic document analysis, and tamper-evident credential checks.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070B1E",
+  "theme_color": "#7C3AED",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

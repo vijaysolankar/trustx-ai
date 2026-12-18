@@ -704,12 +704,21 @@ class CertificateRecord(BaseModel):
     credential_type: str
     verification_result: str = "VERIFIED"
     verification_scope: str
+    verified_at: Optional[str] = None
     issued_at: str
     issued_by: str
     issuing_authority: str = "TrustX AI – Digital Identity Verification Authority"
     integrity_hash: str
     audit_block_hash: Optional[str] = None
     revoked: bool = False
+    revoked_at: Optional[str] = None
+    revoked_by: Optional[str] = None
+    revocation_reason: Optional[str] = None
+
+
+class VerificationRevokeRequest(BaseModel):
+    reason: str = Field(..., min_length=4, max_length=1000)
+    internal_reviewer_notes: Optional[str] = None
 
 
 class PublicTokenVerificationResponse(BaseModel):

@@ -6,7 +6,8 @@ import {
   fetchDashboardSummary,
   updateConfig,
   submitCaseDecision,
-  isApplicantRole
+  isApplicantRole,
+  isOfficerRole
 } from './api';
 import {
   getActiveUid,
@@ -54,7 +55,7 @@ import {
 } from './components/dashboard';
 
 // Case Management & Applicant Submissions Review
-import { CaseTable, CaseDetailModal, OfficerVerificationsPanel } from './components/cases';
+import { CaseTable, CaseDetailModal, OfficerVerificationsPanel, OfficerEmailsPanel } from './components/cases';
 
 // Dedicated Applicant Portal & Public Token Verification
 import { ApplicantPortal, PublicVerifyView } from './components/applicant';
@@ -80,6 +81,9 @@ import { AuthContainer } from './components/auth';
 
 // UI Primitives
 import { ToastContainer, GlassCard, ExitConfirmModal, TrustXLogo, TrustXIntro, AmbientBackground } from './components/ui';
+import { LiquidGlassProvider } from './components/motion';
+
+const LazyMotionDemoPage = React.lazy(() => import('./components/motion/MotionDemoPage'));
 
 // Icons
 import {
@@ -250,7 +254,7 @@ function AppShell() {
   }, [cases, health, customAlerts, dismissedAlertIds]);
 
   // Real-time Firestore cases + RTDB notifications & user settings subscriptions (Officer portal)
-  const isApplicant = isApplicantRole(userProfile.role);
+  const isApplicant = isApplicantRole(userProfile.role) || !isOfficerRole(userProfile.role);
 
   useEffect(() => {
     if (!isAuthenticated || isApplicant) return;
@@ -363,18 +367,24 @@ function AppShell() {
   }, [activeTab, mobileTab]);
 
   const handleAuthSuccess = (user: AuthUser, portalRole?: 'applicant' | 'reviewer') => {
-    completeAuthSession(user);
     const userIsApplicant =
-      portalRole === 'applicant' || (user.role || '').toLowerCase() === 'applicant';
-    const nextUidKey = `${userIsApplicant ? 'applicant' : 'officer'}:${user.id || 'authenticated'}`;
+      portalRole === 'applicant' || isApplicantRole(user.role);
+    const normalizedUser: AuthUser = userIsApplicant && !isApplicantRole(user.role)
+      ? { ...user, role: 'Applicant' }
+      : user;
+    completeAuthSession(normalizedUser);
+    const nextUidKey = `${userIsApplicant ? 'applicant' : 'officer'}:${normalizedUser.id || 'authenticated'}`;
     lastAuthedLoadRef.current = nextUidKey;
+    setIsMobileDrawerOpen(false);
+    setSelectedCase(null);
+    setSelectedMediaReport(null);
     if (!userIsApplicant) {
       setActiveTab('overview');
       setMobileTab('overview');
       setNavHistory(['overview']);
     }
-    addToast('success', 'Authentication Successful', `Welcome, ${user.full_name}. Session verified.`);
-    void loadPortalData(true, user.role);
+    addToast('success', 'Authentication Successful', `Welcome, ${normalizedUser.full_name}. Session verified.`);
+    void loadPortalData(true, normalizedUser.role);
   };
 
   const handleLogout = async () => {
@@ -983,7 +993,7 @@ function AppShell() {
           </div>
           <h2 className="text-sm font-bold text-[var(--tx-text)]">Restoring Encrypted Session</h2>
           <p className="text-xs text-[var(--tx-muted)] font-mono mt-1">
-            Verifying cross-device Firebase persistence & officer profile...
+            Verifying cross-device Firebase persistence &amp; session profile...
           </p>
         </div>
       </div>
@@ -1876,6 +1886,11 @@ function AppShell() {
                 />
               )}
 
+              {/* TAB: OFFICIAL EMAILS OUTBOX */}
+              {activeTab === 'emails' && (
+                <OfficerEmailsPanel onNotify={addToast} />
+              )}
+
               {/* TAB: AUDIT LEDGER */}
               {activeTab === 'audit' && (
                 <AuditChainViewer />
@@ -1997,10 +2012,20 @@ function AppShell() {
 }
 
 export function App() {
+  if (import.meta.env.DEV && typeof window !== 'undefined' && window.location.pathname === '/dev/motion') {
+    return (
+      <React.Suspense fallback={<div className="p-8 text-xs">Loading motion playground...</div>}>
+        <LazyMotionDemoPage />
+      </React.Suspense>
+    );
+  }
+
   return (
-    <AuthProvider>
-      <AppShell />
-    </AuthProvider>
+    <LiquidGlassProvider>
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>
+    </LiquidGlassProvider>
   );
 }
 export default App;

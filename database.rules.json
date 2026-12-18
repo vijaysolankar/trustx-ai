@@ -7,25 +7,155 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
         "profile": {
-          ".validate": "newData.hasChildren() && (!newData.child('uid').exists() || newData.child('uid').val() === $uid)"
+          ".validate": "newData.hasChildren(['email', 'full_name', 'updatedAt']) && (!newData.child('uid').exists() || (newData.child('uid').isString() && newData.child('uid').val() === $uid))",
+          "uid": {
+            ".validate": "newData.isString() && newData.val() === $uid"
+          },
+          "email": {
+            ".validate": "newData.isString() && newData.val().length <= 254"
+          },
+          "full_name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120"
+          },
+          "role": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64 && (newData.val() === 'Applicant' || newData.val() === 'User' || newData.val() === 'Senior Trust Officer' || newData.val() === 'Forensic Investigator' || newData.val() === 'Forensics Specialist' || newData.val() === 'Compliance Auditor' || newData.val() === 'Analyst' || newData.val() === 'Officer' || newData.val() === 'System Administrator')"
+          },
+          "badge_id": {
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          },
+          "department": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
         },
         "settings": {
-          ".validate": "newData.hasChildren()"
+          ".validate": "newData.hasChildren(['updatedAt']) && newData.child('updatedAt').isNumber()",
+          "theme": {
+            ".validate": "newData.isString() && (newData.val() === 'light' || newData.val() === 'dark' || newData.val() === 'system')"
+          },
+          "ocr_language": {
+            ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 32"
+          },
+          "notifications_enabled": {
+            ".validate": "newData.isBoolean()"
+          },
+          "email_alerts": {
+            ".validate": "newData.isBoolean()"
+          },
+          "auto_sync_firestore": {
+            ".validate": "newData.isBoolean()"
+          },
+          "viewport_mode": {
+            ".validate": "newData.isString() && (newData.val() === 'responsive' || newData.val() === 'mobile-sim')"
+          },
+          "default_risk_threshold": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "weights": {
+            ".validate": "newData.hasChildren()"
+          },
+          "thresholds": {
+            ".validate": "newData.hasChildren()"
+          },
+          "hitl_policy": {
+            ".validate": "newData.hasChildren()"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
         },
         "analysisHistory": {
+          ".indexOn": ["created_at", "updatedAt"],
           "$analysisId": {
-            ".validate": "newData.hasChildren(['report_id', 'filename', 'media_type', 'created_at']) && newData.child('report_id').isString() && newData.child('filename').isString() && newData.child('media_type').isString()"
+            ".validate": "newData.hasChildren(['report_id', 'filename', 'media_type', 'created_at']) && newData.child('report_id').isString() && newData.child('report_id').val().length >= 1 && newData.child('report_id').val().length <= 128 && newData.child('filename').isString() && newData.child('filename').val().length >= 1 && newData.child('filename').val().length <= 255 && newData.child('media_type').isString() && newData.child('media_type').val().length >= 1 && newData.child('media_type').val().length <= 64 && newData.child('created_at').isString() && newData.child('created_at').val().length >= 8 && newData.child('created_at').val().length <= 64 && (!newData.child('updatedAt').exists() || newData.child('updatedAt').isNumber()) && (!newData.child('trust_score').exists() || (newData.child('trust_score').isNumber() && newData.child('trust_score').val() >= 0 && newData.child('trust_score').val() <= 100)) && (!newData.child('file_size_bytes').exists() || (newData.child('file_size_bytes').isNumber() && newData.child('file_size_bytes').val() >= 0)) && (!newData.child('extracted_text').exists() || (newData.child('extracted_text').isString() && newData.child('extracted_text').val().length <= 35000))"
           }
         },
         "uploads": {
           "$uploadId": {
-            ".validate": "newData.hasChildren(['filename', 'status', 'updatedAt']) && newData.child('filename').isString() && newData.child('status').isString()"
+            ".validate": "newData.hasChildren(['filename', 'status', 'updatedAt']) && newData.child('filename').isString() && newData.child('filename').val().length >= 1 && newData.child('filename').val().length <= 255 && newData.child('status').isString() && newData.child('status').val().length >= 1 && newData.child('status').val().length <= 64 && newData.child('updatedAt').isNumber() && (!newData.child('uploadId').exists() || (newData.child('uploadId').isString() && newData.child('uploadId').val() === $uploadId)) && (!newData.child('progress_percent').exists() || (newData.child('progress_percent').isNumber() && newData.child('progress_percent').val() >= 0 && newData.child('progress_percent').val() <= 100)) && (!newData.child('file_size_bytes').exists() || (newData.child('file_size_bytes').isNumber() && newData.child('file_size_bytes').val() >= 0))",
+            "uploadId": {
+              ".validate": "newData.isString() && newData.val() === $uploadId"
+            },
+            "filename": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 255"
+            },
+            "file_size_bytes": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 524288000"
+            },
+            "media_type": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+            },
+            "status": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+            },
+            "progress_percent": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+            },
+            "jobId": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+            },
+            "report_id": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+            },
+            "storagePath": {
+              ".validate": "newData.isString() && newData.val().length <= 512"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "notifications": {
           "$notificationId": {
-            ".validate": "newData.hasChildren(['title', 'message', 'createdAt']) && newData.child('title').isString() && newData.child('message').isString()"
+            ".validate": "newData.hasChildren(['title', 'message', 'createdAt']) && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 200 && newData.child('message').isString() && newData.child('message').val().length >= 1 && newData.child('message').val().length <= 2000 && newData.child('createdAt').isNumber() && (!newData.child('notificationId').exists() || (newData.child('notificationId').isString() && newData.child('notificationId').val() === $notificationId)) && (!newData.child('read').exists() || newData.child('read').isBoolean())",
+            "notificationId": {
+              ".validate": "newData.isString() && newData.val() === $notificationId"
+            },
+            "type": {
+              ".validate": "newData.isString() && (newData.val() === 'success' || newData.val() === 'error' || newData.val() === 'warning' || newData.val() === 'info')"
+            },
+            "title": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+            },
+            "message": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 2000"
+            },
+            "read": {
+              ".validate": "newData.isBoolean()"
+            },
+            "readAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "report_id": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
+        },
+        "telemetry": {
+          ".validate": "newData.hasChildren(['updatedAt']) && newData.child('updatedAt').isNumber()"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
@@ -34,7 +164,43 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
         "$jobId": {
-          ".validate": "newData.hasChildren(['status', 'updatedAt']) && newData.child('status').isString() && (!newData.child('progress_percent').exists() || (newData.child('progress_percent').isNumber() && newData.child('progress_percent').val() >= 0 && newData.child('progress_percent').val() <= 100))"
+          ".validate": "newData.hasChildren(['status', 'updatedAt']) && newData.child('status').isString() && newData.child('status').val().length >= 1 && newData.child('status').val().length <= 64 && newData.child('updatedAt').isNumber() && (!newData.child('uid').exists() || (newData.child('uid').isString() && newData.child('uid').val() === $uid)) && (!newData.child('jobId').exists() || (newData.child('jobId').isString() && newData.child('jobId').val() === $jobId)) && (!newData.child('progress_percent').exists() || (newData.child('progress_percent').isNumber() && newData.child('progress_percent').val() >= 0 && newData.child('progress_percent').val() <= 100))",
+          "jobId": {
+            ".validate": "newData.isString() && newData.val() === $jobId"
+          },
+          "uid": {
+            ".validate": "newData.isString() && newData.val() === $uid"
+          },
+          "filename": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 255"
+          },
+          "stage": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+          },
+          "status": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+          },
+          "progress_percent": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "media_type": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+          },
+          "uploadId": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+          },
+          "report_id": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+          },
+          "error_message": {
+            ".validate": "newData.isString() && newData.val().length <= 1000"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     },
@@ -43,7 +209,43 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
         "$jobId": {
-          ".validate": "newData.hasChildren(['status', 'updatedAt']) && newData.child('status').isString()"
+          ".validate": "newData.hasChildren(['status', 'updatedAt']) && newData.child('status').isString() && newData.child('status').val().length >= 1 && newData.child('status').val().length <= 64 && newData.child('updatedAt').isNumber() && (!newData.child('uid').exists() || (newData.child('uid').isString() && newData.child('uid').val() === $uid)) && (!newData.child('jobId').exists() || (newData.child('jobId').isString() && newData.child('jobId').val() === $jobId)) && (!newData.child('progress_percent').exists() || (newData.child('progress_percent').isNumber() && newData.child('progress_percent').val() >= 0 && newData.child('progress_percent').val() <= 100))",
+          "jobId": {
+            ".validate": "newData.isString() && newData.val() === $jobId"
+          },
+          "uid": {
+            ".validate": "newData.isString() && newData.val() === $uid"
+          },
+          "filename": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 255"
+          },
+          "stage": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+          },
+          "status": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+          },
+          "progress_percent": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "media_type": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+          },
+          "uploadId": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+          },
+          "report_id": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+          },
+          "error_message": {
+            ".validate": "newData.isString() && newData.val().length <= 1000"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     },
@@ -51,7 +253,19 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['online', 'lastSeen']) && newData.child('online').isBoolean()"
+        ".validate": "newData.hasChildren(['online', 'lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber()",
+        "online": {
+          ".validate": "newData.isBoolean()"
+        },
+        "lastSeen": {
+          ".validate": "newData.isNumber()"
+        },
+        "databaseUrl": {
+          ".validate": "newData.isString() && newData.val().length <= 512"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     }
   }

@@ -5,6 +5,7 @@ with strict Firebase/JWT RBAC enforcement.
 """
 
 import hashlib
+import html
 import io
 import json
 import os
@@ -12,9 +13,10 @@ import re
 import time
 import uuid
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from PIL import Image
 import pypdf
 
@@ -48,12 +50,14 @@ from app.models.schemas import (
     UserResponse,
     VerificationDraftRequest,
     VerificationReviewUpdateRequest,
+    VerificationRevokeRequest,
 )
 from app.services.certificate_pdf_service import certificate_pdf_service
 from app.services.email_service import email_service
 
 
 portal_router = APIRouter(prefix="/api", tags=["Applicant Portal & Verification"])
+share_router = APIRouter(tags=["Share Previews"])
 _public_verify_limiter = RateLimiter(max_attempts=60, window_seconds=60)
 
 
@@ -533,6 +537,18 @@ def download_applicant_certificate_pdf(
     if not cert or cert.revoked:
         raise HTTPException(status_code=404, detail="Issued certificate record not found or revoked.")
 
+    audit_chain.record_event(
+        event_type="CERTIFICATE_PDF_DOWNLOADED",
+        case_id=rec.get("case_id") or application_id,
+        payload={
+            "application_id": application_id,
+            "certificate_id": cert.certificate_id,
+            "tid": cert.tid,
+            "downloaded_by": current_user["id"],
+        },
+        details={"role": current_user.get("role", "Applicant")},
+    )
+
     pdf_buf = certificate_pdf_service.generate_certificate_pdf(cert)
     filename = f"TrustX_Certificate_{cert.tid}_{cert.certificate_id}.pdf"
     return StreamingResponse(
@@ -720,6 +736,108 @@ def officer_decide_verification(
     return verification_store.to_officer_view(updated)
 
 
+@portal_router.post("/officer/verifications/{application_id}/revoke", response_model=OfficerVerificationView)
+def officer_revoke_verification(
+    application_id: str,
+    req: VerificationRevokeRequest,
+    current_user: Dict[str, Any] = Depends(require_strict_officer),
+):
+    """Revoke a previously issued certificate & verification token with full audit trail and email notification."""
+    rec = verification_store.get_by_application_id(application_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Verification application not found.")
+    if not rec.get("certificate_id") and rec.get("status") != ApplicantVerificationStatus.VERIFIED.value:
+        raise HTTPException(status_code=400, detail="Only approved or certified applications can be revoked.")
+
+    reviewer_id = current_user.get("id") or "OFFICER"
+    reviewer_name = current_user.get("full_name") or "TrustX Officer"
+
+    audit_chain.record_event(
+        event_type="CERTIFICATE_REVOKED",
+        case_id=rec.get("case_id") or application_id,
+        payload={
+            "application_id": application_id,
+            "certificate_id": rec.get("certificate_id"),
+            "tid": rec.get("tid"),
+            "reviewer_id": reviewer_id,
+            "reason_hash": hashlib.sha256(req.reason.encode("utf-8")).hexdigest(),
+        },
+        details={"reviewer_name": reviewer_name, "reason": req.reason},
+    )
+
+    revoked_rec = verification_store.revoke_certificate(
+        application_id=application_id,
+        reviewer_id=reviewer_id,
+        reviewer_name=reviewer_name,
+        reason=req.reason,
+        internal_reviewer_notes=req.internal_reviewer_notes,
+    )
+    if not revoked_rec:
+        raise HTTPException(status_code=404, detail="Verification application not found.")
+
+    if revoked_rec.get("case_id"):
+        case_store.update_decision(
+            case_id=revoked_rec["case_id"],
+            decision=ReviewAction.REJECTED,
+            reviewer_id=reviewer_id,
+            reviewer_notes=f"Certificate Revoked: {req.reason}",
+        )
+
+    recipient = revoked_rec.get("applicant_email")
+    if recipient:
+        email_service.send_event_email(
+            event_type="verification_rejected",
+            recipient_email=recipient,
+            applicant_name=revoked_rec["applicant_name"],
+            applicant_uid=revoked_rec["applicant_uid"],
+            tid=revoked_rec.get("tid"),
+            application_id=application_id,
+            verification_status="Revoked",
+            instructions=f"Your TrustX AI verification certificate has been revoked. Reason: {req.reason}",
+            extra_details={
+                "Revoked Certificate ID": revoked_rec.get("certificate_id") or "N/A",
+                "Verification Token": revoked_rec.get("token_id") or "N/A",
+            },
+        )
+
+    return verification_store.to_officer_view(revoked_rec)
+
+
+@portal_router.get("/officer/verifications/{application_id}/certificate/pdf")
+def officer_download_certificate_pdf(
+    application_id: str,
+    current_user: Dict[str, Any] = Depends(require_strict_officer),
+):
+    """Officer-only endpoint to inspect/download an issued, active verification certificate PDF."""
+    rec = verification_store.get_by_application_id(application_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Verification application not found.")
+    if rec.get("status") != ApplicantVerificationStatus.VERIFIED.value or not rec.get("certificate_id"):
+        raise HTTPException(status_code=403, detail="Certificate is only available for Verified applications.")
+    cert = verification_store.get_certificate_by_application(application_id)
+    if not cert or cert.revoked:
+        raise HTTPException(status_code=404, detail="Issued certificate record not found or revoked.")
+
+    audit_chain.record_event(
+        event_type="CERTIFICATE_PDF_DOWNLOADED",
+        case_id=rec.get("case_id") or application_id,
+        payload={
+            "application_id": application_id,
+            "certificate_id": cert.certificate_id,
+            "tid": cert.tid,
+            "downloaded_by": current_user["id"],
+        },
+        details={"role": current_user.get("role", "Officer")},
+    )
+    pdf_buf = certificate_pdf_service.generate_certificate_pdf(cert)
+    filename = f"TrustX_Certificate_{cert.tid}_{cert.certificate_id}.pdf"
+    return StreamingResponse(
+        pdf_buf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @portal_router.get("/officer/emails")
 def officer_list_email_outbox(
     limit: int = Query(50, ge=1, le=200),
@@ -766,14 +884,137 @@ def _validate_and_rate_limit_public_verify(request: Request, identifier: str) ->
 
 
 @portal_router.get("/verify/token/{token_or_tid}", response_model=PublicTokenVerificationResponse)
-def public_verify_token_path(token_or_tid: str, request: Request):
+def public_verify_token_path(
+    token_or_tid: str,
+    request: Request,
+    id: Optional[str] = Query(None, max_length=128),
+):
     """Public verification endpoint for QR codes, TrustX IDs (TID), Token IDs, and Certificate IDs."""
     clean = _validate_and_rate_limit_public_verify(request, token_or_tid)
-    return verification_store.verify_token_or_tid(clean)
+    return verification_store.verify_token_or_tid(clean, expected_cert_id=id)
 
 
 @portal_router.get("/verify/status", response_model=PublicTokenVerificationResponse)
-def public_verify_token_query(request: Request, token: str = Query(..., min_length=3, max_length=128)):
+def public_verify_token_query(
+    request: Request,
+    token: str = Query(..., min_length=3, max_length=128),
+    id: Optional[str] = Query(None, max_length=128),
+):
     """Query-parameter variant of the public verification endpoint."""
     clean = _validate_and_rate_limit_public_verify(request, token)
-    return verification_store.verify_token_or_tid(clean)
+    return verification_store.verify_token_or_tid(clean, expected_cert_id=id)
+
+
+def render_share_verify_response(
+    request: Request,
+    token: str,
+    cert_id: Optional[str] = None,
+) -> HTMLResponse:
+    """
+    Build a privacy-safe server-rendered OpenGraph HTML preview page for
+    WhatsApp/Telegram/Facebook crawlers and redirect human visitors to the SPA.
+    Never includes PII (no names, DOB, document numbers, or photos).
+    """
+    client_ip = request.client.host if request.client else "unknown"
+    is_limited, retry_after = _public_verify_limiter.is_rate_limited(f"public_verify:{client_ip}")
+    if is_limited:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Verification rate limit exceeded. Try again in {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    public_app_url = settings.get_public_app_url()
+    clean_tok = (token or "").strip()
+    token_valid_fmt = bool(re.fullmatch(r"[A-Za-z0-9_-]{3,128}", clean_tok))
+    clean_cert = (cert_id or "").strip() or None
+    if clean_cert and not re.fullmatch(r"[A-Za-z0-9_-]{3,128}", clean_cert):
+        clean_cert = None
+
+    if not token_valid_fmt:
+        result = None
+    else:
+        result = verification_store.verify_token_or_tid(clean_tok, expected_cert_id=clean_cert)
+
+    if not result or result.status in ("Not Found", "Invalid"):
+        status_code = status.HTTP_404_NOT_FOUND
+        image_slug = "not-found.png"
+        og_title = "TrustX Credential Lookup — Not found"
+        og_desc = "Credential verification record was not found or is invalid."
+        cache_control = "no-store"
+        redirect_target = f"{public_app_url}/verify"
+    else:
+        status_code = status.HTTP_200_OK
+        if result.valid and result.status == "Verified":
+            status_label = "Verified"
+            image_slug = "verified.png"
+        elif result.status in ("Revoked", "Expired"):
+            status_label = "Revoked"
+            image_slug = "revoked.png"
+        else:
+            status_label = "Under review"
+            image_slug = "under-review.png"
+        cred_type = (result.credential_type or "Identity Credential").strip()
+        og_title = f"TrustX Verified Credential — {status_label}"
+        og_desc = f"Credential type: {cred_type} | Status: {status_label}. Verify authenticity on TrustX AI."
+        cache_control = "public, max-age=300"
+        redirect_target = f"{public_app_url}/verify/{quote(clean_tok, safe='')}"
+
+    escaped_title = html.escape(og_title, quote=True)
+    escaped_desc = html.escape(og_desc, quote=True)
+    escaped_image = html.escape(f"{public_app_url}/og/{image_slug}", quote=True)
+    escaped_og_url = html.escape(
+        f"{public_app_url}/share/verify/{quote(clean_tok, safe='')}" if token_valid_fmt else f"{public_app_url}/verify",
+        quote=True,
+    )
+    escaped_redirect = html.escape(redirect_target, quote=True)
+    js_redirect = json.dumps(redirect_target)
+
+    body = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>{escaped_title}</title>
+  <meta name="description" content="{escaped_desc}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="TrustX AI" />
+  <meta property="og:title" content="{escaped_title}" />
+  <meta property="og:description" content="{escaped_desc}" />
+  <meta property="og:url" content="{escaped_og_url}" />
+  <meta property="og:image" content="{escaped_image}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="{escaped_title}" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{escaped_title}" />
+  <meta name="twitter:description" content="{escaped_desc}" />
+  <meta name="twitter:image" content="{escaped_image}" />
+  <meta http-equiv="refresh" content="0;url={escaped_redirect}" />
+</head>
+<body>
+  <p>{escaped_title}: {escaped_desc}</p>
+  <p><a href="{escaped_redirect}">Open TrustX Verification Status</a></p>
+  <script>window.location.replace({js_redirect});</script>
+</body>
+</html>"""
+
+    return HTMLResponse(
+        content=body,
+        status_code=status_code,
+        headers={
+            "X-Robots-Tag": "noindex, nofollow",
+            "Cache-Control": cache_control,
+        },
+    )
+
+
+@share_router.get("/share/verify/{token}", response_class=HTMLResponse)
+def share_verify_preview(
+    token: str,
+    request: Request,
+    id: Optional[str] = Query(None, max_length=128),
+):
+    """Server-rendered OpenGraph preview endpoint for shared verification links."""
+    return render_share_verify_response(request=request, token=token, cert_id=id)

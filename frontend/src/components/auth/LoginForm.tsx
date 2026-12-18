@@ -51,7 +51,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     setLoading(true);
 
     try {
-      const response = await loginUser(trimmedEmail, password, rememberMe);
+      const response = await loginUser(trimmedEmail, password, rememberMe, selectedRole);
       const userRole = response?.user?.role;
       if (selectedRole === 'reviewer' && isApplicantRole(userRole)) {
         await logoutUser().catch(() => {});

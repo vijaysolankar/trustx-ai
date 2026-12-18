@@ -20,6 +20,7 @@ import {
   Layers
 } from 'lucide-react';
 import { GlassCard } from '../ui/GlassCard';
+import { VerifyButton, LivenessUnlock, MagneticSave, MotionControlState } from '../motion';
 import {
   ApplicantVerificationRecord,
   DocumentUnderstandingResult,
@@ -94,10 +95,12 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
   const pasteDetectedRef = useRef<boolean>(false);
 
   const [savingDraft, setSavingDraft] = useState(false);
+  const [draftSavedJustNow, setDraftSavedJustNow] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittedRecord, setSubmittedRecord] = useState<ApplicantVerificationRecord | null>(null);
   const [copiedTid, setCopiedTid] = useState(false);
+  const [selfieInvalidMsg, setSelfieInvalidMsg] = useState<string | null>(null);
 
   const docInputRef = useRef<HTMLInputElement>(null);
   const secondaryInputRef = useRef<HTMLInputElement>(null);
@@ -176,6 +179,8 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
         consent_given: consentGiven
       });
       setDraftId(draft.application_id);
+      setDraftSavedJustNow(true);
+      setTimeout(() => setDraftSavedJustNow(false), 2500);
       onDraftSaved?.(draft);
       onNotify?.('info', 'Draft Saved', `Application ${draft.application_id} saved as Draft.`);
     } catch (err: any) {
@@ -276,15 +281,44 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
 
   const handleSelfieUpload = (file: File) => {
     if (!file.type.startsWith('image/') && !/\.(jpg|jpeg|png|webp)$/i.test(file.name)) {
-      setErrorMsg('Selfie must be an image file (JPG, PNG, or WebP).');
+      const msg = 'Selfie must be an image file (JPG, PNG, or WebP).';
+      setErrorMsg(msg);
+      setSelfieInvalidMsg(msg);
+      return;
+    }
+    if (file.size === 0) {
+      const msg = 'Uploaded selfie file is empty. Please capture or choose a valid portrait photo.';
+      setErrorMsg(msg);
+      setSelfieInvalidMsg(msg);
       return;
     }
     setErrorMsg(null);
+    setSelfieInvalidMsg(null);
     setSelfieFile(file);
     const reader = new FileReader();
     reader.onload = () => setSelfiePreview(reader.result as string);
     reader.readAsDataURL(file);
   };
+
+  const resolvedLivenessState: MotionControlState = submitting
+    ? 'loading'
+    : selfieInvalidMsg
+    ? 'error'
+    : submittedRecord
+    ? /pass|verified|live|genuine/i.test(submittedRecord.selfie_liveness_status || '')
+      ? 'success'
+      : 'error'
+    : 'idle';
+
+  const resolvedLivenessMessage = submitting
+    ? 'Running backend biometric & passive 2D-FFT liveness screening...'
+    : selfieInvalidMsg
+    ? selfieInvalidMsg
+    : submittedRecord
+    ? submittedRecord.selfie_liveness_status
+    : selfieFile
+    ? `Portrait "${selfieFile.name}" attached. Backend passive liveness runs upon submission.`
+    : 'Center your face clearly; passive liveness is verified by the backend on submission.';
 
   const handleFinalSubmit = async () => {
     if (!docFile || !selfieFile) {
@@ -545,15 +579,13 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
                   Cancel
                 </button>
               )}
-              <button
-                type="button"
-                disabled={savingDraft}
+              <MagneticSave
+                state={savingDraft ? 'loading' : draftSavedJustNow ? 'success' : 'idle'}
                 onClick={handleSaveDraft}
-                className="px-4 py-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                <Save className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
-                <span>{savingDraft ? 'Saving Draft...' : 'Save Draft'}</span>
-              </button>
+                idleLabel="Save Draft"
+                savedLabel="Saved"
+                collectionTag="Draft"
+              />
             </div>
 
             <button
@@ -798,6 +830,12 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
                 <ScanFace className="w-4 h-4 text-[var(--tx-cta)]" />
                 Biometric &amp; Passive Liveness Checks
               </div>
+              <LivenessUnlock
+                state={resolvedLivenessState}
+                previewUrl={selfiePreview}
+                statusMessage={resolvedLivenessMessage}
+                onRetry={() => selfieInputRef.current?.click()}
+              />
               <ul className="space-y-2 text-[11px] text-[var(--tx-muted)]">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0 mt-0.5" />
@@ -807,17 +845,7 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
                   <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0 mt-0.5" />
                   <span>2D FFT spectral moiré &amp; glare screening to verify live presentation (anti-spoofing).</span>
                 </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0 mt-0.5" />
-                  <span>Boundary integrity inspection to confirm an authentic unedited portrait.</span>
-                </li>
               </ul>
-              {selfieFile && (
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="truncate">Selfie ready: {selfieFile.name}</span>
-                </div>
-              )}
             </div>
           </div>
 
@@ -900,24 +928,14 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back</span>
             </button>
-            <button
-              type="button"
-              disabled={submitting}
+            <VerifyButton
+              state={submitting ? 'loading' : submittedRecord ? 'success' : errorMsg ? 'error' : 'idle'}
               onClick={handleFinalSubmit}
-              className="px-6 py-2.5 rounded-xl tx-btn-primary text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              {submitting ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Running Verification &amp; Generating TID...</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  <span>Submit Verification Request</span>
-                </>
-              )}
-            </button>
+              idleLabel="Submit Verification Request"
+              loadingLabel="Running Verification & Generating TID..."
+              successLabel="Submitted"
+              errorMessage={errorMsg || 'Verification submission failed. Please retry.'}
+            />
           </div>
         </GlassCard>
       )}

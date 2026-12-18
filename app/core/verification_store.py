@@ -391,7 +391,9 @@ class VerificationStore:
                     }
 
                 # Issue immutable verification certificate ONLY on authorized officer approval
-                if not rec.get("certificate_id"):
+                existing_cert_id = rec.get("certificate_id")
+                existing_cert = certs.get(existing_cert_id) if existing_cert_id else None
+                if not existing_cert_id or (existing_cert and existing_cert.get("revoked")):
                     cert_id = self.generate_unique_certificate_id_locked(set(certs.keys()))
                     scope = (
                         f"Identity Verification ({rec['credential_type']}): Document Forensics & OCR Consistency, "
@@ -420,6 +422,7 @@ class VerificationStore:
                         credential_type=rec["credential_type"],
                         verification_result="VERIFIED",
                         verification_scope=scope,
+                        verified_at=now_iso,
                         issued_at=now_iso,
                         issued_by=f"{reviewer_name} ({reviewer_id})",
                         integrity_hash=integrity_hash,
@@ -431,7 +434,20 @@ class VerificationStore:
                     rec["certificate_issued_at"] = now_iso
                     rec["certificate_hash"] = integrity_hash
                     self._write_json(self.certificates_file, certs)
-            elif new_status == ApplicantVerificationStatus.REJECTED:
+            else:
+                if rec.get("certificate_id") and rec["certificate_id"] in certs:
+                    cid = rec["certificate_id"]
+                    certs[cid]["revoked"] = True
+                    certs[cid]["revoked_at"] = now_iso
+                    certs[cid]["revoked_by"] = f"{reviewer_name} ({reviewer_id})"
+                    certs[cid]["revocation_reason"] = (
+                        applicant_feedback
+                        or internal_reviewer_notes
+                        or f"Application status updated to {new_status.value}"
+                    )
+                    self._write_json(self.certificates_file, certs)
+
+            if new_status == ApplicantVerificationStatus.REJECTED:
                 rec["reviewer_status"] = "Rejected"
             elif new_status == ApplicantVerificationStatus.ACTION_REQUIRED:
                 rec["reviewer_status"] = "Additional Information Required"
@@ -455,13 +471,65 @@ class VerificationStore:
             self._write_json(self.verifications_file, records)
             return rec
 
+    def revoke_certificate(
+        self,
+        application_id: str,
+        reviewer_id: str,
+        reviewer_name: str,
+        reason: str,
+        internal_reviewer_notes: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Revoke an issued certificate and verification token while preserving auditability."""
+        now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+        with self._lock:
+            records = self._read_json(self.verifications_file, [])
+            tokens = self._read_json(self.tokens_file, {})
+            certs = self._read_json(self.certificates_file, {})
+
+            idx = next(
+                (i for i, r in enumerate(records) if r.get("application_id") == application_id),
+                None,
+            )
+            if idx is None:
+                return None
+
+            rec = records[idx]
+            rec["status"] = ApplicantVerificationStatus.REJECTED.value
+            rec["reviewer_status"] = "Certificate Revoked"
+            rec["reviewed_by"] = reviewer_id
+            rec["applicant_feedback"] = reason
+            if internal_reviewer_notes is not None:
+                rec["internal_reviewer_notes"] = internal_reviewer_notes
+            rec["updated_at"] = now_iso
+
+            cert_id = rec.get("certificate_id")
+            if cert_id and cert_id in certs:
+                certs[cert_id]["revoked"] = True
+                certs[cert_id]["revoked_at"] = now_iso
+                certs[cert_id]["revoked_by"] = f"{reviewer_name} ({reviewer_id})"
+                certs[cert_id]["revocation_reason"] = reason
+                self._write_json(self.certificates_file, certs)
+
+            tok_id = rec.get("token_id")
+            if tok_id and tok_id in tokens:
+                tokens[tok_id]["status"] = ApplicantVerificationStatus.REJECTED.value
+                tokens[tok_id]["revoked"] = True
+                tokens[tok_id]["updated_at"] = now_iso
+                self._write_json(self.tokens_file, tokens)
+
+            records[idx] = rec
+            self._write_json(self.verifications_file, records)
+            return rec
+
     def get_certificate_by_application(self, application_id: str) -> Optional[CertificateRecord]:
         with self._lock:
             certs = self._read_json(self.certificates_file, {})
-            for c in certs.values():
-                if c.get("application_id") == application_id:
-                    return CertificateRecord(**c)
-            return None
+            matches = [c for c in certs.values() if c.get("application_id") == application_id]
+            if not matches:
+                return None
+            # Prefer active non-revoked certificate if re-issued, else latest
+            active = next((c for c in reversed(matches) if not c.get("revoked")), None)
+            return CertificateRecord(**(active or matches[-1]))
 
     def get_certificate_by_id(self, certificate_id: str) -> Optional[CertificateRecord]:
         with self._lock:
@@ -486,7 +554,9 @@ class VerificationStore:
         except Exception:
             return False
 
-    def verify_token_or_tid(self, identifier: str) -> PublicTokenVerificationResponse:
+    def verify_token_or_tid(
+        self, identifier: str, expected_cert_id: Optional[str] = None
+    ) -> PublicTokenVerificationResponse:
         """
         Public verification check for QR codes and verification tokens.
         Resolves by token_id (VTOK-...), TID (TID-...), or certificate_id (CERT-...).
@@ -494,6 +564,9 @@ class VerificationStore:
         """
         clean = (identifier or "").strip()
         if not clean or not re.fullmatch(r"[A-Za-z0-9_-]{3,128}", clean):
+            return PublicTokenVerificationResponse(valid=False, status="Invalid")
+        clean_expected_cert = (expected_cert_id or "").strip() or None
+        if clean_expected_cert and not re.fullmatch(r"[A-Za-z0-9_-]{3,128}", clean_expected_cert):
             return PublicTokenVerificationResponse(valid=False, status="Invalid")
 
         with self._lock:
@@ -515,8 +588,13 @@ class VerificationStore:
                 if not matched_tok:
                     is_revoked = bool(cert.get("revoked", False))
                     is_expired = self._is_expired(cert.get("expires_at"))
-                    is_verified = (not is_revoked) and (not is_expired)
-                    status_str = "Revoked" if is_revoked else ("Expired" if is_expired else "Verified")
+                    cert_mismatch = bool(clean_expected_cert and cert.get("certificate_id") != clean_expected_cert)
+                    is_verified = (not is_revoked) and (not is_expired) and (not cert_mismatch)
+                    status_str = (
+                        "Invalid"
+                        if cert_mismatch
+                        else ("Revoked" if is_revoked else ("Expired" if is_expired else "Verified"))
+                    )
                     return PublicTokenVerificationResponse(
                         valid=is_verified,
                         status=status_str,
@@ -529,16 +607,24 @@ class VerificationStore:
                         integrity_hash=cert.get("integrity_hash") if is_verified else None,
                         scope=(cert.get("verification_scope") or "Digital Identity Verification")
                         if is_verified
-                        else "Certificate is inactive or revoked.",
+                        else "Certificate is inactive, mismatched, or revoked.",
                     )
 
             if not matched_tok:
                 return PublicTokenVerificationResponse(valid=False, status="Not Found")
 
             status_val = matched_tok.get("status", "Under Review")
-            is_revoked = bool(matched_tok.get("revoked", False))
             cert_id = matched_tok.get("certificate_id")
             cert = certs.get(cert_id) if cert_id else None
+            if clean_expected_cert and cert_id != clean_expected_cert:
+                return PublicTokenVerificationResponse(
+                    valid=False,
+                    status="Invalid",
+                    tid=matched_tok.get("tid"),
+                    token_id=matched_tok.get("token_id"),
+                    scope="Provided Certificate ID does not match the verification token record.",
+                )
+            is_revoked = bool(matched_tok.get("revoked", False)) or bool(cert and cert.get("revoked", False))
             is_expired = self._is_expired(matched_tok.get("expires_at")) or self._is_expired(
                 cert.get("expires_at") if cert else None
             )
@@ -568,6 +654,7 @@ class VerificationStore:
     def to_applicant_view(rec: Dict[str, Any]) -> ApplicantVerificationPublicView:
         status_val = rec.get("status", ApplicantVerificationStatus.DRAFT.value)
         cert_id = rec.get("certificate_id")
+        cert = self.get_certificate_by_application(rec["application_id"]) if status_val == ApplicantVerificationStatus.VERIFIED.value else None
         return ApplicantVerificationPublicView(
             application_id=rec["application_id"],
             case_id=rec.get("case_id"),
@@ -595,7 +682,9 @@ class VerificationStore:
             selfie_filename=rec.get("selfie_filename"),
             certificate_id=cert_id,
             certificate_eligible=(
-                status_val == ApplicantVerificationStatus.VERIFIED.value and bool(cert_id)
+                status_val == ApplicantVerificationStatus.VERIFIED.value
+                and bool(cert_id)
+                and bool(cert and not cert.revoked)
             ),
             certificate_issued_at=rec.get("certificate_issued_at"),
             certificate_hash=rec.get("certificate_hash"),

@@ -172,7 +172,9 @@ def test_config_update_endpoint():
     update_payload = {
         "weights": {
             "document_forensics": 0.40,
-            "biometric_liveness": 0.30
+            "biometric_liveness": 0.30,
+            "metadata_integrity": 0.15,
+            "contextual_behavior": 0.15,
         },
         "thresholds": {
             "low_risk_fast_track": 88.0
@@ -183,6 +185,20 @@ def test_config_update_endpoint():
     data = res.json()
     assert data["weights"]["document_forensics"] == 0.40
     assert data["thresholds"]["low_risk_fast_track"] == 88.0
+
+    # Restore default weights
+    client.post(
+        "/api/config",
+        json={
+            "weights": {
+                "document_forensics": 0.35,
+                "biometric_liveness": 0.30,
+                "metadata_integrity": 0.15,
+                "contextual_behavior": 0.20,
+            },
+            "thresholds": {"low_risk_fast_track": 85.0},
+        },
+    )
 
 def test_reports_generate_endpoint():
     req = {

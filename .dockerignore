@@ -1,17 +1,23 @@
 # Python environments & caches
 venv/
+.venv/
 __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+requirements-dev.txt
 
 # Frontend & mobile artifacts (served via Firebase Hosting)
 frontend/
+dist/
 *.apk
+*.zip
 
-# Version control & local secrets
+# Version control, CI, & local secrets
 .git/
+.github/
 .gitignore
+.vscode/
 .env
 .env.*
 !.env.example
@@ -22,12 +28,14 @@ firestore.rules
 database.rules.json
 storage.rules
 
-# Tests & docs
+# Tests, docs, & local dev data
 tests/
 docs/
 scripts/
 README.md
-
-# User upload runtime artifacts
+CHANGELOG_FIXES.md
+SECURITY_ROTATION.md
 data/uploads/*
 !data/uploads/.gitkeep
+data/*.json
+data/audit/*

@@ -8,7 +8,9 @@ import {
   Clock,
   FileText,
   ScanFace,
-  Award
+  Award,
+  Download,
+  Ban
 } from 'lucide-react';
 import { GlassCard } from '../ui/GlassCard';
 import {
@@ -18,7 +20,9 @@ import {
 } from '../../types';
 import {
   fetchOfficerVerifications,
-  submitOfficerVerificationDecision
+  submitOfficerVerificationDecision,
+  revokeOfficerVerification,
+  downloadOfficerCertificatePdf
 } from '../../api';
 import { subscribeToOfficerVerifications } from '../../firebase';
 
@@ -34,19 +38,24 @@ export const OfficerVerificationsPanel: React.FC<OfficerVerificationsPanelProps>
   const [applications, setApplications] = useState<OfficerVerificationRecord[]>([]);
   const [selected, setSelected] = useState<OfficerVerificationRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [applicantFeedback, setApplicantFeedback] = useState('');
   const [internalNotes, setInternalNotes] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const items = await fetchOfficerVerifications(statusFilter === 'ALL' ? undefined : statusFilter);
       setApplications(items);
       setSelected((curr) =>
         curr ? items.find((i) => i.application_id === curr.application_id) || items[0] || null : items[0] || null
       );
+    } catch (err: any) {
+      setLoadError(err?.message || 'Unable to load applicant submissions.');
     } finally {
       setLoading(false);
     }
@@ -113,6 +122,61 @@ export const OfficerVerificationsPanel: React.FC<OfficerVerificationsPanelProps>
     }
   };
 
+  const handleRevoke = async () => {
+    if (!selected) return;
+    if (!applicantFeedback.trim()) {
+      onNotify?.(
+        'warning',
+        'Revocation Reason Required',
+        'Enter the official revocation reason in Applicant-Facing Instructions before revoking.'
+      );
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const updated = await revokeOfficerVerification(selected.application_id, {
+        reason: applicantFeedback.trim(),
+        internal_reviewer_notes: internalNotes.trim() || undefined
+      });
+      setApplications((prev) =>
+        prev.map((a) => (a.application_id === updated.application_id ? updated : a))
+      );
+      setSelected(updated);
+      setApplicantFeedback('');
+      setInternalNotes('');
+      onUpdated?.();
+      onNotify?.(
+        'warning',
+        'Certificate Revoked',
+        `${updated.applicant_name} (${updated.tid || updated.application_id}) certificate has been revoked.`
+      );
+    } catch (err: any) {
+      onNotify?.('error', 'Revocation Failed', err?.message || 'Unable to revoke certificate.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!selected) return;
+    setDownloadingPdf(true);
+    try {
+      const blob = await downloadOfficerCertificatePdf(selected.application_id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `TrustX-Certificate-${selected.tid || selected.application_id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err: any) {
+      onNotify?.('error', 'Certificate Download Failed', err?.message || 'Unable to download PDF certificate.');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   return (
     <GlassCard className="p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--tx-border)] pb-3">
@@ -151,6 +215,19 @@ export const OfficerVerificationsPanel: React.FC<OfficerVerificationsPanelProps>
           </button>
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={loadApplications}
+            className="px-2.5 py-1 rounded-lg bg-[var(--tx-surface)] border border-[var(--tx-border)] text-[11px] font-bold cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {applications.length === 0 ? (
         <div className="py-8 text-center text-xs text-[var(--tx-muted)]">
@@ -315,6 +392,28 @@ export const OfficerVerificationsPanel: React.FC<OfficerVerificationsPanelProps>
                       <XCircle className="w-3.5 h-3.5" />
                       <span>Reject</span>
                     </button>
+                    {selected.certificate_eligible && (
+                      <button
+                        type="button"
+                        disabled={downloadingPdf}
+                        onClick={handleDownloadPdf}
+                        className="px-3.5 py-2 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
+                        <span>{downloadingPdf ? 'Downloading...' : 'Download Certificate PDF'}</span>
+                      </button>
+                    )}
+                    {selected.status === 'Verified' && (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={handleRevoke}
+                        className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        <span>Revoke Certificate</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

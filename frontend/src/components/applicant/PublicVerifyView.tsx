@@ -14,28 +14,34 @@ import {
 import { verifyPublicToken } from '../../api';
 import { PublicTokenVerificationResult } from '../../types';
 import { GlassCard, TrustXLogo, ThemeToggle, AmbientBackground } from '../ui';
+import { ShareCredentialCard } from './ShareCredentialCard';
 
 interface PublicVerifyViewProps {
   initialToken?: string;
+  initialCertId?: string;
+  embedded?: boolean;
   onBackToLogin?: () => void;
 }
 
 export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
   initialToken = '',
+  initialCertId = '',
+  embedded = false,
   onBackToLogin
 }) => {
   const [queryToken, setQueryToken] = useState(initialToken);
+  const [queryCertId, setQueryCertId] = useState(initialCertId);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PublicTokenVerificationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const runLookup = async (tok: string) => {
+  const runLookup = async (tok: string, certId?: string) => {
     const clean = tok.trim();
     if (!clean) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await verifyPublicToken(clean);
+      const res = await verifyPublicToken(clean, certId);
       setResult(res);
     } catch (err: any) {
       setError(err?.message || 'Unable to verify token at this time.');
@@ -46,21 +52,28 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
   };
 
   useEffect(() => {
+    let urlCertId = initialCertId;
+    if (!urlCertId && typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      urlCertId = params.get('id') || '';
+    }
+    if (urlCertId) {
+      setQueryCertId(urlCertId);
+    }
     if (initialToken.trim()) {
       setQueryToken(initialToken);
-      runLookup(initialToken);
+      runLookup(initialToken, urlCertId || undefined);
     }
-  }, [initialToken]);
+  }, [initialToken, initialCertId]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    runLookup(queryToken);
+    runLookup(queryToken, queryCertId || undefined);
   };
 
-  return (
-    <div className="min-h-[100dvh] w-full relative overflow-y-auto bg-transparent text-[var(--tx-text)] px-4 py-6 sm:py-10">
-      <AmbientBackground />
-      <div className="relative z-10 max-w-3xl mx-auto space-y-6">
+  const innerContent = (
+    <div className={embedded ? 'w-full space-y-6' : 'relative z-10 max-w-3xl mx-auto space-y-6'}>
+      {!embedded && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {onBackToLogin && (
@@ -77,6 +90,7 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
           </div>
           <ThemeToggle variant="compact" size="sm" />
         </div>
+      )}
 
         <GlassCard variant="panel" className="p-6 sm:p-8 space-y-6">
           <div className="text-center space-y-2">
@@ -135,7 +149,7 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
                 <div className="flex items-center gap-3">
                   {result.valid ? (
                     <CheckCircle2 className="w-7 h-7 text-emerald-500 shrink-0" />
-                  ) : result.status === 'Not Found' || result.status === 'Revoked' ? (
+                  ) : result.status === 'Not Found' || result.status === 'Invalid' || result.status === 'Revoked' ? (
                     <XCircle className="w-7 h-7 text-red-500 shrink-0" />
                   ) : (
                     <Clock className="w-7 h-7 text-amber-500 shrink-0" />
@@ -213,10 +227,27 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
                 <div><strong>Scope:</strong> {result.scope}</div>
                 <div className="italic">{result.disclaimer}</div>
               </div>
+
+              {(result.token_id || result.tid) && (
+                <ShareCredentialCard
+                  token={result.token_id || result.tid || ''}
+                  certId={result.certificate_id || undefined}
+                />
+              )}
             </div>
           )}
         </GlassCard>
       </div>
+  );
+
+  if (embedded) {
+    return innerContent;
+  }
+
+  return (
+    <div className="min-h-[100dvh] w-full relative overflow-y-auto bg-transparent text-[var(--tx-text)] px-4 py-6 sm:py-10">
+      <AmbientBackground />
+      {innerContent}
     </div>
   );
 };
