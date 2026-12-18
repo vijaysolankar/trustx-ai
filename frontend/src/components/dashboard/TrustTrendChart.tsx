@@ -140,7 +140,11 @@ export const TrustTrendChart: React.FC<TrustTrendChartProps> = ({
         </div>
       </div>
 
-      <div className="h-64 w-full min-w-0 relative">
+      <div
+        className="h-64 w-full min-w-0 relative"
+        role="img"
+        aria-label={`Trust Score Stability Trend over ${timeRange}: latest trust score ${(chartData[chartData.length - 1]?.trustScore ?? 0)} out of 100 across ${cases.length} cases.`}
+      >
         {isLoading ? (
           <div className="absolute inset-0 flex items-center justify-center">
             <RefreshCw className="w-6 h-6 text-[var(--tx-cta)] animate-spin" />

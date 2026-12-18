@@ -1274,15 +1274,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <Download className="w-4 h-4" />
                 <span>Download APK</span>
               </a>
-              <a
-                href="/trustx-ai-app.zip"
-                download="trustx-ai-app.zip"
-                className="px-4 py-2.5 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] text-[var(--tx-text)] hover:text-[var(--tx-highlight-text)] border border-[var(--tx-border)] font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
-                title="ZIP Archive containing APK for all platforms"
-              >
-                <Download className="w-4 h-4 text-[var(--tx-cta)]" />
-                <span>Download ZIP</span>
-              </a>
+              <span className="px-3.5 py-2.5 rounded-xl bg-[var(--tx-bg)] text-[var(--tx-muted)] border border-[var(--tx-border)] text-xs font-medium">
+                Built via CI release pipeline
+              </span>
             </div>
           </div>
         </GlassCard>

@@ -267,7 +267,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.96 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-5xl h-[100vh] h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-h-[92dvh] glass-panel rounded-none sm:rounded-3xl border-0 sm:border border-[var(--glass-border)] shadow-2xl flex flex-col overflow-hidden my-auto relative"
+        className="w-full sm:max-w-5xl h-[100vh] h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-h-[92dvh] bg-[var(--tx-surface)] rounded-none sm:rounded-3xl border-0 sm:border border-[var(--tx-border-strong)] shadow-2xl flex flex-col overflow-hidden my-auto relative"
       >
         {/* Modal Top Header */}
         <div className="p-4 sm:px-6 sm:py-3.5 border-b border-[var(--tx-border)] bg-transparent shrink-0 flex items-start justify-between gap-3 pt-[max(env(safe-area-inset-top,0px),1rem)]">
@@ -362,9 +362,89 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
         {/* Scrollable Modal Content */}
         <div className="p-4 md:p-6 overflow-y-auto overscroll-contain flex-1 space-y-5 bg-transparent">
-          {/* TAB 0: CASE DETAIL & OCR COMPARISON VIEW */}
+          {/* TAB 0: TWO-PANE EVIDENCE + PLAIN-LANGUAGE WHY THIS SCORE + OCR DIFF */}
           {activeTab === 'identity' && (
             <div className="space-y-5">
+              {/* Two-Pane Summary: Left = Evidence Preview, Right = Why This Score + Technical Details */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4" data-testid="case-two-pane-review">
+                <div className="lg:col-span-5 p-4 rounded-2xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[var(--tx-text)]">Submitted Evidence</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('forensics')}
+                      className="text-[11px] font-bold text-[var(--tx-cta)] hover:underline cursor-pointer"
+                    >
+                      Inspect Full Forensics →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="h-28 rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] overflow-hidden flex items-center justify-center p-1.5">
+                      {caseRecord.document_image_url ? (
+                        <AuthenticatedImage
+                          src={caseRecord.document_image_url}
+                          alt="Uploaded identity document evidence"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-[var(--tx-muted)]">No ID image</span>
+                      )}
+                    </div>
+                    <div className="h-28 rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] overflow-hidden flex items-center justify-center p-1.5">
+                      {caseRecord.selfie_image_url ? (
+                        <AuthenticatedImage
+                          src={caseRecord.selfie_image_url}
+                          alt="Uploaded applicant selfie evidence"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-[var(--tx-muted)]">No selfie</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7 p-4 rounded-2xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--tx-text)]">
+                      Why this score?
+                    </h3>
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
+                      AI-assisted, human-decided
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--tx-text)] leading-relaxed bg-[var(--tx-surface)] p-3 rounded-xl border border-[var(--tx-border)]">
+                    {assessment.natural_language_explanation}
+                  </p>
+                  <p className="text-[11px] text-[var(--tx-muted)]">
+                    Notice: Forensic scores are heuristic indicators, not definitive proof. Final approval or escalation always requires human judgment.
+                  </p>
+                  <details className="rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] p-2.5 text-xs">
+                    <summary className="font-bold text-[var(--tx-text)] cursor-pointer select-none">
+                      Technical details (forensic signals &amp; confidence interval)
+                    </summary>
+                    <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
+                      <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                        <span className="text-[10px] text-[var(--tx-muted)] block">95% CI</span>
+                        <strong>[{ci.ci_lower}, {ci.ci_upper}]</strong>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                        <span className="text-[10px] text-[var(--tx-muted)] block">Tamper Risk</span>
+                        <strong>{docForensics.tamper_risk_score}%</strong>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                        <span className="text-[10px] text-[var(--tx-muted)] block">ELA Max Div</span>
+                        <strong>{docForensics.ela_max_divergence}</strong>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                        <span className="text-[10px] text-[var(--tx-muted)] block">Face Sim.</span>
+                        <strong>{bioVer.cosine_similarity.toFixed(3)}</strong>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              </div>
+
               {/* Forensic Advisory Indicator Card + Biometric Similarity Card */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Forensic Advisory Indicator Card */}
@@ -1251,15 +1331,34 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="p-3.5 sm:px-6 sm:py-3 border-t border-[var(--tx-border)] bg-[var(--tx-surface)] shrink-0 flex items-center justify-between gap-3 text-xs text-[var(--tx-muted)] pb-[max(env(safe-area-inset-bottom,0px),0.85rem)]">
-          <span className="text-[11px] font-semibold flex-1 min-w-0 truncate">
-            TrustX AI Forensic Enclave • Non-Repudiation
-          </span>
+        {/* Sticky Decision Footer */}
+        <div
+          data-testid="sticky-decision-bar"
+          className="p-3.5 sm:px-6 sm:py-3 border-t border-[var(--tx-border)] bg-[var(--tx-surface)] shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[var(--tx-muted)] pb-[max(env(safe-area-inset-bottom,0px),0.85rem)]"
+        >
+          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2">
+            <label htmlFor="sticky-decision-reason" className="sr-only">
+              Decision reason (required)
+            </label>
+            <input
+              id="sticky-decision-reason"
+              type="text"
+              value={reviewerNotes}
+              onChange={(e) => setReviewerNotes(e.target.value)}
+              placeholder="Enter required decision rationale before sealing..."
+              className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border-strong)] text-xs text-[var(--tx-text)] placeholder:text-[var(--tx-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tx-cta)]"
+            />
+            <SplitConfirm
+              state={isSubmitting ? 'loading' : decisionRecorded ? 'success' : decisionError ? 'error' : 'idle'}
+              reason={reviewerNotes}
+              onDecide={handleSplitDecision}
+              statusText={decisionError || (decisionRecorded ? 'Decision sealed' : undefined)}
+            />
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] transition-all min-h-[38px] flex items-center justify-center cursor-pointer shrink-0"
+            className="px-4 py-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] transition-all min-h-[44px] flex items-center justify-center cursor-pointer shrink-0"
           >
             Close
           </button>

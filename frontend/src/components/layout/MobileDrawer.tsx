@@ -206,7 +206,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   <span>AES-256 Verified Session</span>
                 </div>
                 <p className="text-[10px] text-[var(--tx-muted)] mt-1">
-                  TrustX AI © 2026 Academic Research Prototype
+                  TrustX AI © 2026 Digital Trust Platform
                 </p>
               </div>
             </div>

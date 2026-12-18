@@ -35,12 +35,14 @@ import {
 } from '../../api';
 import { getActiveUid, subscribeToApplicantVerifications } from '../../firebase';
 import {
-  AmbientBackground,
+  CardSkeletonList,
+  ErrorState,
   GlassCard,
   ThemeToggle,
   ToastContainer,
   TrustXLogo
 } from '../ui';
+import { OfflineBanner } from '../ui/OfflineBanner';
 import { ApplicantVerificationWizard } from './ApplicantVerificationWizard';
 import { PublicVerifyView } from './PublicVerifyView';
 import { ShareCredentialCard } from './ShareCredentialCard';
@@ -250,19 +252,22 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
   return (
     <div
       data-testid="applicant-portal-shell"
-      className="h-[100dvh] w-full relative bg-transparent text-[var(--tx-text)] flex flex-col overflow-hidden"
+      className="h-[100dvh] w-full relative tx-data-shell text-[var(--tx-text)] flex flex-col overflow-hidden"
     >
-      <AmbientBackground />
+      <a href="#applicant-main-content" className="tx-skip-link">
+        Skip to main content
+      </a>
+      <OfflineBanner />
       <ToastContainer toasts={toasts} onDismiss={onDismissToast} />
 
       {/* Header */}
-      <header className="sticky top-0 z-40 shrink-0 w-full glass-panel border-b border-[var(--glass-border)] px-3 sm:px-6 py-2.5">
+      <header className="sticky top-0 z-40 shrink-0 w-full glass-panel border-b border-[var(--tx-border)] px-3 sm:px-6 py-2.5">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden w-9 h-9 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] flex items-center justify-center cursor-pointer"
+              className="md:hidden min-w-[44px] min-h-[44px] rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] flex items-center justify-center cursor-pointer"
               aria-label="Open applicant menu"
             >
               <Menu className="w-4 h-4" />
@@ -325,12 +330,14 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
               })}
             </div>
 
-            <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[10px] text-[var(--tx-muted)] space-y-1">
+            <div className="p-3 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[10px] text-[var(--tx-muted)] space-y-1.5">
               <div className="font-bold text-[var(--tx-text)] flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
-                Applicant Privacy Active
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0" aria-hidden="true" />
+                <span>AI-Assisted, Human-Decided</span>
               </div>
-              <p>Your documents and biometrics are isolated to your account and verified via TrustX AI.</p>
+              <p>
+                Your documents and biometrics are isolated to your account. Automated forensic checks provide advisory signals only — every final outcome is decided by a human reviewer.
+              </p>
             </div>
           </div>
         </aside>
@@ -375,10 +382,15 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
                 </div>
               </GlassCard>
 
-              {loading && verifications.length === 0 ? (
-                <GlassCard className="p-10 text-center text-xs text-[var(--tx-muted)]">
-                  Loading verification records...
-                </GlassCard>
+              {loadError && verifications.length === 0 ? (
+                <ErrorState
+                  title="Unable to load your verification status"
+                  message={loadError}
+                  onRetry={loadData}
+                  retryLabel="Retry loading"
+                />
+              ) : loading && verifications.length === 0 ? (
+                <CardSkeletonList count={3} />
               ) : !activeApp ? (
                 <GlassCard className="p-8 text-center space-y-3" data-testid="applicant-empty-state">
                   <FileText className="w-10 h-10 text-[var(--tx-muted)] mx-auto" />

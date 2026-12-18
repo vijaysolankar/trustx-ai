@@ -8,8 +8,8 @@
  * - Word-level confidence scoring, low-confidence token flagging, & retry support
  */
 
-import { createWorker, OEM } from 'tesseract.js';
-import * as pdfjsLib from 'pdfjs-dist';
+import type { Worker } from 'tesseract.js';
+import type * as PdfjsModule from 'pdfjs-dist';
 import {
   DocumentUnderstandingResult,
   OcrExtractionResult,
@@ -42,17 +42,20 @@ const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 const MAX_PDF_PAGES = 50;
 
 let pdfWorkerConfigured = false;
-function ensurePdfWorkerConfigured() {
-  if (pdfWorkerConfigured) return;
-  try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-      'pdfjs-dist/build/pdf.worker.min.mjs',
-      import.meta.url
-    ).toString();
-    pdfWorkerConfigured = true;
-  } catch {
-    // Fallback for test environments without import.meta.url asset resolution
+async function loadPdfjs(): Promise<typeof PdfjsModule> {
+  const pdfjsLib = await import('pdfjs-dist');
+  if (!pdfWorkerConfigured) {
+    try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+        'pdfjs-dist/build/pdf.worker.min.mjs',
+        import.meta.url
+      ).toString();
+      pdfWorkerConfigured = true;
+    } catch {
+      // Fallback for test environments without import.meta.url asset resolution
+    }
   }
+  return pdfjsLib;
 }
 
 /**
@@ -228,7 +231,8 @@ function extractWordsFromPage(
 async function createTesseractWorkerWithFallback(
   language: SupportedOcrLanguage,
   onProgress?: (pct: number, statusText: string) => void
-): Promise<{ worker: Awaited<ReturnType<typeof createWorker>>; activeLanguage: string; warning?: string }> {
+): Promise<{ worker: Worker; activeLanguage: string; warning?: string }> {
+  const { createWorker, OEM } = await import('tesseract.js');
   const logger = (m: { status: string; progress: number }) => {
     if (onProgress && typeof m.progress === 'number') {
       onProgress(Math.round(m.progress * 100), m.status || 'Recognizing text');
@@ -370,7 +374,7 @@ export async function runDocumentOcrPipeline(
   }
 
   // ==================== PDF PROCESSING (DIGITAL + SCANNED MULTI-PAGE) ====================
-  ensurePdfWorkerConfigured();
+  const pdfjsLib = await loadPdfjs();
   emit({ stage: 'loading_pdf', percent: 12, message: 'Loading PDF structure with PDF.js...' });
 
   const buffer = await file.arrayBuffer();
@@ -385,7 +389,7 @@ export async function runDocumentOcrPipeline(
   const pages: OcrPageResult[] = [];
   const previewUrls: string[] = [];
   const allLowTokens: OcrLowConfidenceToken[] = [];
-  let ocrWorker: Awaited<ReturnType<typeof createWorker>> | null = null;
+  let ocrWorker: Worker | null = null;
   let activeLanguage: string = requestedLang;
   let usedOcrOnAnyPage = false;
 

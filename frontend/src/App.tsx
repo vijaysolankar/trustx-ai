@@ -54,33 +54,36 @@ import {
   ComplianceSecurity
 } from './components/dashboard';
 
-// Case Management & Applicant Submissions Review
-import { CaseTable, CaseDetailModal, OfficerVerificationsPanel, OfficerEmailsPanel } from './components/cases';
+// Lazy-loaded Heavy Officer & Secondary Views (Code Splitting)
+const CaseDetailModal = React.lazy(() => import('./components/cases/CaseDetailModal').then((m) => ({ default: m.CaseDetailModal })));
+const OfficerVerificationsPanel = React.lazy(() => import('./components/cases/OfficerVerificationsPanel').then((m) => ({ default: m.OfficerVerificationsPanel })));
+const OfficerEmailsPanel = React.lazy(() => import('./components/cases/OfficerEmailsPanel').then((m) => ({ default: m.OfficerEmailsPanel })));
+const VerificationForm = React.lazy(() => import('./components/verification/VerificationForm').then((m) => ({ default: m.VerificationForm })));
+const DigiLockerModal = React.lazy(() => import('./components/verification/DigiLockerModal').then((m) => ({ default: m.DigiLockerModal })));
+const DocumentAnalysisView = React.lazy(() => import('./components/documents/DocumentAnalysisView').then((m) => ({ default: m.DocumentAnalysisView })));
+const AIEngineView = React.lazy(() => import('./components/ai/AIEngineView').then((m) => ({ default: m.AIEngineView })));
+const AuditChainViewer = React.lazy(() => import('./components/ai/AuditChainViewer').then((m) => ({ default: m.AuditChainViewer })));
+const ReportsView = React.lazy(() => import('./components/views/ReportsView').then((m) => ({ default: m.ReportsView })));
+const SettingsView = React.lazy(() => import('./components/views/SettingsView').then((m) => ({ default: m.SettingsView })));
+const NotFoundPage = React.lazy(() => import('./components/views/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+const MediaReportView = React.lazy(() => import('./components/media/MediaReportView').then((m) => ({ default: m.MediaReportView })));
+const MediaHistoryTable = React.lazy(() => import('./components/media/MediaHistoryTable').then((m) => ({ default: m.MediaHistoryTable })));
+const UnifiedMediaDocumentAnalysisView = React.lazy(() =>
+  import('./components/analysis/UnifiedMediaDocumentAnalysisView').then((m) => ({ default: m.UnifiedMediaDocumentAnalysisView }))
+);
 
-// Dedicated Applicant Portal & Public Token Verification
-import { ApplicantPortal, PublicVerifyView } from './components/applicant';
-
-// Verification & Identity
-import { VerificationForm, DigiLockerModal } from './components/verification';
-
-// AI Document Forensics Core Module
-import { DocumentAnalysisView } from './components/documents';
-
-// AI Engines & Audit Ledger
-import { AIEngineView, AuditChainViewer } from './components/ai';
-
-// Application Views & Modals
-import { ReportsView, SettingsView } from './components/views';
-
-// Unified AI Media & Document Analysis
-import { MediaReportView, MediaHistoryTable } from './components/media';
-import { UnifiedMediaDocumentAnalysisView } from './components/analysis';
+// Lightweight Always-Needed Overview Components & Portal Shell
+import { CaseTable } from './components/cases/CaseTable';
+import { ApplicantPortal } from './components/applicant/ApplicantPortal';
+import { PublicVerifyView } from './components/applicant/PublicVerifyView';
+import { CommandPalette } from './components/layout/CommandPalette';
 
 // Dedicated Liquid-Glass Authentication Container
 import { AuthContainer } from './components/auth';
 
 // UI Primitives
-import { ToastContainer, GlassCard, ExitConfirmModal, TrustXLogo, TrustXIntro, AmbientBackground } from './components/ui';
+import { ToastContainer, GlassCard, ExitConfirmModal, TrustXLogo, TrustXIntro, AmbientBackground, CardSkeletonList, EmptyState, TierBadge, StatusBadge } from './components/ui';
+import { OfflineBanner } from './components/ui/OfflineBanner';
 import { LiquidGlassProvider } from './components/motion';
 
 const LazyMotionDemoPage = React.lazy(() => import('./components/motion/MotionDemoPage'));
@@ -192,8 +195,21 @@ function AppShell() {
 
   // Search and Alerts
   const [searchQuery, setSearchQuery] = useState('');
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [caseStatusFilterPreset, setCaseStatusFilterPreset] = useState<string>('ALL');
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isDigiLockerOpen, setIsDigiLockerOpen] = useState(false);
+
+  useEffect(() => {
+    const handleGlobalShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, []);
 
   // Toast Notifications
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -962,6 +978,25 @@ function AppShell() {
     day: 'numeric'
   });
 
+  // Known web routes vs 404 NotFoundPage
+  if (typeof window !== 'undefined') {
+    const p = window.location.pathname || '/';
+    const knownPrefixes = ['/', '/officer', '/applicant', '/verify', '/share/verify', '/dev/motion', '/login', '/register', '/forgot-password', '/reset-password'];
+    const isKnownRoute = knownPrefixes.some((prefix) => p === prefix || (prefix !== '/' && p.startsWith(prefix + '/')));
+    if (!isKnownRoute && publicVerifyToken === null) {
+      return (
+        <React.Suspense fallback={<div className="p-8 text-xs">Loading...</div>}>
+          <NotFoundPage
+            onGoHome={() => {
+              window.history.replaceState({}, '', '/');
+              window.location.reload();
+            }}
+          />
+        </React.Suspense>
+      );
+    }
+  }
+
   // Public token / certificate verification endpoint view (/verify?token=...&tid=...)
   if (publicVerifyToken !== null) {
     return (
@@ -1073,11 +1108,13 @@ function AppShell() {
     );
   }
 
-  // Authenticated Officer / Reviewer Workstation Render
+  // Authenticated Officer / Reviewer Workstation Render (clean flat data shell)
   return (
-    <div className="h-[100dvh] w-full relative bg-transparent text-[var(--tx-text)] flex flex-col selection:bg-[var(--tx-cta)] selection:text-[var(--tx-cta-text)] font-sans overflow-hidden transition-colors duration-200">
-      <AmbientBackground />
-      {showIntro && <TrustXIntro onComplete={() => setShowIntro(false)} />}
+    <div className="h-[100dvh] w-full relative tx-data-shell text-[var(--tx-text)] flex flex-col selection:bg-[var(--tx-cta)] selection:text-[var(--tx-cta-text)] font-sans overflow-hidden transition-colors duration-200">
+      <a href="#main-content" className="tx-skip-link">
+        Skip to main content
+      </a>
+      <OfflineBanner />
       
       {/* Toast Notification Container */}
       <ToastContainer
@@ -1690,21 +1727,41 @@ function AppShell() {
 
                   {/* DESKTOP VIEW (>= 768px) */}
                   <div className="hidden md:block space-y-6">
+                    {/* Breadcrumbs & Quick Search Trigger */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[var(--tx-muted)]">
+                        <span className="font-semibold text-[var(--tx-text)]">Officer Console</span>
+                        <span aria-hidden="true">/</span>
+                        <span>Work Queue &amp; Overview</span>
+                        <span className="ml-2 px-2 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] text-[10px] font-semibold">
+                          AI-assisted, human-decided
+                        </span>
+                      </nav>
+                      <button
+                        type="button"
+                        onClick={() => setIsCommandPaletteOpen(true)}
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border-strong)] text-xs font-medium text-[var(--tx-text)] flex items-center gap-2 cursor-pointer"
+                      >
+                        <span>Quick Search</span>
+                        <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-[var(--tx-bg)] border border-[var(--tx-border)]">Ctrl+K</kbd>
+                      </button>
+                    </div>
+
                     <div className="glass-card p-5 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                       <div className="min-w-0">
                         <h1 className="text-xl md:text-2xl font-extrabold text-[var(--tx-text)] tracking-tight truncate">
                           Welcome back, {userProfile.name || 'TrustX Officer'}
                         </h1>
                         <p className="text-xs text-[var(--tx-muted)] mt-0.5">
-                          {currentDateStr} • Active Zero-Trust Forensic Enclave
+                          {currentDateStr} • Priority cases ordered by risk tier and age for human authorization
                         </p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 shrink-0">
                         <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border)] text-xs">
-                          <Lock className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0" />
+                          <Lock className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0" aria-hidden="true" />
                           <span className="text-[var(--tx-muted)] whitespace-nowrap">
-                            Access Tier: <strong className="text-[var(--tx-text)]">{userProfile.role}</strong>
+                            Role: <strong className="text-[var(--tx-text)]">{userProfile.role}</strong>
                           </span>
                         </div>
 
@@ -1712,14 +1769,64 @@ function AppShell() {
                           type="button"
                           onClick={handleRefreshCases}
                           disabled={isRefreshing}
-                          className="px-3.5 py-1.5 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+                          className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border-strong)] text-xs font-bold text-[var(--tx-text)] flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap"
                         >
-                          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[var(--tx-cta)]' : ''}`} />
-                          <span>Refresh Data</span>
+                          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[var(--tx-cta)]' : ''}`} aria-hidden="true" />
+                          <span>Refresh Queue</span>
                         </button>
                       </div>
                     </div>
 
+                    {/* 1. OFFICER WORK QUEUE FIRST (sorted by risk & age) */}
+                    <section aria-labelledby="work-queue-heading" className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h2 id="work-queue-heading" className="text-sm font-extrabold text-[var(--tx-text)]">
+                          Priority Human-Review Work Queue ({pendingCount} Pending)
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCaseStatusFilterPreset('PENDING');
+                            navigateToTab('cases');
+                          }}
+                          className="text-xs font-bold text-[var(--tx-cta)] hover:underline cursor-pointer"
+                        >
+                          Open Full Queue →
+                        </button>
+                      </div>
+                      {loading && cases.length === 0 ? (
+                        <CardSkeletonList count={3} />
+                      ) : displayCases.length === 0 ? (
+                        <EmptyState
+                          title="Your verification queue is clear"
+                          description="No cases are waiting right now. Start a manual verification intake or review historical records."
+                          actionLabel="New Verification Intake"
+                          onAction={() => navigateToTab('intake')}
+                        />
+                      ) : (
+                        <CaseTable
+                          cases={[...displayCases].sort((a, b) => {
+                            const tierWeight: Record<string, number> = {
+                              CRITICAL_ANOMALY: 4,
+                              HIGH_RISK_FLAG: 3,
+                              MODERATE_RISK_REVIEW: 2,
+                              LOW_RISK_FAST_TRACK: 1,
+                            };
+                            const aPend = a.status === 'PENDING' ? 1 : 0;
+                            const bPend = b.status === 'PENDING' ? 1 : 0;
+                            if (bPend !== aPend) return bPend - aPend;
+                            const diff = (tierWeight[b.assessment?.risk_tier] || 0) - (tierWeight[a.assessment?.risk_tier] || 0);
+                            if (diff !== 0) return diff;
+                            return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+                          }).slice(0, 5)}
+                          onSelectCase={openCaseDetail}
+                          onRefresh={handleRefreshCases}
+                          isRefreshing={isRefreshing}
+                        />
+                      )}
+                    </section>
+
+                    {/* 2. CLICKABLE KPI METRICS + TRUST SCORE */}
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                       <div className="lg:col-span-5 flex min-w-0">
                         <div className="w-full min-w-0 flex">
@@ -1731,34 +1838,47 @@ function AppShell() {
                         <MetricCard
                           title="Total Registered Cases"
                           value={totalCount}
-                          subtitle="Authenticated identity transactions"
+                          subtitle="Click to view all cases"
                           type="total"
-                          onClick={() => navigateToTab('cases')}
+                          onClick={() => {
+                            setCaseStatusFilterPreset('ALL');
+                            navigateToTab('cases');
+                          }}
                         />
                         <MetricCard
                           title="Pending Review (HITL)"
                           value={pendingCount}
-                          subtitle="Awaiting officer authorization"
+                          subtitle="Click to filter pending queue"
                           type="pending"
-                          onClick={() => navigateToTab('cases')}
+                          onClick={() => {
+                            setCaseStatusFilterPreset('PENDING');
+                            navigateToTab('cases');
+                          }}
                         />
                         <MetricCard
                           title="Certified Verified"
                           value={approvedCount}
-                          subtitle="Passed anti-spoofing threshold"
+                          subtitle="Click to filter approved cases"
                           type="verified"
-                          onClick={() => navigateToTab('cases')}
+                          onClick={() => {
+                            setCaseStatusFilterPreset('APPROVED');
+                            navigateToTab('cases');
+                          }}
                         />
                         <MetricCard
                           title="Flagged Anomalies"
                           value={flaggedCount}
-                          subtitle="Spoofs, ELA divergence, synthetics"
+                          subtitle="Click to inspect escalated/flagged"
                           type="flagged"
-                          onClick={() => navigateToTab('cases')}
+                          onClick={() => {
+                            setCaseStatusFilterPreset('ESCALATED');
+                            navigateToTab('cases');
+                          }}
                         />
                       </div>
                     </div>
 
+                    {/* 3. TRENDS & MODULES */}
                     <TrustTrendChart
                       cases={displayCases}
                       trendSeries={dashboardSummary?.trend_series}
@@ -1783,139 +1903,149 @@ function AppShell() {
                       }}
                     />
 
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                      <div className="lg:col-span-4 min-w-0">
-                        <RecentAlerts
-                          alerts={alerts}
-                          onAlertClick={(a) => {
-                            if (a.caseId && cases.find((c) => c.case_id === a.caseId)) {
-                              openCaseDetail(cases.find((c) => c.case_id === a.caseId)!);
-                            } else {
-                              openNotificationDrawer();
-                            }
-                          }}
-                          onViewAllAlerts={openNotificationDrawer}
-                        />
-                      </div>
-
-                      <div className="lg:col-span-8 min-w-0">
-                        <CaseTable
-                          cases={displayCases.slice(0, 5)}
-                          onSelectCase={openCaseDetail}
-                          onRefresh={handleRefreshCases}
-                          isRefreshing={isRefreshing}
-                        />
-                      </div>
+                    <div className="grid grid-cols-1 gap-6">
+                      <RecentAlerts
+                        alerts={alerts}
+                        onAlertClick={(a) => {
+                          if (a.caseId && cases.find((c) => c.case_id === a.caseId)) {
+                            openCaseDetail(cases.find((c) => c.case_id === a.caseId)!);
+                          } else {
+                            openNotificationDrawer();
+                          }
+                        }}
+                        onViewAllAlerts={openNotificationDrawer}
+                      />
                     </div>
                   </div>
                 </>
               )}
 
               {activeTab === 'media-authenticity' && (
-                selectedMediaReport ? (
-                  <MediaReportView
-                    report={selectedMediaReport}
-                    officerName={userProfile.name}
-                    onBack={closeMediaReport}
-                    onReprocess={() => {
-                      closeMediaReport();
-                    }}
-                    onUpdated={(up) => setSelectedMediaReport(up)}
-                    onNotify={addToast}
-                  />
-                ) : (
-                  <UnifiedMediaDocumentAnalysisView
-                    onAnalysisCompleted={(rep, file) => {
-                      if (file) lastAnalyzedFileRef.current = file;
-                      openMediaReport(rep);
-                    }}
-                    onOpenHistory={() => navigateToTab('media-history')}
-                    onNotify={addToast}
-                  />
-                )
+                <React.Suspense fallback={<CardSkeletonList count={4} />}>
+                  {selectedMediaReport ? (
+                    <MediaReportView
+                      report={selectedMediaReport}
+                      officerName={userProfile.name}
+                      onBack={closeMediaReport}
+                      onReprocess={() => {
+                        closeMediaReport();
+                      }}
+                      onUpdated={(up) => setSelectedMediaReport(up)}
+                      onNotify={addToast}
+                    />
+                  ) : (
+                    <UnifiedMediaDocumentAnalysisView
+                      onAnalysisCompleted={(rep, file) => {
+                        if (file) lastAnalyzedFileRef.current = file;
+                        openMediaReport(rep);
+                      }}
+                      onOpenHistory={() => navigateToTab('media-history')}
+                      onNotify={addToast}
+                    />
+                  )}
+                </React.Suspense>
               )}
 
               {/* TAB: MEDIA FORENSICS HISTORY */}
               {activeTab === 'media-history' && (
-                <MediaHistoryTable
-                  onSelectReport={(rep) => {
-                    navigateToTab('media-authenticity');
-                    openMediaReport(rep);
-                  }}
-                  onNotify={addToast}
-                />
+                <React.Suspense fallback={<CardSkeletonList count={3} />}>
+                  <MediaHistoryTable
+                    onSelectReport={(rep) => {
+                      navigateToTab('media-authenticity');
+                      openMediaReport(rep);
+                    }}
+                    onNotify={addToast}
+                  />
+                </React.Suspense>
               )}
 
               {/* TAB: AI DOCUMENT FORENSICS (DOCUMENT INTEGRITY MODULE) */}
               {activeTab === 'doc-forensics' && (
-                <DocumentAnalysisView onNotify={addToast} />
+                <React.Suspense fallback={<CardSkeletonList count={3} />}>
+                  <DocumentAnalysisView onNotify={addToast} />
+                </React.Suspense>
               )}
 
               {/* TAB: INTAKE FORM */}
               {activeTab === 'intake' && (
-                <VerificationForm
-                  onAssessmentCompleted={handleAssessmentCompleted}
-                  onCancel={() => handleBack()}
-                />
+                <React.Suspense fallback={<CardSkeletonList count={3} />}>
+                  <VerificationForm
+                    onAssessmentCompleted={handleAssessmentCompleted}
+                    onCancel={() => handleBack()}
+                  />
+                </React.Suspense>
               )}
 
               {/* TAB: CASE QUEUE */}
               {activeTab === 'cases' && (
                 <div className="space-y-6">
-                  <OfficerVerificationsPanel
-                    onNotify={addToast}
-                    onUpdated={handleRefreshCases}
-                  />
+                  <React.Suspense fallback={<CardSkeletonList count={2} />}>
+                    <OfficerVerificationsPanel
+                      onNotify={addToast}
+                      onUpdated={handleRefreshCases}
+                    />
+                  </React.Suspense>
                   <CaseTable
                     cases={displayCases}
                     onSelectCase={openCaseDetail}
                     onRefresh={handleRefreshCases}
                     isRefreshing={isRefreshing}
+                    initialStatusFilter={caseStatusFilterPreset}
                   />
                 </div>
               )}
 
               {/* TAB: AI FORENSICS ENGINE */}
               {activeTab === 'ai-engine' && (
-                <AIEngineView
-                  onScenarioEvaluated={(c) => {
-                    setCases((prev) => [c, ...prev]);
-                    openCaseDetail(c);
-                  }}
-                  onRefreshCases={handleRefreshCases}
-                />
+                <React.Suspense fallback={<CardSkeletonList count={3} />}>
+                  <AIEngineView
+                    onScenarioEvaluated={(c) => {
+                      setCases((prev) => [c, ...prev]);
+                      openCaseDetail(c);
+                    }}
+                    onRefreshCases={handleRefreshCases}
+                  />
+                </React.Suspense>
               )}
 
               {/* TAB: OFFICIAL EMAILS OUTBOX */}
               {activeTab === 'emails' && (
-                <OfficerEmailsPanel onNotify={addToast} />
+                <React.Suspense fallback={<CardSkeletonList count={3} />}>
+                  <OfficerEmailsPanel onNotify={addToast} />
+                </React.Suspense>
               )}
 
               {/* TAB: AUDIT LEDGER */}
               {activeTab === 'audit' && (
-                <AuditChainViewer />
+                <React.Suspense fallback={<CardSkeletonList count={3} />}>
+                  <AuditChainViewer />
+                </React.Suspense>
               )}
 
               {/* TAB: COMPLIANCE REPORTS */}
               {activeTab === 'reports' && (
-                <ReportsView
-                  cases={cases}
-                  officerName={userProfile.name}
-                  officerBadgeId={userProfile.badgeId}
-                />
+                <React.Suspense fallback={<CardSkeletonList count={3} />}>
+                  <ReportsView
+                    cases={cases}
+                    officerName={userProfile.name}
+                    officerBadgeId={userProfile.badgeId}
+                  />
+                </React.Suspense>
               )}
 
               {/* TAB: SYSTEM SETTINGS */}
               {activeTab === 'settings' && (
-                <SettingsView
-                  config={config}
-                  onSaveConfig={handleSaveConfig}
-                  viewportMode={viewportMode}
-                  onViewportModeChange={setViewportMode}
-                  userProfile={userProfile}
-                  onProfileUpdated={(updated) => updateLocalProfile(updated)}
-                  rtdbConnected={rtdbConnected}
-                />
+                <React.Suspense fallback={<CardSkeletonList count={3} />}>
+                  <SettingsView
+                    config={config}
+                    onSaveConfig={handleSaveConfig}
+                    viewportMode={viewportMode}
+                    onViewportModeChange={setViewportMode}
+                    userProfile={userProfile}
+                    onProfileUpdated={(updated) => updateLocalProfile(updated)}
+                    rtdbConnected={rtdbConnected}
+                  />
+                </React.Suspense>
               )}
 
             </main>
@@ -1974,32 +2104,47 @@ function AppShell() {
         }}
       />
 
+      {/* Global Cmd/Ctrl+K Command Palette */}
+      <CommandPalette
+        open={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        cases={cases}
+        onSelectCase={openCaseDetail}
+        onNavigateTab={navigateToTab}
+      />
+
       {/* Case Detail Modal */}
       {selectedCase && (
-        <CaseDetailModal
-          caseRecord={selectedCase}
-          onClose={closeCaseDetail}
-          onSubmitDecision={handleSubmitDecision}
-          onNotify={addToast}
-        />
+        <React.Suspense fallback={<div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center"><CardSkeletonList count={2} /></div>}>
+          <CaseDetailModal
+            caseRecord={selectedCase}
+            onClose={closeCaseDetail}
+            onSubmitDecision={handleSubmitDecision}
+            onNotify={addToast}
+          />
+        </React.Suspense>
       )}
 
       {/* DigiLocker Verification Modal */}
-      <DigiLockerModal
-        isOpen={isDigiLockerOpen}
-        onClose={closeDigiLocker}
-        onVerified={(res: any) => {
-          const matchStr =
-            typeof res?.aadhaar_match_confidence === 'number'
-              ? ` • Match: ${res.aadhaar_match_confidence}%`
-              : '';
-          addToast(
-            res?.verification_status === 'VERIFIED' ? 'success' : 'error',
-            'DigiLocker Result',
-            `Status: ${res?.verification_status || 'COMPLETED'}${matchStr}`
-          );
-        }}
-      />
+      {isDigiLockerOpen && (
+        <React.Suspense fallback={null}>
+          <DigiLockerModal
+            isOpen={isDigiLockerOpen}
+            onClose={closeDigiLocker}
+            onVerified={(res: any) => {
+              const matchStr =
+                typeof res?.aadhaar_match_confidence === 'number'
+                  ? ` • Match: ${res.aadhaar_match_confidence}%`
+                  : '';
+              addToast(
+                res?.verification_status === 'VERIFIED' ? 'success' : 'error',
+                'DigiLocker Result',
+                `Status: ${res?.verification_status || 'COMPLETED'}${matchStr}`
+              );
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {/* Exit Confirmation Pop-up Modal */}
       <ExitConfirmModal

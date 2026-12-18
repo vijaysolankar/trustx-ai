@@ -19,18 +19,18 @@
   - [x] 3.3 Dependencies & build (`==` pins, valid model/package names, graceful Gemini degradation, `/api/health/ready`, remove built artifacts/zips from git)
   - [x] 3.4 Split `app/api/endpoints.py` into modular routers (`auth`, `cases`, `assess`, `audit`, `config`, `synthetic`, `health`)
   - [x] Phase 3 test gate
-- [ ] **Phase 4: UI / UX Professionalization**
-  - [ ] 4.1 Design system (`tokens.ts`, light/dark WCAG AA themes, clean flat surfaces, component library)
-  - [ ] 4.2 Role-based IA, Cmd/Ctrl+K command palette, Officer queue-first dashboard, two-pane Case Review
-  - [ ] 4.3 4-step ApplicantVerificationWizard (camera/quality/drafts/status timeline)
-  - [ ] 4.4 Loading skeletons, empty/error states with retry, inline validation, offline banner
-  - [ ] 4.5 Accessible Recharts + icon+label risk badges
-  - [ ] 4.6 Responsive mobile-first layouts (360/768/1024/1440, 44px touch targets)
-  - [ ] 4.7 Accessibility WCAG 2.2 AA (`jsx-a11y`, `vitest-axe`, focus trapping, landmarks, `aria-live`)
-  - [ ] 4.8 Performance (route/heavy-lib lazy loading, bundle analysis, font/image optimization)
-  - [ ] 4.9 Plain human copy, HITL cues, honest limitation notices
-  - [ ] 4.10 Branding, 404/error page, cohesive email/PDF templates, remove academic prototype wording from UI
-  - [ ] Phase 4 test gate
+- [x] **Phase 4: UI / UX Professionalization**
+  - [x] 4.1 Design system (`tokens.ts`, light/dark WCAG AA themes, clean flat surfaces, component library)
+  - [x] 4.2 Role-based IA, Cmd/Ctrl+K command palette, Officer queue-first dashboard, two-pane Case Review
+  - [x] 4.3 4-step ApplicantVerificationWizard (camera/quality/drafts/status timeline)
+  - [x] 4.4 Loading skeletons, empty/error states with retry, inline validation, offline banner
+  - [x] 4.5 Accessible Recharts + icon+label risk badges
+  - [x] 4.6 Responsive mobile-first layouts (360/768/1024/1440, 44px touch targets)
+  - [x] 4.7 Accessibility WCAG 2.2 AA (`jsx-a11y`, `vitest-axe`, focus trapping, landmarks, `aria-live`)
+  - [x] 4.8 Performance (route/heavy-lib lazy loading, bundle analysis, font/image optimization)
+  - [x] 4.9 Plain human copy, HITL cues, honest limitation notices
+  - [x] 4.10 Branding, 404/error page, cohesive email/PDF templates, remove academic prototype wording from UI
+  - [x] Phase 4 test gate
 - [ ] **Phase 5: Tests and Docs**
   - [ ] Backend security & reliability tests
   - [ ] Frontend a11y, wizard, and case-review tests

@@ -56,6 +56,19 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       <GlassCard
         variant="interactive"
         onClick={onClick}
+        role={onClick ? 'button' : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        aria-label={onClick ? `${title}: ${value}. ${subtitle}` : undefined}
+        onKeyDown={
+          onClick
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onClick();
+                }
+              }
+            : undefined
+        }
         className="p-4 md:p-5 h-full flex flex-col justify-between"
       >
       <div className="flex items-start justify-between gap-2">

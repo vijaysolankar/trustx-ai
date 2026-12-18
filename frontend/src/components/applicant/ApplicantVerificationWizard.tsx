@@ -101,6 +101,59 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
   const [submittedRecord, setSubmittedRecord] = useState<ApplicantVerificationRecord | null>(null);
   const [copiedTid, setCopiedTid] = useState(false);
   const [selfieInvalidMsg, setSelfieInvalidMsg] = useState<string | null>(null);
+  const [docQualityNote, setDocQualityNote] = useState<{ ok: boolean; label: string } | null>(null);
+  const [selfieQualityNote, setSelfieQualityNote] = useState<{ ok: boolean; label: string } | null>(null);
+  const [resumedDraftBanner, setResumedDraftBanner] = useState(false);
+
+  const WIZARD_DRAFT_KEY = 'trustx_applicant_wizard_draft_v1';
+
+  useEffect(() => {
+    if (initialDraft) return;
+    try {
+      const saved = localStorage.getItem(WIZARD_DRAFT_KEY);
+      if (!saved) return;
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object') {
+        if (parsed.applicantName && !applicantName) setApplicantName(String(parsed.applicantName));
+        if (parsed.dateOfBirth && !dateOfBirth) setDateOfBirth(String(parsed.dateOfBirth));
+        if (parsed.credentialType) setCredentialType(String(parsed.credentialType));
+        if (parsed.nationality) setNationality(String(parsed.nationality));
+        setResumedDraftBanner(true);
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (step === 'submitted') {
+      try {
+        localStorage.removeItem(WIZARD_DRAFT_KEY);
+      } catch {}
+      return;
+    }
+    try {
+      if (applicantName || dateOfBirth) {
+        localStorage.setItem(
+          WIZARD_DRAFT_KEY,
+          JSON.stringify({ applicantName, dateOfBirth, credentialType, nationality })
+        );
+      }
+    } catch {}
+  }, [applicantName, dateOfBirth, credentialType, nationality, step]);
+
+  const inspectImageQuality = (dataUrl: string, onDone: (note: { ok: boolean; label: string }) => void) => {
+    if (typeof Image === 'undefined') return;
+    const img = new Image();
+    img.onload = () => {
+      const minDim = Math.min(img.width || 0, img.height || 0);
+      if (minDim > 0 && minDim < 320) {
+        onDone({ ok: false, label: `Low resolution (${img.width}x${img.height}). Retake closer for sharper OCR.` });
+      } else {
+        onDone({ ok: true, label: `Clear framing (${img.width}x${img.height}) — ready for checks` });
+      }
+    };
+    img.src = dataUrl;
+  };
 
   const docInputRef = useRef<HTMLInputElement>(null);
   const secondaryInputRef = useRef<HTMLInputElement>(null);
@@ -207,7 +260,11 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
 
     if (!isPdf) {
       const reader = new FileReader();
-      reader.onload = () => setDocPreview(reader.result as string);
+      reader.onload = () => {
+        const res = reader.result as string;
+        setDocPreview(res);
+        inspectImageQuality(res, setDocQualityNote);
+      };
       reader.readAsDataURL(file);
     } else {
       setDocPreview(null);
@@ -269,8 +326,10 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
       (blob) => {
         if (!blob) return;
         const captured = new File([blob], `live_selfie_${Date.now()}.jpg`, { type: 'image/jpeg' });
+        const capturedUrl = canvas.toDataURL('image/jpeg', 0.92);
         setSelfieFile(captured);
-        setSelfiePreview(canvas.toDataURL('image/jpeg', 0.92));
+        setSelfiePreview(capturedUrl);
+        inspectImageQuality(capturedUrl, setSelfieQualityNote);
         setLivenessPromptIndex(1);
         stopCamera();
       },
@@ -296,7 +355,11 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
     setSelfieInvalidMsg(null);
     setSelfieFile(file);
     const reader = new FileReader();
-    reader.onload = () => setSelfiePreview(reader.result as string);
+    reader.onload = () => {
+      const res = reader.result as string;
+      setSelfiePreview(res);
+      inspectImageQuality(res, setSelfieQualityNote);
+    };
     reader.readAsDataURL(file);
   };
 
@@ -381,7 +444,10 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
           </h2>
           <p className="text-xs text-[var(--tx-muted)] mt-0.5">
             {applicantEmailDefault ? `Signed in as ${applicantEmailDefault} • ` : ''}
-            Complete personal details, document OCR scan, selfie capture &amp; liveness check.
+            Estimated time: ~3 minutes • Complete consent, document check, selfie capture &amp; submit for human review.
+          </p>
+          <p className="text-[11px] text-[var(--tx-muted)] mt-1">
+            Privacy notice: We collect your ID details and selfie only to verify your identity. Automated checks are advisory only and final decisions are made by a human reviewer.
           </p>
         </div>
         {draftId && (
@@ -390,6 +456,19 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
           </span>
         )}
       </GlassCard>
+
+      {resumedDraftBanner && (
+        <div className="px-4 py-2.5 rounded-xl bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs flex items-center justify-between gap-2">
+          <span>Restored your saved draft progress so you can pick up where you left off.</span>
+          <button
+            type="button"
+            onClick={() => setResumedDraftBanner(false)}
+            className="text-xs font-bold text-[var(--tx-cta)] hover:underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Progress Stepper */}
       {step !== 'submitted' && (
@@ -609,7 +688,7 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
             <div className="p-4 rounded-2xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold">Primary {credentialType} *</span>
-                <span className="text-[10px] text-[var(--tx-muted)] font-mono">JPG, PNG, PDF</span>
+                <span className="text-[10px] text-[var(--tx-muted)] font-mono">JPG, PNG, WEBP, PDF • max 25 MB</span>
               </div>
               <input
                 ref={docInputRef}
@@ -620,7 +699,16 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
               />
               <div
                 data-testid="applicant-doc-dropzone"
+                role="button"
+                tabIndex={0}
+                aria-label={`Upload primary ${credentialType} document (JPG, PNG, WEBP, or PDF up to 25 MB)`}
                 onClick={() => docInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    docInputRef.current?.click();
+                  }
+                }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
@@ -629,7 +717,15 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
                 className="border-2 border-dashed border-[var(--tx-border)] rounded-xl p-4 min-h-[170px] flex flex-col items-center justify-center text-center cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
               >
                 {docPreview ? (
-                  <img src={docPreview} alt="Document preview" className="max-h-40 object-contain rounded-lg" />
+                  <div className="space-y-2">
+                    <img src={docPreview} alt="Uploaded identity document preview" className="max-h-40 object-contain rounded-lg mx-auto" />
+                    {docQualityNote && (
+                      <div className={`text-[11px] font-semibold ${docQualityNote.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
+                        {docQualityNote.label}
+                      </div>
+                    )}
+                    <span className="inline-block text-[11px] font-bold text-[var(--tx-cta)] underline">Click to retake or replace</span>
+                  </div>
                 ) : isDocPdf && docFile ? (
                   <div className="space-y-1">
                     <FileText className="w-10 h-10 text-[var(--tx-cta)] mx-auto" />
@@ -798,7 +894,16 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
                   />
                   <div
                     data-testid="applicant-selfie-dropzone"
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Upload or capture portrait selfie (JPG, PNG, or WEBP up to 25 MB)"
                     onClick={() => selfieInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        selfieInputRef.current?.click();
+                      }
+                    }}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       e.preventDefault();
@@ -807,13 +912,21 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
                     className="border-2 border-dashed border-[var(--tx-border)] rounded-xl p-4 min-h-[170px] flex flex-col items-center justify-center text-center cursor-pointer hover:bg-[var(--tx-highlight)] transition-colors"
                   >
                     {selfiePreview ? (
-                      <img src={selfiePreview} alt="Selfie preview" className="max-h-40 object-contain rounded-lg" />
+                      <div className="space-y-2">
+                        <img src={selfiePreview} alt="Captured selfie preview" className="max-h-40 object-contain rounded-lg mx-auto" />
+                        {selfieQualityNote && (
+                          <div className={`text-[11px] font-semibold ${selfieQualityNote.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
+                            {selfieQualityNote.label}
+                          </div>
+                        )}
+                        <span className="inline-block text-[11px] font-bold text-[var(--tx-cta)] underline">Click to retake selfie</span>
+                      </div>
                     ) : (
                       <>
                         <Camera className="w-8 h-8 text-[var(--tx-cta)] mb-2" />
                         <span className="text-xs font-bold">Upload or Drag &amp; Drop Portrait Selfie</span>
                         <span className="text-[10px] text-[var(--tx-muted)] mt-1">
-                          Or click Enable Camera above for live capture
+                          JPG, PNG, WEBP • max 25 MB • Or click Enable Camera above
                         </span>
                       </>
                     )}
@@ -839,11 +952,11 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
               <ul className="space-y-2 text-[11px] text-[var(--tx-muted)]">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0 mt-0.5" />
-                  <span>Facial embedding similarity comparison against the portrait on your uploaded ID.</span>
+                  <span>Compares your selfie portrait against the photo on your uploaded identity document.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)] shrink-0 mt-0.5" />
-                  <span>2D FFT spectral moiré &amp; glare screening to verify live presentation (anti-spoofing).</span>
+                  <span>Screens for lighting glare and screen-replay artifacts to help confirm live capture. Automated scores are advisory only; a human officer makes every decision.</span>
                 </li>
               </ul>
             </div>
@@ -954,6 +1067,11 @@ export const ApplicantVerificationWizard: React.FC<ApplicantVerificationWizardPr
               <p className="text-xs text-[var(--tx-muted)] mt-0.5">
                 Your TrustX ID (TID) and Verification Token have been generated. Your application is now queued for authorized officer review.
               </p>
+              <ol aria-label="Verification status timeline" className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
+                <li className="px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 font-semibold">1. Submitted</li>
+                <li className="px-2.5 py-1.5 rounded-lg bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200 font-semibold">2. Under Human Review</li>
+                <li className="px-2.5 py-1.5 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)] text-[var(--tx-muted)] font-medium">3. Verified / Action Required</li>
+              </ol>
             </div>
             <span className="px-3 py-1 rounded-full text-xs font-bold bg-[var(--tx-highlight)] border border-[var(--tx-border)]">
               {submittedRecord.status}
