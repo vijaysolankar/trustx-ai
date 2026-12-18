@@ -13,12 +13,12 @@
   - [x] 2.4 60-min JWT + refresh/revocation (`jti`, `iat`), security-headers middleware, tightened CORS, App Check enabled in production by default
   - [x] 2.5 Upload validation (size limits, magic bytes, MIME types, GPS EXIF stripping, `Image.MAX_IMAGE_PIXELS`)
   - [x] Phase 2 test gate
-- [ ] **Phase 3: Reliability and Data**
-  - [ ] 3.1 Repository/storage abstraction (`STORAGE_BACKEND=json|firestore`), atomic JSON writes + locking, append-only hash-linked Firestore audit chain + tamper detection test
-  - [ ] 3.2 Concurrency & config (`CalibrationConfig` lock-protected, stop mutating global `settings`)
-  - [ ] 3.3 Dependencies & build (`==` pins, valid model/package names, graceful Gemini degradation, `/api/health/ready`, remove built artifacts/zips from git)
-  - [ ] 3.4 Split `app/api/endpoints.py` into modular routers (`auth`, `cases`, `assess`, `audit`, `config`, `synthetic`, `health`)
-  - [ ] Phase 3 test gate
+- [x] **Phase 3: Reliability and Data**
+  - [x] 3.1 Repository/storage abstraction (`STORAGE_BACKEND=json|firestore`), atomic JSON writes + locking, append-only hash-linked Firestore audit chain + tamper detection test
+  - [x] 3.2 Concurrency & config (`CalibrationConfig` lock-protected, stop mutating global `settings`)
+  - [x] 3.3 Dependencies & build (`==` pins, valid model/package names, graceful Gemini degradation, `/api/health/ready`, remove built artifacts/zips from git)
+  - [x] 3.4 Split `app/api/endpoints.py` into modular routers (`auth`, `cases`, `assess`, `audit`, `config`, `synthetic`, `health`)
+  - [x] Phase 3 test gate
 - [ ] **Phase 4: UI / UX Professionalization**
   - [ ] 4.1 Design system (`tokens.ts`, light/dark WCAG AA themes, clean flat surfaces, component library)
   - [ ] 4.2 Role-based IA, Cmd/Ctrl+K command palette, Officer queue-first dashboard, two-pane Case Review

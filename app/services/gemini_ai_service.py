@@ -74,18 +74,31 @@ class GeminiAIService:
     def get_status(self) -> Dict[str, Any]:
         configured = self.is_configured()
         sdk_info = self._check_sdk()
+        available = bool(configured and sdk_info["installed"])
+        if available:
+            user_message = f"Gemini AI ({self.model_name}) is active."
+            status_val = "online"
+            details = f"Gemini API configured ({self.model_name}, sdk={sdk_info['version']})"
+        elif not sdk_info["installed"]:
+            user_message = "Gemini AI analysis is unavailable because the google-genai SDK is not installed; only local forensic and OCR checks are active."
+            status_val = "unavailable"
+            details = user_message
+        else:
+            user_message = "Gemini AI analysis is unavailable (GEMINI_API_KEY not configured on backend); only local forensic and OCR checks are active."
+            status_val = "unavailable"
+            details = user_message
+
         return {
             "configured": configured,
+            "available": available,
             "model": self.model_name,
+            "fallback_model": self.fallback_model_name,
             "sdk_installed": sdk_info["installed"],
             "sdk_version": sdk_info["version"],
             "key_source": settings.get_gemini_key_source() if configured else "missing",
-            "status": "online" if (configured and sdk_info["installed"]) else "fallback_mode",
-            "details": (
-                f"Gemini API configured ({self.model_name}, sdk={sdk_info['version']})"
-                if (configured and sdk_info["installed"])
-                else "GEMINI_API_KEY not set in backend environment; structured local fallback active."
-            ),
+            "status": status_val,
+            "user_message": user_message,
+            "details": details,
         }
 
     def verify_live_connectivity(self) -> Dict[str, Any]:
@@ -653,11 +666,17 @@ class GeminiAIService:
         lines = [ln.strip() for ln in (ocr_text or "").splitlines() if ln.strip()]
         dates = list(dict.fromkeys(re.findall(r"\b(?:\d{1,2}[\/\-\.]\d{1,2}[\/\-\.](?:19|20)\d{2}|(?:19|20)\d{2}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2})\b", ocr_text or "")))
         numbers = list(dict.fromkeys(re.findall(r"\b[A-Z]{2,5}[-/]\d{3,10}|\b\d{6,12}\b", ocr_text or "")))
+        reason = error or "GEMINI_API_KEY is not configured or the Gemini model is unreachable."
+        user_notice = (
+            f"Gemini AI visual analysis is currently unavailable ({reason}). "
+            "Showing deterministic local OCR and pixel forensic heuristics only."
+        )
         return {
             "gemini_available": False,
             "status": status,
-            "model": f"{self.model_name} (local-fallback)",
-            "error": error,
+            "model": f"{self.model_name} (unavailable-local-heuristics)",
+            "error": error or reason,
+            "user_message": user_notice,
             "objects_and_content": ["Uploaded visual asset", f"OCR detected {len(words)} word(s)"] if words else ["Uploaded visual asset"],
             "description": (
                 f"Image '{filename}' processed via local OCR and forensic pixel pipeline "
@@ -717,11 +736,17 @@ class GeminiAIService:
                     "visual_inconsistencies": list(f.get("reasons") or []),
                 }
             )
+        reason = error or "GEMINI_API_KEY is not configured or the Gemini model is unreachable."
+        user_notice = (
+            f"Gemini AI video analysis is currently unavailable ({reason}). "
+            "Showing sampled frame temporal and spectral heuristics only."
+        )
         return {
             "gemini_available": False,
             "status": status,
-            "model": f"{self.model_name} (local-fallback)",
-            "error": error,
+            "model": f"{self.model_name} (unavailable-local-heuristics)",
+            "error": error or reason,
+            "user_message": user_notice,
             "video_summary": (
                 f"Video '{filename}' ({video_meta.get('resolution', 'unknown')}, "
                 f"{video_meta.get('duration_seconds', 0)}s) sampled across {len(frames)} frames."
@@ -783,11 +808,17 @@ class GeminiAIService:
                 if document_type == "Identity Document" and not extracted_fields.get(check_key):
                     missing.append(f"{label} not detected in OCR text.")
 
+        reason = error or "GEMINI_API_KEY is not configured or the Gemini model is unreachable."
+        user_notice = (
+            f"Gemini AI document summarization is currently unavailable ({reason}). "
+            "Showing OCR-grounded summary only."
+        ) if not ai_override_summary else None
         return {
             "gemini_available": bool(ai_override_summary),
             "status": status,
-            "model": self.model_name if ai_override_summary else f"{self.model_name} (ocr-grounded-fallback)",
-            "error": error,
+            "model": self.model_name if ai_override_summary else f"{self.model_name} (unavailable-ocr-grounded)",
+            "error": error or (None if ai_override_summary else reason),
+            "user_message": user_notice,
             "document_overview": overview,
             "document_type": document_type,
             "main_information": " ".join(lines[:3])[:400] if lines else overview,

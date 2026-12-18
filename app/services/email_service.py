@@ -16,6 +16,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from app.core.config import settings
+from app.core.storage import atomic_read_json, atomic_write_json, get_storage_backend
 
 
 EMAIL_EVENTS = {
@@ -96,28 +97,31 @@ EMAIL_EVENTS = {
 
 class EmailService:
     def __init__(self, outbox_file=None):
+        self._custom_path = outbox_file is not None
         self.outbox_file = outbox_file or (settings.DATA_DIR / "email_outbox.json")
         self._lock = threading.Lock()
         self._ensure_store()
 
+    def _repo(self):
+        return get_storage_backend()
+
     def _ensure_store(self):
-        os.makedirs(os.path.dirname(self.outbox_file), exist_ok=True)
-        if not os.path.exists(self.outbox_file):
-            with open(self.outbox_file, "w", encoding="utf-8") as f:
-                json.dump([], f, indent=2)
+        if self._custom_path or self._repo().backend_name == "json":
+            os.makedirs(os.path.dirname(self.outbox_file), exist_ok=True)
+            if not os.path.exists(self.outbox_file):
+                atomic_write_json(self.outbox_file, [])
 
     def _read_outbox(self) -> List[Dict[str, Any]]:
-        self._ensure_store()
-        try:
-            with open(self.outbox_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return []
+        if not self._custom_path and self._repo().backend_name == "firestore":
+            return self._repo().load_list("email_outbox")
+        return atomic_read_json(self.outbox_file, [])
 
     def _write_outbox(self, items: List[Dict[str, Any]]):
-        self._ensure_store()
-        with open(self.outbox_file, "w", encoding="utf-8") as f:
-            json.dump(items[-200:], f, indent=2)
+        trimmed = items[-200:]
+        if not self._custom_path and self._repo().backend_name == "firestore":
+            self._repo().save_list("email_outbox", trimmed)
+            return
+        atomic_write_json(self.outbox_file, trimmed)
 
     @staticmethod
     def render_letterhead_html(

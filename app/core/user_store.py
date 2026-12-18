@@ -17,6 +17,7 @@ from passlib.context import CryptContext
 
 from app.core.config import settings
 from app.core.rate_limiter import RateLimiterBackend, InMemoryRateLimiterBackend, create_rate_limiter
+from app.core.storage import atomic_read_json, atomic_write_json, get_storage_backend
 
 # Password hashing context using standard bcrypt
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -84,46 +85,45 @@ audit_verify_rate_limiter: RateLimiterBackend = create_rate_limiter(
 
 class UserStore:
     def __init__(self, user_file=None, reset_file=None):
+        self._custom_paths = (user_file is not None) or (reset_file is not None)
         self.user_file = user_file or (settings.DATA_DIR / "users.json")
         self.reset_file = reset_file or (settings.DATA_DIR / "reset_tokens.json")
         self._lock = threading.Lock()
         self._ensure_stores()
         self._seed_default_user()
 
+    def _repo(self):
+        return get_storage_backend()
+
     def _ensure_stores(self):
-        os.makedirs(os.path.dirname(self.user_file), exist_ok=True)
-        if not os.path.exists(self.user_file):
-            with open(self.user_file, "w", encoding="utf-8") as f:
-                json.dump([], f, indent=2)
-        if not os.path.exists(self.reset_file):
-            with open(self.reset_file, "w", encoding="utf-8") as f:
-                json.dump({}, f, indent=2)
+        if self._custom_paths or self._repo().backend_name == "json":
+            os.makedirs(os.path.dirname(self.user_file), exist_ok=True)
+            if not os.path.exists(self.user_file):
+                atomic_write_json(self.user_file, [])
+            if not os.path.exists(self.reset_file):
+                atomic_write_json(self.reset_file, {})
 
     def _read_users(self) -> List[Dict[str, Any]]:
-        self._ensure_stores()
-        try:
-            with open(self.user_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return []
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            return self._repo().load_list("users")
+        return atomic_read_json(self.user_file, [])
 
     def _write_users(self, data: List[Dict[str, Any]]):
-        self._ensure_stores()
-        with open(self.user_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            self._repo().save_list("users", data)
+            return
+        atomic_write_json(self.user_file, data)
 
     def _read_reset_tokens(self) -> Dict[str, Any]:
-        self._ensure_stores()
-        try:
-            with open(self.reset_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            return self._repo().load_mapping("reset_tokens")
+        return atomic_read_json(self.reset_file, {})
 
     def _write_reset_tokens(self, data: Dict[str, Any]):
-        self._ensure_stores()
-        with open(self.reset_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            self._repo().save_mapping("reset_tokens", data)
+            return
+        atomic_write_json(self.reset_file, data)
 
     def _seed_default_user(self):
         """Seed demo accounts only in academic_demo mode when passwords are provided via env vars."""

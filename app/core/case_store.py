@@ -9,32 +9,35 @@ import threading
 import time
 from typing import List, Optional, Dict, Any
 from app.core.config import settings
+from app.core.storage import atomic_read_json, atomic_write_json, get_storage_backend
 from app.models.schemas import CaseRecord, ReviewAction, RiskTier
 
 class CaseStore:
     def __init__(self, file_path=None):
+        self._custom_file_path = file_path is not None
         self.file_path = file_path or (settings.DATA_DIR / "cases.json")
         self._lock = threading.Lock()
         self._ensure_store()
 
+    def _repo(self):
+        return get_storage_backend()
+
     def _ensure_store(self):
-        os.makedirs(os.path.dirname(self.file_path), exist_ok=True)
-        if not os.path.exists(self.file_path):
-            with open(self.file_path, "w", encoding="utf-8") as f:
-                json.dump([], f, indent=2)
+        if self._custom_file_path or self._repo().backend_name == "json":
+            os.makedirs(os.path.dirname(self.file_path), exist_ok=True)
+            if not os.path.exists(self.file_path):
+                atomic_write_json(self.file_path, [])
 
     def _read_cases(self) -> List[Dict[str, Any]]:
-        self._ensure_store()
-        try:
-            with open(self.file_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return []
+        if not self._custom_file_path and self._repo().backend_name == "firestore":
+            return self._repo().load_list("cases")
+        return atomic_read_json(self.file_path, [])
 
     def _write_cases(self, data: List[Dict[str, Any]]):
-        self._ensure_store()
-        with open(self.file_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        if not self._custom_file_path and self._repo().backend_name == "firestore":
+            self._repo().save_list("cases", data)
+            return
+        atomic_write_json(self.file_path, data)
 
     def save_case(self, case: CaseRecord) -> CaseRecord:
         with self._lock:

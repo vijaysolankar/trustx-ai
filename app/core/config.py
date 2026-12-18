@@ -159,6 +159,7 @@ class Settings(BaseModel):
     CORS_ORIGINS: list[str] = Field(default_factory=_default_cors_origins)
     RATE_LIMIT_BACKEND: str = Field(default_factory=lambda: os.getenv("RATE_LIMIT_BACKEND", "memory"))
     REDIS_URL: Optional[str] = Field(default_factory=lambda: os.getenv("REDIS_URL", None), repr=False)
+    STORAGE_BACKEND: str = Field(default_factory=lambda: os.getenv("STORAGE_BACKEND", "json"))
     
     # Security & Hashing
     # Note: In production GCP deployments, this is injected from Google Cloud Secret Manager

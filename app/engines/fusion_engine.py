@@ -6,6 +6,7 @@ SHAP-style Waterfall Deductions, Multi-Dimensional Radar Metrics, and Ethical HI
 
 import math
 from typing import Dict, Any, List, Tuple, Optional
+from app.core.calibration import CalibrationSnapshot, calibration_config
 from app.core.config import settings
 from app.models.schemas import (
     RiskTier,
@@ -19,11 +20,8 @@ from app.models.schemas import (
 )
 
 class TrustFusionEngine:
-    def __init__(self):
-        self.w_doc = settings.WEIGHT_DOCUMENT_FORENSICS
-        self.w_bio = settings.WEIGHT_BIOMETRIC_LIVENESS
-        self.w_meta = settings.WEIGHT_METADATA_INTEGRITY
-        self.w_ctx = settings.WEIGHT_CONTEXTUAL_BEHAVIOR
+    def _cal(self) -> CalibrationSnapshot:
+        return calibration_config.snapshot()
 
     def calculate_confidence_interval(
         self,
@@ -52,20 +50,23 @@ class TrustFusionEngine:
             "formula": "μ ± 1.96 * SE"
         }
 
-    def determine_risk_tier(self, trust_score: float) -> Tuple[RiskTier, str, bool]:
+    def determine_risk_tier(
+        self, trust_score: float, cal: Optional[CalibrationSnapshot] = None
+    ) -> Tuple[RiskTier, str, bool]:
         """
         Map trust score to ethical risk tier and human review recommendation.
         Never make an automated final rejection or uninspected acceptance.
         """
-        if trust_score >= settings.THRESHOLD_LOW_RISK_FAST_TRACK:
+        c = cal or self._cal()
+        if trust_score >= c.threshold_low_risk_fast_track:
             tier = RiskTier.LOW_RISK_FAST_TRACK
             rec = "Eligible for fast-track verification. Periodic supervisor spot-check recommended."
             review_needed = False
-        elif trust_score >= settings.THRESHOLD_MODERATE_RISK_REVIEW:
+        elif trust_score >= c.threshold_moderate_risk_review:
             tier = RiskTier.MODERATE_RISK_REVIEW
             rec = "Moderate risk indicators observed. Mandatory human officer review required before verification."
             review_needed = True
-        elif trust_score >= settings.THRESHOLD_HIGH_RISK_FLAG:
+        elif trust_score >= c.threshold_high_risk_flag:
             tier = RiskTier.HIGH_RISK_FLAG
             rec = "Elevated risk profile. Mandatory secondary forensic document and liveness inspection."
             review_needed = True
@@ -85,12 +86,14 @@ class TrustFusionEngine:
         critical_penalty: float,
         final_score: float,
         identity_impact: float = 0.0,
-        identity_result: Optional[IdentityVerificationResult] = None
+        identity_result: Optional[IdentityVerificationResult] = None,
+        cal: Optional[CalibrationSnapshot] = None,
     ) -> List[XAIWaterfallItem]:
         """
         Generate feature contribution breakdown showing how each risk factor
         deducted points from the theoretical maximum (100.0).
         """
+        c = cal or self._cal()
         items: List[XAIWaterfallItem] = []
         current = 100.0
 
@@ -104,47 +107,47 @@ class TrustFusionEngine:
         ))
 
         # Document Forensics Deduction
-        doc_deduction = round(self.w_doc * doc_risk, 1)
+        doc_deduction = round(c.weight_document_forensics * doc_risk, 1)
         current = round(current - doc_deduction, 1)
         items.append(XAIWaterfallItem(
             factor_name="Document Forensics Risk",
             category="Document Forensics",
             impact_value=-doc_deduction,
             cumulative_score=current,
-            description=f"Weighted deduction ({self.w_doc*100:.0f}% weight) from Error Level Analysis and noise variance testing."
+            description=f"Weighted deduction ({c.weight_document_forensics*100:.0f}% weight) from Error Level Analysis and noise variance testing."
         ))
 
         # Biometric & Liveness Deduction
-        bio_deduction = round(self.w_bio * bio_risk, 1)
+        bio_deduction = round(c.weight_biometric_liveness * bio_risk, 1)
         current = round(current - bio_deduction, 1)
         items.append(XAIWaterfallItem(
             factor_name="Biometric Liveness Risk",
             category="Biometrics",
             impact_value=-bio_deduction,
             cumulative_score=current,
-            description=f"Weighted deduction ({self.w_bio*100:.0f}% weight) from 2D FFT presentation attack screening and face match."
+            description=f"Weighted deduction ({c.weight_biometric_liveness*100:.0f}% weight) from 2D FFT presentation attack screening and face match."
         ))
 
         # Metadata Integrity Deduction
-        meta_deduction = round(self.w_meta * meta_risk, 1)
+        meta_deduction = round(c.weight_metadata_integrity * meta_risk, 1)
         current = round(current - meta_deduction, 1)
         items.append(XAIWaterfallItem(
             factor_name="Metadata Integrity Risk",
             category="Metadata",
             impact_value=-meta_deduction,
             cumulative_score=current,
-            description=f"Weighted deduction ({self.w_meta*100:.0f}% weight) from EXIF software signatures and hardware tags."
+            description=f"Weighted deduction ({c.weight_metadata_integrity*100:.0f}% weight) from EXIF software signatures and hardware tags."
         ))
 
         # Contextual & Behavioral Deduction
-        ctx_deduction = round(self.w_ctx * ctx_risk, 1)
+        ctx_deduction = round(c.weight_contextual_behavior * ctx_risk, 1)
         current = round(current - ctx_deduction, 1)
         items.append(XAIWaterfallItem(
             factor_name="Contextual Dynamics Risk",
             category="Context & Behavior",
             impact_value=-ctx_deduction,
             cumulative_score=current,
-            description=f"Weighted deduction ({self.w_ctx*100:.0f}% weight) from network IP reputation, keystroke dynamics, and device integrity."
+            description=f"Weighted deduction ({c.weight_contextual_behavior*100:.0f}% weight) from network IP reputation, keystroke dynamics, and device integrity."
         ))
 
         # Critical Anomaly Surcharge (if applicable)
@@ -263,12 +266,13 @@ class TrustFusionEngine:
         if doc_result.metadata_software_detected and doc_result.ela_anomaly_detected:
             critical_penalty += 15.0
             
+        cal = self._cal()
         # Weighted Risk Formula:
         total_weighted_risk = (
-            self.w_doc * doc_risk +
-            self.w_bio * bio_risk +
-            self.w_meta * meta_risk +
-            self.w_ctx * ctx_risk +
+            cal.weight_document_forensics * doc_risk +
+            cal.weight_biometric_liveness * bio_risk +
+            cal.weight_metadata_integrity * meta_risk +
+            cal.weight_contextual_behavior * ctx_risk +
             critical_penalty
         )
         
@@ -297,7 +301,7 @@ class TrustFusionEngine:
         ci = self.calculate_confidence_interval(trust_score, doc_result.confidence_score, bio_result.confidence_score)
         
         # Risk tier & human review decision
-        tier, rec_action, review_needed = self.determine_risk_tier(trust_score)
+        tier, rec_action, review_needed = self.determine_risk_tier(trust_score, cal=cal)
 
         if identity_result and identity_result.requires_human_review:
             review_needed = True
@@ -306,7 +310,7 @@ class TrustFusionEngine:
         # XAI Waterfall
         waterfall = self.generate_xai_waterfall(
             doc_risk, bio_risk, meta_risk, ctx_risk, critical_penalty, trust_score,
-            identity_impact=identity_impact, identity_result=identity_result
+            identity_impact=identity_impact, identity_result=identity_result, cal=cal
         )
         
         # XAI Radar Scores (0 to 100 scale where 100 is optimal trust)

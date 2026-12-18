@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.config import settings
+from app.core.storage import atomic_read_json, atomic_write_json, get_storage_backend
 from app.models.schemas import (
     ApplicantVerificationPublicView,
     ApplicantVerificationStatus,
@@ -41,35 +42,55 @@ class VerificationStore:
         tokens_file=None,
         certificates_file=None,
     ):
+        self._custom_paths = (
+            (verifications_file is not None)
+            or (tokens_file is not None)
+            or (certificates_file is not None)
+        )
         self.verifications_file = verifications_file or (settings.DATA_DIR / "verifications.json")
         self.tokens_file = tokens_file or (settings.DATA_DIR / "verification_tokens.json")
         self.certificates_file = certificates_file or (settings.DATA_DIR / "certificates.json")
         self._lock = threading.Lock()
         self._ensure_stores()
 
+    def _repo(self):
+        return get_storage_backend()
+
+    def _collection_for(self, path) -> str:
+        if path == self.tokens_file:
+            return "verification_tokens"
+        if path == self.certificates_file:
+            return "certificates"
+        return "verifications"
+
     def _ensure_stores(self):
-        for path, default in [
-            (self.verifications_file, []),
-            (self.tokens_file, {}),
-            (self.certificates_file, {}),
-        ]:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            if not os.path.exists(path):
-                with open(path, "w", encoding="utf-8") as f:
-                    json.dump(default, f, indent=2)
+        if self._custom_paths or self._repo().backend_name == "json":
+            for path, default in [
+                (self.verifications_file, []),
+                (self.tokens_file, {}),
+                (self.certificates_file, {}),
+            ]:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                if not os.path.exists(path):
+                    atomic_write_json(path, default)
 
     def _read_json(self, path, default):
-        self._ensure_stores()
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return default
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            col = self._collection_for(path)
+            if isinstance(default, list):
+                return self._repo().load_list(col)
+            return self._repo().load_mapping(col)
+        return atomic_read_json(path, default)
 
     def _write_json(self, path, data):
-        self._ensure_stores()
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            col = self._collection_for(path)
+            if isinstance(data, list):
+                self._repo().save_list(col, data)
+            else:
+                self._repo().save_mapping(col, data)
+            return
+        atomic_write_json(path, data)
 
     @staticmethod
     def _hash_secret(secret_value: str) -> str:
