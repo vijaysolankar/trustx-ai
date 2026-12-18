@@ -109,7 +109,7 @@ def get_health():
     persistence_ok = True
     try:
         blocks = audit_chain.load_chain()
-        cases = case_store.list_cases(owner_uid=_firebase_scoped_uid(current_user))
+        cases = case_store.list_cases()
         docs = document_store.list_documents()
     except Exception:
         persistence_ok = False

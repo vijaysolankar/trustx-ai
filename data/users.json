@@ -2,14 +2,14 @@
   {
     "id": "USR-ACHEN-9921",
     "email": "officer.chen@trustx.ai",
-    "password_hash": "$2b$12$XQPuqhoFKy3PJH6jSjpU0.PvvhwFGKd0jZRwX49CHQRjVr2EgSNXW",
+    "password_hash": "$2b$12$w6mZ2Tv3VdsgNMAHr1V9.uztpyrCrJEF5.VdM0CFp10VbYcdj9MAW",
     "full_name": "Dr. Aria Chen",
     "role": "Senior Trust Officer",
     "badge_id": "AUTH-9921",
     "department": "Forensic Intelligence Division",
     "is_active": true,
     "created_at": "2026-12-10 01:47:41Z",
-    "last_login": "2026-12-18 02:12:07Z"
+    "last_login": "2026-12-18 02:15:39Z"
   },
   {
     "id": "USR-BB458C34",
@@ -1099,6 +1099,71 @@
     "tid": "TID-2026-8F2F3D38",
     "is_active": true,
     "created_at": "2026-12-18 02:12:06Z",
+    "last_login": null
+  },
+  {
+    "id": "USR-1F86C31F",
+    "email": "applicant.00c5de2f@trustx-test.org",
+    "password_hash": "$2b$12$T6ooT2A.4llKDzXPf1Njl.B78lQf9JYgsULaEc/LgG7q1dp7o43Qi",
+    "full_name": "Priya Sharma",
+    "role": "Applicant",
+    "badge_id": "APP-83D9D5",
+    "department": "Applicant Self-Service Portal",
+    "tid": null,
+    "is_active": true,
+    "created_at": "2026-12-18 02:14:03Z",
+    "last_login": null
+  },
+  {
+    "id": "USR-B79DEE47",
+    "email": "applicant.19c1fe1c@trustx-test.org",
+    "password_hash": "$2b$12$m.01RmeZWaRg8Dxq7KSYCuE9KgHw8nh8EuajeK4zU1H.i5xSwMuq2",
+    "full_name": "Ananya Verma",
+    "role": "Applicant",
+    "badge_id": "APP-591228",
+    "department": "Applicant Self-Service Portal",
+    "tid": "TID-2026-ABA852C9",
+    "is_active": true,
+    "created_at": "2026-12-18 02:14:03Z",
+    "last_login": null
+  },
+  {
+    "id": "USR-D638ADE8",
+    "email": "applicant.other19c1fe1c@trustx-test.org",
+    "password_hash": "$2b$12$KnWoOhZSfbTxU897a3Nn1OYIEToHB1kQgibJ5JYCtMQm5TyHeLfpi",
+    "full_name": "Rohan Mehta",
+    "role": "Applicant",
+    "badge_id": "APP-C64C88",
+    "department": "Applicant Self-Service Portal",
+    "tid": null,
+    "is_active": true,
+    "created_at": "2026-12-18 02:14:08Z",
+    "last_login": null
+  },
+  {
+    "id": "USR-ABE2150E",
+    "email": "applicant.9dcb053a@trustx-test.org",
+    "password_hash": "$2b$12$TLBEYwPA5srrwKIYB/UufOeDw8LZET44/yU1b3LNn.ZJUlIlhW5Zy",
+    "full_name": "Karan Singh",
+    "role": "Applicant",
+    "badge_id": "APP-25F8AE",
+    "department": "Applicant Self-Service Portal",
+    "tid": "TID-2026-52DF286C",
+    "is_active": true,
+    "created_at": "2026-12-18 02:14:10Z",
+    "last_login": null
+  },
+  {
+    "id": "USR-BD4712FE",
+    "email": "final.545a6802@trustx-test.org",
+    "password_hash": "$2b$12$Rh7OGOI3Az7rGV5K8aSzMu/MdDPWgH2CuSlg.zFsjkmaMnYBgLHx2",
+    "full_name": "Meera Krishnan",
+    "role": "Applicant",
+    "badge_id": "APP-D2FFA4",
+    "department": "Applicant Self-Service Portal",
+    "tid": "TID-2026-8D6002DF",
+    "is_active": true,
+    "created_at": "2026-12-18 02:14:22Z",
     "last_login": null
   }
 ]

@@ -650,8 +650,7 @@ class VerificationStore:
                 scope=(cert.get("verification_scope") if (is_valid and cert) else "Identity verification pending or inactive"),
             )
 
-    @staticmethod
-    def to_applicant_view(rec: Dict[str, Any]) -> ApplicantVerificationPublicView:
+    def to_applicant_view(self, rec: Dict[str, Any]) -> ApplicantVerificationPublicView:
         status_val = rec.get("status", ApplicantVerificationStatus.DRAFT.value)
         cert_id = rec.get("certificate_id")
         cert = self.get_certificate_by_application(rec["application_id"]) if status_val == ApplicantVerificationStatus.VERIFIED.value else None
@@ -694,9 +693,8 @@ class VerificationStore:
             verified_at=rec.get("verified_at"),
         )
 
-    @staticmethod
-    def to_officer_view(rec: Dict[str, Any]) -> OfficerVerificationView:
-        base = VerificationStore.to_applicant_view(rec).model_dump()
+    def to_officer_view(self, rec: Dict[str, Any]) -> OfficerVerificationView:
+        base = self.to_applicant_view(rec).model_dump()
         return OfficerVerificationView(
             **base,
             internal_reviewer_notes=rec.get("internal_reviewer_notes"),

@@ -5,6 +5,7 @@
 - **1.2 Fail-fast config:** Set default `APP_ENV` to `"production"` and `ALLOW_DEMO_AUTH` to `false` in `app/core/config.py`; enforced startup validation raising `ValueError` on missing, short (`< 32` chars), or default/demo `SECRET_KEY` / `HASH_SALT` in production; enforced fusion weights sum to `1.0` (±`0.001`) at startup and in `POST`/`PUT /api/config` (`422` on invalid sums) in `app/api/endpoints.py` and `main.py`.
 - **1.3 Hardcoded credentials & demo auth bypass:** Removed hardcoded passwords from `app/core/user_store.py` (`_seed_default_user` now seeds only in `academic_demo` mode from `DEMO_OFFICER_PASSWORD`, `DEMO_ADMIN_PASSWORD`, and `DEMO_SPECIALIST_PASSWORD`); gated demo-auth fallbacks in `app/core/auth.py` behind `APP_ENV == "academic_demo" and ALLOW_DEMO_AUTH`.
 - **Verification:** Added `tests/conftest.py` and `tests/test_phase1_security.py` (16/16 passed); updated `tests/test_api.py::test_config_update_endpoint`.
+- **Phase 1 completion & baseline fixes:** Added `SECURITY_ROTATION.md`, `MANUAL_STEPS.md`, and `PROGRESS.md`; fixed `get_health()` (`app/api/endpoints.py`) removing undefined `current_user` reference; fixed `VerificationStore.to_applicant_view`/`to_officer_view` (`app/core/verification_store.py`) from `@staticmethod` to instance methods; updated `frontend/src/AuditAuthRealtimeSecurity.test.tsx` `loginUser` assertion for 4th `portalRole` argument; verified `pytest -q -m "not live_gemini"` (99 passed) and `npm run build && npm test -- --run` (12 files, 66 passed).
 
 ## Phase 6: Liquid-Glass Micro-interactions + Share Previews
 
