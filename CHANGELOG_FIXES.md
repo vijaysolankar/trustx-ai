@@ -29,6 +29,12 @@
 - **4.7–4.10 Accessibility, performance & 404 page:** Added `frontend/.oxlintrc.json` with `jsx-a11y` rules, added accessible chart descriptions (`TrustTrendChart.tsx`), added `NotFoundPage.tsx`, converted `tesseract.js` and `pdfjs-dist` imports in `utils/ocrEngine.ts` and heavy secondary routes/views in `App.tsx` to dynamic/lazy imports (reducing initial entry chunk from `716.59 KB` gzipped to `156.24 KB` gzipped), and added `Phase4AccessibilityAndUX.test.tsx`.
 - **Verification:** `npm run build` (`156.24 KB` gzipped entry chunk; `5.22 KB` gzipped motion kit) and `npm test -- --run` (13 files, 72 passed).
 
+## Phase 5: Tests and Docs
+- **Backend security & rate-limit coverage:** Added `tests/test_phase5_security_coverage.py` verifying rate-limit `429` + `Retry-After` enforcement across `/api/auth/register`, `/api/auth/forgot-password`, `/api/auth/reset-password`, and `/api/verify/*` alongside `test_phase1_security.py`, `test_phase2_security.py`, and `test_phase3_reliability.py`.
+- **Frontend E2E flow & a11y tests:** Completed `frontend/src/Phase5FlowsAndA11y.test.tsx` covering the 4-step `ApplicantVerificationWizard` flow (including `#app-consent-check` and `VerifyButton` submission) and the `CaseDetailModal` sticky decision bar (`SplitConfirm` two-step confirmation with required rationale).
+- **CI workflow & documentation:** Added `.github/workflows/ci.yml` (`oxlint`, `tsc -b`, `pytest`, `vitest`, `npm run build`, `pip-audit`, `npm audit`) and updated `README.md` and `docs/ARCHITECTURE.md` with setup, environment variables, security model, role matrix, and demo-vs-production behavior.
+- **Verification:** `./venv/bin/pytest -q -m "not live_gemini"` (112 passed, 1 deselected) and `cd frontend && npm run build && npm test -- --run` (14 files, 74 passed). Note: local `oxlint` binary hits `Bus error` in this Linux container (`oxlint` configured in CI via `.oxlintrc.json`), and `pip-audit`/`npm audit` require network access (configured in CI).
+
 ## Phase 6: Liquid-Glass Micro-interactions + Share Previews
 
 ### Part A: Liquid Micro-Interaction Kit

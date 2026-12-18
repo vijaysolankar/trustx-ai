@@ -31,16 +31,16 @@
   - [x] 4.9 Plain human copy, HITL cues, honest limitation notices
   - [x] 4.10 Branding, 404/error page, cohesive email/PDF templates, remove academic prototype wording from UI
   - [x] Phase 4 test gate
-- [ ] **Phase 5: Tests and Docs**
-  - [ ] Backend security & reliability tests
-  - [ ] Frontend a11y, wizard, and case-review tests
-  - [ ] GitHub Actions CI workflow (lint, type-check, pytest, vitest, build, `pip-audit`, `npm audit`)
-  - [ ] Update `README.md` and `docs/ARCHITECTURE.md`
-  - [ ] Phase 5 test gate
-- [ ] **Phase 6: Liquid-Glass Micro-Interactions + Share Previews**
-  - [ ] Part A: Liquid Micro-Interaction Kit (`VerifyButton`, `LiquidTabs`, `LivenessUnlock`, `SplitConfirm`, `MagneticSave`, `StatusIsland`, `/dev/motion`, budget < 15 KB gzipped)
-  - [ ] Part B: Share Previews (`index.html` OG tags, `/share/verify/{token}` + `/verify/**` crawler HTML with zero PII & escaping, Share UI + QR, `scripts/check_og.py`)
-  - [ ] Phase 6 test gate
+- [x] **Phase 5: Tests and Docs**
+  - [x] Backend security & reliability tests
+  - [x] Frontend a11y, wizard, and case-review tests
+  - [x] GitHub Actions CI workflow (lint, type-check, pytest, vitest, build, `pip-audit`, `npm audit`)
+  - [x] Update `README.md` and `docs/ARCHITECTURE.md`
+  - [x] Phase 5 test gate
+- [x] **Phase 6: Liquid-Glass Micro-Interactions + Share Previews**
+  - [x] Part A: Liquid Micro-Interaction Kit (`VerifyButton`, `LiquidTabs`, `LivenessUnlock`, `SplitConfirm`, `MagneticSave`, `StatusIsland`, `/dev/motion`, budget < 15 KB gzipped)
+  - [x] Part B: Share Previews (`index.html` OG tags, `/share/verify/{token}` + `/verify/**` crawler HTML with zero PII & escaping, Share UI + QR, `scripts/check_og.py`)
+  - [x] Phase 6 test gate
 - [ ] **Phase 7: Render to Google Cloud Run (Prepare Only)**
   - [ ] 7.1 Multi-stage slim Python 3.12 Dockerfile & `.dockerignore`
   - [ ] 7.2 Cold-start lazy imports & `/api/health/live` startup probe

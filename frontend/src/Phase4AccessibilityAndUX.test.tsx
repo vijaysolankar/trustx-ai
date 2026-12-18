@@ -164,7 +164,7 @@ describe('Phase 4: Design System, Accessibility (WCAG 2.2 AA) & UX Flows', () =>
                 risk_tier: 'LOW_RISK_FAST_TRACK',
                 recommended_action: 'Approve',
                 human_review_required: false,
-                confidence_interval: { ci_lower: 84, ci_upper: 92, margin: 4, confidence_level: '95%' },
+                confidence_interval: { ci_lower: 84, ci_upper: 92, margin: 4, confidence_level: '95%', formula: 'Wilson Score' },
                 natural_language_explanation: 'Strong match',
                 waterfall_breakdown: [],
                 radar_scores: {
@@ -230,7 +230,7 @@ describe('Phase 4: Design System, Accessibility (WCAG 2.2 AA) & UX Flows', () =>
         risk_tier: 'MODERATE_RISK_REVIEW',
         recommended_action: 'Verify date of birth mismatch manually.',
         human_review_required: true,
-        confidence_interval: { ci_lower: 75.1, ci_upper: 83.7, margin: 4.3, confidence_level: '95%' },
+        confidence_interval: { ci_lower: 75.1, ci_upper: 83.7, margin: 4.3, confidence_level: '95%', formula: 'Wilson Score' },
         natural_language_explanation: 'Portrait matches cleanly, with moderate noise variance near corner.',
         waterfall_breakdown: [],
         radar_scores: {
