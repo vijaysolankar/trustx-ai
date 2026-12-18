@@ -8,7 +8,6 @@ Implements multi-algorithmic image tampering detection:
 """
 
 import io
-import cv2
 import base64
 import numpy as np
 from PIL import Image, ImageChops, ImageEnhance
@@ -47,6 +46,7 @@ class ImageManipulationService:
         enhanced = ImageEnhance.Brightness(diff).enhance(self.scale_factor)
         diff_np = np.array(enhanced)
 
+        import cv2
         # Convert to single channel intensity and apply pseudo-color map (INFERNO)
         gray_diff = cv2.cvtColor(diff_np, cv2.COLOR_RGB2GRAY)
         heatmap = cv2.applyColorMap(gray_diff, cv2.COLORMAP_INFERNO)
@@ -68,6 +68,7 @@ class ImageManipulationService:
         if h < 64 or w < 64:
             return 10.0, False
 
+        import cv2
         # Apply Laplacian operator to isolate high-frequency sensor noise
         lap = cv2.Laplacian(gray, cv2.CV_32F)
 
@@ -100,6 +101,7 @@ class ImageManipulationService:
         Detects potential copy-move cloning artifacts using ORB keypoint distance clustering.
         """
         try:
+            import cv2
             gray = np.array(img_pil.convert("L"))
             orb = cv2.ORB_create(nfeatures=500)
             kps, descs = orb.detectAndCompute(gray, None)

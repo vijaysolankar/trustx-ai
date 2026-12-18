@@ -10,7 +10,6 @@ Strict server-side validation for media uploads:
 
 import io
 import os
-import cv2
 import secrets
 import numpy as np
 from PIL import Image
@@ -132,6 +131,7 @@ class MediaValidationService:
         if file_size > MAX_VIDEO_SIZE_BYTES:
             return False, None, f"Video size exceeds limit of {MAX_VIDEO_SIZE_BYTES // (1024*1024)}MB."
 
+        import cv2
         cap = cv2.VideoCapture(file_path)
         if not cap.isOpened():
             return False, None, "Failed to initialize video decoder on the provided media container."

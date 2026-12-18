@@ -163,7 +163,7 @@ async def analyze_media(
             }
 
         elif media_type == "video":
-            # Asynchronous background job for temporal sampling
+            # Synchronous in Cloud Run / Firestore stateless mode; async worker in local demo mode
             job = media_upload_service.start_video_job(
                 file_bytes=file_bytes,
                 filename=filename,
@@ -172,12 +172,17 @@ async def analyze_media(
                 document_number=document_number,
                 owner_uid=owner_uid,
             )
+            report = None
+            job_status = job.status.value if hasattr(job.status, "value") else str(job.status)
+            if job_status == "COMPLETED" and job.report_id:
+                report = media_store.get_report(job.report_id)
             return {
                 "success": True,
-                "status": "QUEUED",
+                "status": job_status,
                 "media_type": "video",
                 "owner_uid": owner_uid,
-                "job": job
+                "job": job,
+                "report": report,
             }
 
         else:

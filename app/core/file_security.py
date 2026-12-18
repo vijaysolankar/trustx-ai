@@ -272,11 +272,20 @@ def safe_resolve_upload_path(kind: str, filename: str) -> Path:
 
 
 class FileOwnerRegistry:
-    """Thread-safe registry mapping uploaded filenames to their owner_uid."""
+    """Thread-safe registry mapping uploaded filenames to their owner_uid (JSON or Firestore)."""
 
-    def __init__(self, registry_path: Optional[Path] = None):
+    def __init__(self, registry_path: Optional[Path] = None, repository: Optional[Any] = None):
+        self._custom_path = registry_path is not None
         self.registry_path = registry_path or (settings.DATA_DIR / "file_owners.json")
+        self._repository = repository
         self._lock = threading.Lock()
+
+    def _repo(self):
+        if self._repository is not None:
+            return self._repository
+        from app.core.storage import get_storage_backend
+
+        return get_storage_backend()
 
     def _read(self) -> Dict[str, str]:
         if not self.registry_path.exists():
@@ -298,12 +307,22 @@ class FileOwnerRegistry:
     def register(self, filename: str, owner_uid: Optional[str]) -> None:
         if not filename or not owner_uid:
             return
+        repo = self._repo()
+        if not self._custom_path and (self._repository is not None or repo.backend_name == "firestore"):
+            repo.upsert_item("file_owners", filename, {"id": filename, "owner_uid": str(owner_uid)})
+            return
         with self._lock:
             data = self._read()
             data[filename] = str(owner_uid)
             self._write(data)
 
     def get_owner(self, filename: str) -> Optional[str]:
+        if not filename:
+            return None
+        repo = self._repo()
+        if not self._custom_path and (self._repository is not None or repo.backend_name == "firestore"):
+            rec = repo.get_item("file_owners", filename)
+            return str(rec["owner_uid"]) if isinstance(rec, dict) and rec.get("owner_uid") else None
         with self._lock:
             return self._read().get(filename)
 

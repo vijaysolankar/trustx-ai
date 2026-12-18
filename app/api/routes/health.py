@@ -15,6 +15,18 @@ from app.engines.audit_chain import audit_chain
 router = APIRouter(tags=["Health & Security"])
 
 
+@router.get("/health/live")
+@router.get("/health/live/")
+def get_health_live():
+    """Instant, zero-dependency liveness/startup probe for Cloud Run."""
+    return {
+        "status": "live",
+        "service": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "environment": settings.APP_ENV,
+    }
+
+
 @router.get("/health")
 @router.get("/health/")
 def get_health():

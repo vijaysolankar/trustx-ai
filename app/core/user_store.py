@@ -34,11 +34,18 @@ RateLimiter = InMemoryRateLimiterBackend
 
 
 class TokenRevocationStore:
-    """Thread-safe JTI revocation registry with automatic expired-entry pruning."""
+    """
+    Thread-safe JTI revocation registry with automatic expired-entry pruning
+    and Firestore persistence when STORAGE_BACKEND=firestore (stateless across instances).
+    """
 
-    def __init__(self):
+    def __init__(self, repository: Optional[Any] = None):
         self._revoked: Dict[str, float] = {}
         self._lock = threading.Lock()
+        self._repository = repository
+
+    def _repo(self):
+        return self._repository if self._repository is not None else get_storage_backend()
 
     def revoke(self, jti: str, exp_ts: Optional[float] = None) -> None:
         if not jti:
@@ -48,6 +55,13 @@ class TokenRevocationStore:
         with self._lock:
             self._prune_locked(now)
             self._revoked[jti] = expires_at
+        repo = self._repo()
+        if self._repository is not None or repo.backend_name == "firestore":
+            repo.upsert_item(
+                "token_revocations",
+                jti,
+                {"id": jti, "expires_at": expires_at},
+            )
 
     def is_revoked(self, jti: Optional[str]) -> bool:
         if not jti:
@@ -56,7 +70,19 @@ class TokenRevocationStore:
         with self._lock:
             self._prune_locked(now)
             exp = self._revoked.get(jti)
-            return exp is not None and exp > now
+            if exp is not None and exp > now:
+                return True
+        repo = self._repo()
+        if self._repository is not None or repo.backend_name == "firestore":
+            rec = repo.get_item("token_revocations", jti)
+            if isinstance(rec, dict):
+                remote_exp = float(rec.get("expires_at") or 0.0)
+                if remote_exp > now:
+                    with self._lock:
+                        self._revoked[jti] = remote_exp
+                    return True
+                repo.delete_item("token_revocations", jti)
+        return False
 
     def _prune_locked(self, now: float) -> None:
         expired = [k for k, v in self._revoked.items() if v <= now]

@@ -6,9 +6,10 @@ thread-safe lock-protected calibration store read per fusion call.
 
 from dataclasses import dataclass
 import threading
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 from app.core.config import settings
+from app.core.storage import get_storage_backend
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,20 @@ class CalibrationConfig:
 
     def snapshot(self) -> CalibrationSnapshot:
         with self._lock:
+            repo = get_storage_backend()
+            if repo.backend_name == "firestore":
+                remote = repo.get_item("calibration", "active")
+                if isinstance(remote, dict):
+                    return CalibrationSnapshot(
+                        weight_document_forensics=float(remote.get("weight_document_forensics", self._weight_document_forensics)),
+                        weight_biometric_liveness=float(remote.get("weight_biometric_liveness", self._weight_biometric_liveness)),
+                        weight_metadata_integrity=float(remote.get("weight_metadata_integrity", self._weight_metadata_integrity)),
+                        weight_contextual_behavior=float(remote.get("weight_contextual_behavior", self._weight_contextual_behavior)),
+                        threshold_low_risk_fast_track=float(remote.get("threshold_low_risk_fast_track", self._threshold_low_risk_fast_track)),
+                        threshold_moderate_risk_review=float(remote.get("threshold_moderate_risk_review", self._threshold_moderate_risk_review)),
+                        threshold_high_risk_flag=float(remote.get("threshold_high_risk_flag", self._threshold_high_risk_flag)),
+                        mandatory_review_threshold=float(remote.get("mandatory_review_threshold", self._mandatory_review_threshold)),
+                    )
             return CalibrationSnapshot(
                 weight_document_forensics=self._weight_document_forensics,
                 weight_biometric_liveness=self._weight_biometric_liveness,
@@ -111,6 +126,24 @@ class CalibrationConfig:
                     self._threshold_high_risk_flag = float(thresholds["high_risk_flag"])
                 if "mandatory_review" in thresholds:
                     self._mandatory_review_threshold = float(thresholds["mandatory_review"])
+
+            repo = get_storage_backend()
+            if repo.backend_name == "firestore":
+                repo.upsert_item(
+                    "calibration",
+                    "active",
+                    {
+                        "id": "active",
+                        "weight_document_forensics": self._weight_document_forensics,
+                        "weight_biometric_liveness": self._weight_biometric_liveness,
+                        "weight_metadata_integrity": self._weight_metadata_integrity,
+                        "weight_contextual_behavior": self._weight_contextual_behavior,
+                        "threshold_low_risk_fast_track": self._threshold_low_risk_fast_track,
+                        "threshold_moderate_risk_review": self._threshold_moderate_risk_review,
+                        "threshold_high_risk_flag": self._threshold_high_risk_flag,
+                        "mandatory_review_threshold": self._mandatory_review_threshold,
+                    },
+                )
 
             return self.as_dict()
 

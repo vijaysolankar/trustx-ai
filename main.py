@@ -17,7 +17,6 @@ from app.api.endpoints import router as api_router
 from app.api.media_endpoints import router as media_router, analysis_router
 from app.api.portal_endpoints import portal_router, share_router, render_share_verify_response
 from app.engines.audit_chain import audit_chain
-from app.synthetic.dataset_generator import dataset_generator
 
 # Initialize FastAPI application
 app = FastAPI(
@@ -53,7 +52,7 @@ async def security_headers_middleware(request: Request, call_next):
             "style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: blob: https:; "
             "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com "
-            "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://trustx-ai-api.onrender.com; "
+            "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; "
             "frame-ancestors 'none'; "
             "base-uri 'self'; "
             "form-action 'self'"
@@ -71,6 +70,8 @@ async def firebase_app_check_middleware(request: Request, call_next):
     exempt_paths = (
         "/api/health",
         "/api/health/",
+        "/api/health/live",
+        "/api/health/live/",
         "/api/health/ready",
         "/api/health/ready/",
         "/api/security/app-check/status",
@@ -198,11 +199,14 @@ def startup_event():
 
     # Verify audit chain initialization
     audit_chain.get_latest_block()
-    # Pre-generate synthetic benchmark specimens if not already generated
-    try:
-        dataset_generator.generate_preset_scenarios()
-    except Exception as e:
-        startup_logger.warning("Warning generating synthetic specimens: %s", e)
+    # Pre-generate synthetic benchmark specimens only in academic_demo mode
+    if settings.APP_ENV == "academic_demo":
+        try:
+            from app.synthetic.dataset_generator import dataset_generator
+
+            dataset_generator.generate_preset_scenarios()
+        except Exception as e:
+            startup_logger.warning("Warning generating synthetic specimens: %s", e)
 
 if __name__ == "__main__":
     import uvicorn

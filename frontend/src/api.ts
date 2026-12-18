@@ -116,7 +116,7 @@ export function getApiBase(): string {
       return 'http://10.0.2.2:8000/api';
     }
     if (hostname === 'trustx-ai.web.app' || hostname === 'trustx-ai.firebaseapp.com') {
-      return 'https://trustx-ai-api.onrender.com/api';
+      return '/api';
     }
   }
   return '/api';

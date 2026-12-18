@@ -43,7 +43,7 @@ flowchart LR
 ## Backend Module Structure
 
 - **`app/api/routes/`**: Modular routers aggregated in `app/api/endpoints.py`:
-  - `health.py`: `/api/health`, `/api/health/ready` (reporting `storage`, `gemini`, `ocr`, `audit_chain`), App Check verification.
+  - `health.py`: `/api/health/live` (instant startup/liveness probe), `/api/health`, `/api/health/ready` (reporting `storage`, `gemini`, `ocr`, `audit_chain`), App Check verification.
   - `auth.py`: `/api/auth/register`, `login`, `refresh`, `me`, `logout`, `forgot-password`, `reset-password` with IP + normalized-email lockout and JWT revocation.
   - `assess.py`: Protected `/api/files/{kind}/{filename}`, `/api/assess`, `/api/verify/cross-field`, and `/api/documents/*`.
   - `cases.py`: Officer queue `/api/dashboard`, `/api/cases*`, `/api/cases/{id}/decision`, `/api/cases/{id}/evidence`, `/api/reports/generate`.
@@ -53,7 +53,7 @@ flowchart LR
 - **`app/core/`**:
   - `storage.py`: Repository abstraction selected via `STORAGE_BACKEND=json|firestore` with atomic `os.replace` writes and `fcntl` locks for local JSON and append-only ordered audit blocks in Firestore.
   - `calibration.py`: Lock-protected runtime weights/threshold snapshots read per fusion call.
-  - `rate_limiter.py`: `RateLimiterBackend` interface (`InMemoryRateLimiterBackend` + `RedisRateLimiterBackend` hook).
+  - `rate_limiter.py`: `RateLimiterBackend` interface (`InMemoryRateLimiterBackend`, `FirestoreRateLimiterBackend` for stateless Cloud Run, and `RedisRateLimiterBackend` hook).
   - `file_security.py`: Magic-byte verification, `Image.MAX_IMAGE_PIXELS` bomb protection, GPS EXIF stripping, unguessable filenames, and path traversal containment.
 
 ---

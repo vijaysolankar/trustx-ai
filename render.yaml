@@ -1,0 +1,41 @@
+# DEPRECATED: Render deployment is deprecated in favor of Google Cloud Run
+# (see cloudrun/service.yaml and docs/COST.md).
+# Delete this file only after verifying the Cloud Run deployment works end-to-end.
+
+services:
+  - type: web
+    name: trustx-ai-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health/live
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: STORAGE_BACKEND
+        value: firestore
+      - key: RATE_LIMIT_BACKEND
+        value: firestore
+      - key: SYNC_VIDEO_JOBS
+        value: "true"
+      - key: FIREBASE_PROJECT_ID
+        value: trustx-ai
+      - key: FIREBASE_PROJECT_NUMBER
+        value: "929833330216"
+      - key: FIREBASE_APP_CHECK_ENFORCE
+        value: "true"
+      - key: CORS_ORIGINS
+        value: https://trustx-ai.web.app,https://trustx-ai.firebaseapp.com,https://localhost,capacitor://localhost
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: HASH_SALT
+        generateValue: true

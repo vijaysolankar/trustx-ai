@@ -128,6 +128,11 @@ class MediaStore:
 
     def save_job(self, job: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
+            if not self._custom_paths and self._repo().backend_name == "firestore":
+                job_id = str(job.get("job_id") or "")
+                if job_id:
+                    self._repo().upsert_item("media_jobs", job_id, job, id_field="job_id")
+                    return job
             records = self._read_json(self.jobs_path)
             job_id = job.get("job_id")
             idx = next((i for i, r in enumerate(records) if r.get("job_id") == job_id), None)
@@ -140,6 +145,8 @@ class MediaStore:
 
     def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
+            if not self._custom_paths and self._repo().backend_name == "firestore":
+                return self._repo().get_item("media_jobs", job_id, id_field="job_id")
             records = self._read_json(self.jobs_path)
             for r in records:
                 if r.get("job_id") == job_id:

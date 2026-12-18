@@ -41,15 +41,15 @@
   - [x] Part A: Liquid Micro-Interaction Kit (`VerifyButton`, `LiquidTabs`, `LivenessUnlock`, `SplitConfirm`, `MagneticSave`, `StatusIsland`, `/dev/motion`, budget < 15 KB gzipped)
   - [x] Part B: Share Previews (`index.html` OG tags, `/share/verify/{token}` + `/verify/**` crawler HTML with zero PII & escaping, Share UI + QR, `scripts/check_og.py`)
   - [x] Phase 6 test gate
-- [ ] **Phase 7: Render to Google Cloud Run (Prepare Only)**
-  - [ ] 7.1 Multi-stage slim Python 3.12 Dockerfile & `.dockerignore`
-  - [ ] 7.2 Cold-start lazy imports & `/api/health/live` startup probe
-  - [ ] 7.3 Stateless Firestore-backed jobs, rate limiters, lockouts, revocation set
-  - [ ] 7.4 Cloud Run Secret Manager env wiring & ADC Firebase Admin
-  - [ ] 7.5 Firebase Hosting rewrites (`/api/**`, `/verify/**`, `/share/**` -> Cloud Run) & same-origin `/api` frontend config
-  - [ ] 7.6 `cloudrun/service.yaml` (`asia-south1`, 2Gi, cpu 1, concurrency 8, timeout 300s, min 0, max 3)
-  - [ ] 7.7 GitHub Actions WIF deploy workflow on tags
-  - [ ] 7.8 `docs/COST.md` budget alerts & free-tier guidance
-  - [ ] 7.9 Render deprecation note (`render.yaml`)
-  - [ ] 7.10 Statelessness, health, and Docker smoke tests
-  - [ ] Phase 7 test gate & final documentation
+- [x] **Phase 7: Render to Google Cloud Run (Prepare Only)**
+  - [x] 7.1 Multi-stage slim Python 3.12 Dockerfile & `.dockerignore`
+  - [x] 7.2 Cold-start lazy imports & `/api/health/live` startup probe
+  - [x] 7.3 Stateless Firestore-backed jobs, rate limiters, lockouts, revocation set
+  - [x] 7.4 Cloud Run Secret Manager env wiring & ADC Firebase Admin
+  - [x] 7.5 Firebase Hosting rewrites (`/api/**`, `/verify/**`, `/share/**` -> Cloud Run) & same-origin `/api` frontend config
+  - [x] 7.6 `cloudrun/service.yaml` (`asia-south1`, 2Gi, cpu 1, concurrency 8, timeout 300s, min 0, max 3)
+  - [x] 7.7 GitHub Actions WIF deploy workflow on tags
+  - [x] 7.8 `docs/COST.md` budget alerts & free-tier guidance
+  - [x] 7.9 Render deprecation note (`render.yaml`)
+  - [x] 7.10 Statelessness, health, and Docker smoke tests
+  - [x] Phase 7 test gate & final documentation

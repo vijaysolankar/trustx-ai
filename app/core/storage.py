@@ -92,6 +92,16 @@ class StorageRepository(ABC):
         """Persist a dictionary-backed collection."""
 
     @abstractmethod
+    def get_item(
+        self,
+        collection: str,
+        doc_id: str,
+        id_field: str = "id",
+        file_path: Optional[Path] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Fetch a single item by document ID."""
+
+    @abstractmethod
     def upsert_item(
         self,
         collection: str,
@@ -151,6 +161,26 @@ class JsonStorageRepository(StorageRepository):
         path = file_path or self._default_path(collection)
         atomic_write_json(path, mapping)
 
+    def get_item(
+        self,
+        collection: str,
+        doc_id: str,
+        id_field: str = "id",
+        file_path: Optional[Path] = None,
+    ) -> Optional[Dict[str, Any]]:
+        path = file_path or self._default_path(collection)
+        with file_lock(path):
+            if path.exists():
+                raw = atomic_read_json(path, [])
+                if isinstance(raw, dict):
+                    val = raw.get(doc_id)
+                    return val if isinstance(val, dict) else ({"value": val} if val is not None else None)
+                if isinstance(raw, list):
+                    for rec in raw:
+                        if isinstance(rec, dict) and rec.get(id_field) == doc_id:
+                            return rec
+            return None
+
     def upsert_item(
         self,
         collection: str,
@@ -202,6 +232,148 @@ class JsonStorageRepository(StorageRepository):
         return {"backend": self.backend_name, "healthy": ok, "status": "ok" if ok else "degraded", "writable": ok}
 
 
+class _RestSnap:
+    def __init__(self, doc_id: str, data: Optional[Dict[str, Any]]):
+        self.id = doc_id
+        self._data = data
+        self.exists = data is not None
+
+    def to_dict(self) -> Optional[Dict[str, Any]]:
+        return dict(self._data) if self._data is not None else None
+
+
+def _to_fs_value(val: Any) -> Dict[str, Any]:
+    if val is None:
+        return {"nullValue": None}
+    if isinstance(val, bool):
+        return {"booleanValue": val}
+    if isinstance(val, int):
+        return {"integerValue": str(val)}
+    if isinstance(val, float):
+        return {"doubleValue": val}
+    if isinstance(val, str):
+        return {"stringValue": val}
+    if isinstance(val, list):
+        return {"arrayValue": {"values": [_to_fs_value(v) for v in val]}}
+    if isinstance(val, dict):
+        return {"mapValue": {"fields": {str(k): _to_fs_value(v) for k, v in val.items()}}}
+    return {"stringValue": str(val)}
+
+
+def _from_fs_value(val: Dict[str, Any]) -> Any:
+    if "nullValue" in val:
+        return None
+    if "booleanValue" in val:
+        return bool(val["booleanValue"])
+    if "integerValue" in val:
+        return int(val["integerValue"])
+    if "doubleValue" in val:
+        return float(val["doubleValue"])
+    if "stringValue" in val:
+        return val["stringValue"]
+    if "timestampValue" in val:
+        return val["timestampValue"]
+    if "arrayValue" in val:
+        return [_from_fs_value(v) for v in val["arrayValue"].get("values", [])]
+    if "mapValue" in val:
+        return {k: _from_fs_value(v) for k, v in val["mapValue"].get("fields", {}).items()}
+    return None
+
+
+class _RestDocRef:
+    def __init__(self, client: "_RestFirestoreClient", collection: str, doc_id: str):
+        self._client = client
+        self._collection = collection
+        self._doc_id = doc_id
+
+    def get(self) -> _RestSnap:
+        return self._client._get_doc(self._collection, self._doc_id)
+
+    def set(self, data: Dict[str, Any]) -> None:
+        self._client._set_doc(self._collection, self._doc_id, data)
+
+    def delete(self) -> None:
+        self._client._delete_doc(self._collection, self._doc_id)
+
+
+class _RestCollectionRef:
+    def __init__(self, client: "_RestFirestoreClient", collection: str):
+        self._client = client
+        self._collection = collection
+
+    def document(self, doc_id: str) -> _RestDocRef:
+        return _RestDocRef(self._client, self._collection, doc_id)
+
+    def stream(self) -> List[_RestSnap]:
+        return self._client._list_docs(self._collection)
+
+
+class _RestFirestoreClient:
+    """Zero-extra-dependency Firestore REST client authenticated via GCP ADC (`google-auth`)."""
+
+    def __init__(self, project_id: str):
+        import google.auth
+        import google.auth.transport.requests
+        import httpx
+
+        self.project_id = project_id
+        self._creds, detected_project = google.auth.default(
+            scopes=["https://www.googleapis.com/auth/datastore"]
+        )
+        if not self.project_id and detected_project:
+            self.project_id = detected_project
+        self._auth_req = google.auth.transport.requests.Request()
+        self._http = httpx.Client(timeout=15.0)
+        self._base = f"https://firestore.googleapis.com/v1/projects/{self.project_id}/databases/(default)/documents"
+
+    def _headers(self) -> Dict[str, str]:
+        if not self._creds.valid:
+            self._creds.refresh(self._auth_req)
+        return {"Authorization": f"Bearer {self._creds.token}", "Content-Type": "application/json"}
+
+    def collection(self, name: str) -> _RestCollectionRef:
+        return _RestCollectionRef(self, name)
+
+    def _get_doc(self, col: str, doc_id: str) -> _RestSnap:
+        resp = self._http.get(f"{self._base}/{col}/{doc_id}", headers=self._headers())
+        if resp.status_code == 404:
+            return _RestSnap(doc_id, None)
+        resp.raise_for_status()
+        fields = resp.json().get("fields", {})
+        return _RestSnap(doc_id, {k: _from_fs_value(v) for k, v in fields.items()})
+
+    def _set_doc(self, col: str, doc_id: str, data: Dict[str, Any]) -> None:
+        body = {"fields": {str(k): _to_fs_value(v) for k, v in data.items()}}
+        resp = self._http.patch(f"{self._base}/{col}/{doc_id}", headers=self._headers(), json=body)
+        resp.raise_for_status()
+
+    def _delete_doc(self, col: str, doc_id: str) -> None:
+        resp = self._http.delete(f"{self._base}/{col}/{doc_id}", headers=self._headers())
+        if resp.status_code not in (200, 204, 404):
+            resp.raise_for_status()
+
+    def _list_docs(self, col: str) -> List[_RestSnap]:
+        snaps: List[_RestSnap] = []
+        page_token: Optional[str] = None
+        while True:
+            params: Dict[str, Any] = {"pageSize": 500}
+            if page_token:
+                params["pageToken"] = page_token
+            resp = self._http.get(f"{self._base}/{col}", headers=self._headers(), params=params)
+            if resp.status_code == 404:
+                break
+            resp.raise_for_status()
+            payload = resp.json()
+            for doc in payload.get("documents", []):
+                doc_id = doc["name"].rsplit("/", 1)[-1]
+                fields = doc.get("fields", {})
+                snaps.append(_RestSnap(doc_id, {k: _from_fs_value(v) for k, v in fields.items()}))
+            page_token = payload.get("nextPageToken")
+            if not page_token:
+                break
+        return snaps
+
+
 class FirestoreStorageRepository(StorageRepository):
     """
     Cloud Firestore repository using Application Default Credentials (ADC) or an
@@ -228,10 +400,14 @@ class FirestoreStorageRepository(StorageRepository):
             self._client = fb_firestore.client()
             return self._client
         except ImportError:
-            from google.cloud import firestore  # type: ignore
+            try:
+                from google.cloud import firestore  # type: ignore
 
-            self._client = firestore.Client(project=settings.FIREBASE_PROJECT_ID)
-            return self._client
+                self._client = firestore.Client(project=settings.FIREBASE_PROJECT_ID)
+                return self._client
+            except ImportError:
+                self._client = _RestFirestoreClient(project_id=settings.FIREBASE_PROJECT_ID)
+                return self._client
 
     def _col(self, name: str):
         return self._get_client().collection(f"{self._prefix}{name}")
@@ -263,6 +439,18 @@ class FirestoreStorageRepository(StorageRepository):
             col.document(str(k)).set(v if isinstance(v, dict) else {"value": v})
         for stale_id in existing_ids - set(map(str, mapping.keys())):
             col.document(stale_id).delete()
+
+    def get_item(
+        self,
+        collection: str,
+        doc_id: str,
+        id_field: str = "id",
+        file_path: Optional[Path] = None,
+    ) -> Optional[Dict[str, Any]]:
+        snap = self._col(collection).document(str(doc_id)).get()
+        if not getattr(snap, "exists", False):
+            return None
+        return snap.to_dict()
 
     def upsert_item(
         self,

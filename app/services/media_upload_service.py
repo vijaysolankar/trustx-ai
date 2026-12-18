@@ -507,7 +507,22 @@ class MediaUploadService:
         }
         media_store.save_job(job_info)
 
-        # Spawn worker thread
+        # In stateless / Cloud Run production mode (or when SYNC_VIDEO_JOBS=true),
+        # complete analysis inside the request so CPU is never throttled in a post-response thread.
+        sync_mode = (
+            os.getenv("SYNC_VIDEO_JOBS", "").strip().lower() == "true"
+            or settings.APP_ENV == "production"
+            or os.getenv("STORAGE_BACKEND", settings.STORAGE_BACKEND).strip().lower() == "firestore"
+        )
+        if sync_mode:
+            self._run_video_worker(
+                job_id, save_path, filename, len(file_bytes),
+                applicant_name, credential_type, document_number, owner_uid,
+            )
+            final_job = media_store.get_job(job_id) or job_info
+            return MediaJobInfo(**final_job)
+
+        # Local dev / academic_demo mode: process asynchronously via worker thread
         t = threading.Thread(
             target=self._run_video_worker,
             args=(job_id, save_path, filename, len(file_bytes), applicant_name, credential_type, document_number, owner_uid),
