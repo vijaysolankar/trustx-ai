@@ -1,6 +1,5 @@
-# DEPRECATED: Render deployment is deprecated in favor of Google Cloud Run
-# (see cloudrun/service.yaml and docs/COST.md).
-# Delete this file only after verifying the Cloud Run deployment works end-to-end.
+# Active zero-billing Render free-tier backend configuration (paired with Firebase Hosting Spark plan).
+# See cloudrun/service.yaml and docs/COST.md if migrating to Google Cloud Run later (requires GCP billing).
 
 services:
   - type: web

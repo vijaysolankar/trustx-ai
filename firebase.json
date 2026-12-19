@@ -44,28 +44,14 @@
         ]
       }
     ],
+    "redirects": [
+      {
+        "source": "/share/verify/:token",
+        "destination": "https://trustx-ai-api.onrender.com/share/verify/:token",
+        "type": 302
+      }
+    ],
     "rewrites": [
-      {
-        "source": "/api/**",
-        "run": {
-          "serviceId": "trustx-ai-api",
-          "region": "asia-south1"
-        }
-      },
-      {
-        "source": "/verify/**",
-        "run": {
-          "serviceId": "trustx-ai-api",
-          "region": "asia-south1"
-        }
-      },
-      {
-        "source": "/share/**",
-        "run": {
-          "serviceId": "trustx-ai-api",
-          "region": "asia-south1"
-        }
-      },
       {
         "source": "**",
         "destination": "/index.html"

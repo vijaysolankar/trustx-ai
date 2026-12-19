@@ -52,7 +52,7 @@ async def security_headers_middleware(request: Request, call_next):
             "style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: blob: https:; "
             "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com "
-            "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; "
+            "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://trustx-ai-api.onrender.com; "
             "frame-ancestors 'none'; "
             "base-uri 'self'; "
             "form-action 'self'"

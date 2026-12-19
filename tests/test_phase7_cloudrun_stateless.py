@@ -203,17 +203,18 @@ def test_cloudrun_dockerfile_hosting_rewrites_and_cost_doc_smoke():
         assert expected in service_yaml
 
     fb = json.loads((REPO_ROOT / "firebase.json").read_text(encoding="utf-8"))
-    rewrites = fb["hosting"]["rewrites"]
-    assert rewrites[0]["source"] == "/api/**"
-    assert rewrites[1]["source"] == "/verify/**"
-    assert rewrites[2]["source"] == "/share/**"
-    for rw in rewrites[:3]:
-        assert rw["run"] == {"serviceId": "trustx-ai-api", "region": "asia-south1"}
-    assert rewrites[-1] == {"source": "**", "destination": "/index.html"}
-    assert "redirects" not in fb["hosting"]
+    redirects = fb["hosting"]["redirects"]
+    assert redirects == [
+        {
+            "source": "/share/verify/:token",
+            "destination": "https://trustx-ai-api.onrender.com/share/verify/:token",
+            "type": 302,
+        }
+    ]
+    assert fb["hosting"]["rewrites"] == [{"source": "**", "destination": "/index.html"}]
 
     api_ts = (REPO_ROOT / "frontend" / "src" / "api.ts").read_text(encoding="utf-8")
-    assert "onrender.com" not in api_ts
+    assert "https://trustx-ai-api.onrender.com/api" in api_ts
     assert (REPO_ROOT / "docs" / "COST.md").is_file()
     assert (REPO_ROOT / ".github" / "workflows" / "deploy-cloudrun.yml").is_file()
-    assert "DEPRECATED" in (REPO_ROOT / "render.yaml").read_text(encoding="utf-8")
+    assert "plan: free" in (REPO_ROOT / "render.yaml").read_text(encoding="utf-8")
