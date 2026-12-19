@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
 
 from app.core.config import settings
 from app.core.app_check import verify_app_check_token
+from app.core.user_store import user_store
 from app.api.endpoints import router as api_router
 from app.api.media_endpoints import router as media_router, analysis_router
 from app.api.portal_endpoints import portal_router, share_router, render_share_verify_response
@@ -26,16 +27,6 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc"
 )
-
-# Enable CORS for Firebase Hosting production frontend, Capacitor mobile shell, and local dev tools
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Firebase-AppCheck", "Accept", "Origin"],
-)
-
 
 class HealthLiveAccessFilter(logging.Filter):
     """Suppress repetitive uvicorn access-log lines for /api/health/live keep-alive pings."""
@@ -51,29 +42,6 @@ def _install_access_log_filter() -> None:
 
 
 _install_access_log_filter()
-
-
-@app.middleware("http")
-async def security_headers_middleware(request: Request, call_next):
-    """Attach hardened security headers to all HTTP responses."""
-    response = await call_next(request)
-    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    if "Content-Security-Policy" not in response.headers:
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            "script-src 'self'; "
-            "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data: blob: https:; "
-            "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com "
-            "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://trustx-ai-api.onrender.com; "
-            "frame-ancestors 'none'; "
-            "base-uri 'self'; "
-            "form-action 'self'"
-        )
-    return response
 
 
 @app.middleware("http")
@@ -112,6 +80,39 @@ async def firebase_app_check_middleware(request: Request, call_next):
             )
         request.state.app_check = result
     return await call_next(request)
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    """Attach hardened security headers to all HTTP responses."""
+    response = await call_next(request)
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if "Content-Security-Policy" not in response.headers:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob: https:; "
+            "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com "
+            "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://trustx-ai-api.onrender.com; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'"
+        )
+    return response
+
+
+# Register CORSMiddleware LAST so it is outermost and wraps 401/429/500 middleware responses
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Firebase-AppCheck", "Accept", "Origin"],
+)
 
 # Ensure runtime directories exist
 settings.init_directories()
@@ -216,6 +217,20 @@ def startup_event():
 
     # Verify audit chain initialization
     audit_chain.get_latest_block()
+    # One-time initial production admin bootstrap (reads & clears INITIAL_ADMIN_* env vars)
+    bootstrapped_admin = user_store.bootstrap_initial_admin_from_env()
+    if bootstrapped_admin:
+        startup_logger.info(
+            "[TrustX Startup] Initial administrator account created (id=%s, email=%s)",
+            bootstrapped_admin["id"],
+            bootstrapped_admin["email"],
+        )
+        audit_chain.record_event(
+            event_type="INITIAL_ADMIN_BOOTSTRAPPED",
+            case_id=bootstrapped_admin["id"],
+            payload={"email": bootstrapped_admin["email"], "role": bootstrapped_admin["role"]},
+            details={"source": "startup_env"},
+        )
     # Pre-generate synthetic benchmark specimens only in academic_demo mode
     if settings.APP_ENV == "academic_demo":
         try:

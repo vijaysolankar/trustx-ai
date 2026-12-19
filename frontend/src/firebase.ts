@@ -245,7 +245,7 @@ export async function getAppCheckTokenSafe(forceRefresh: boolean = false): Promi
     const result = await Promise.race([
       getToken(appCheckInstance, forceRefresh),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('App Check token request timed out.')), 2500)
+        setTimeout(() => reject(new Error('App Check token request timed out.')), 5000)
       )
     ]);
     if (!result?.token) {

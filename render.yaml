@@ -1,5 +1,5 @@
-# Active zero-billing Render free-tier backend configuration (paired with Firebase Hosting Spark plan).
-# See cloudrun/service.yaml and docs/COST.md if migrating to Google Cloud Run later (requires GCP billing).
+# Render Blueprint for TrustX AI Backend (Zero-billing Render free tier + Firebase Hosting Spark plan)
+# Every non-secret setting is defined explicitly; every secret uses `sync: false` and must be set in the Render Dashboard.
 
 services:
   - type: web
@@ -10,31 +10,120 @@ services:
     healthCheckPath: /api/health/live
     autoDeploy: false
     envVars:
+      # Application mode & runtime behavior (non-secret)
       - key: APP_ENV
         value: production
+      - key: APP_NAME
+        value: TrustX AI
+      - key: APP_VERSION
+        value: 1.0.0
       - key: DEBUG
         value: "false"
+      - key: ALLOW_DEMO_AUTH
+        value: "false"
+
+      # Stateless persistence, rate limiting & synchronous video jobs (non-secret)
       - key: STORAGE_BACKEND
         value: firestore
       - key: RATE_LIMIT_BACKEND
         value: firestore
       - key: SYNC_VIDEO_JOBS
         value: "true"
+
+      # Firebase project, App Check & public URLs (non-secret)
       - key: FIREBASE_PROJECT_ID
         value: trustx-ai
       - key: FIREBASE_PROJECT_NUMBER
         value: "929833330216"
       - key: FIREBASE_APP_CHECK_ENFORCE
         value: "true"
+      - key: FIREBASE_APP_CHECK_JWKS_URL
+        value: https://firebaseappcheck.googleapis.com/v1/jwks
+      - key: PUBLIC_APP_URL
+        value: https://trustx-ai.web.app
       - key: CORS_ORIGINS
         value: https://trustx-ai.web.app,https://trustx-ai.firebaseapp.com,https://localhost,capacitor://localhost
+
+      # AI & OCR engine settings (non-secret)
       - key: GEMINI_MODEL
         value: gemini-4-hydrogen
       - key: GEMINI_FALLBACK_MODEL
         value: gemini-3.5-flash-lite
+      - key: ENABLE_RAPIDOCR
+        value: "false"
+      - key: MAX_DOCUMENT_BYTES
+        value: "52428800"
+      - key: MAX_VIDEO_BYTES
+        value: "157286400"
+      - key: MAX_OCR_PDF_PAGES
+        value: "50"
+
+      # Trust fusion weights & HITL policy (non-secret)
+      - key: WEIGHT_DOCUMENT_FORENSICS
+        value: "0.35"
+      - key: WEIGHT_BIOMETRIC_LIVENESS
+        value: "0.30"
+      - key: WEIGHT_METADATA_INTEGRITY
+        value: "0.15"
+      - key: WEIGHT_CONTEXTUAL_BEHAVIOR
+        value: "0.20"
+      - key: THRESHOLD_LOW_RISK_FAST_TRACK
+        value: "85.0"
+      - key: THRESHOLD_MODERATE_RISK_REVIEW
+        value: "60.0"
+      - key: THRESHOLD_HIGH_RISK_FLAG
+        value: "40.0"
+      - key: MANDATORY_REVIEW_THRESHOLD
+        value: "85.0"
+      - key: ALLOW_AUTOMATED_REJECTION
+        value: "false"
+      - key: ALLOW_AUTOMATED_ACCEPTANCE
+        value: "false"
+
+      # Transactional email metadata (non-secret)
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_FROM_EMAIL
+        value: noreply@trustx-ai.org
+      - key: SMTP_FROM_NAME
+        value: TrustX AI Verification Authority
+      - key: SMTP_USE_TLS
+        value: "true"
+      - key: SUPPORT_CONTACT_EMAIL
+        value: support@trustx-ai.org
+
+      # Required secrets (set manually in Render Dashboard; NEVER commit values)
+      - key: SECRET_KEY
+        sync: false
+      - key: HASH_SALT
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: SECRET_KEY
-        generateValue: true
-      - key: HASH_SALT
-        generateValue: true
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+
+      # One-time initial production admin bootstrap (set for first boot, remove after admin is created)
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: INITIAL_ADMIN_NAME
+        sync: false
+
+      # Optional integration secrets & overrides
+      - key: GOOGLE_CLOUD_VISION_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: DIGILOCKER_CLIENT_ID
+        sync: false
+      - key: DIGILOCKER_CLIENT_SECRET
+        sync: false
+      - key: DIGILOCKER_API_ENDPOINT
+        sync: false
+      - key: REDIS_URL
+        sync: false

@@ -315,13 +315,26 @@ class _RestFirestoreClient:
         import google.auth
         import google.auth.transport.requests
         import httpx
+        from app.core.firebase_credentials import (
+            get_firebase_service_account_info,
+            get_google_service_account_credentials,
+        )
 
         self.project_id = project_id
-        self._creds, detected_project = google.auth.default(
+        sa_info = get_firebase_service_account_info()
+        sa_creds = get_google_service_account_credentials(
             scopes=["https://www.googleapis.com/auth/datastore"]
         )
-        if not self.project_id and detected_project:
-            self.project_id = detected_project
+        if sa_creds is not None:
+            self._creds = sa_creds
+            if not self.project_id and sa_info and sa_info.get("project_id"):
+                self.project_id = str(sa_info["project_id"])
+        else:
+            self._creds, detected_project = google.auth.default(
+                scopes=["https://www.googleapis.com/auth/datastore"]
+            )
+            if not self.project_id and detected_project:
+                self.project_id = detected_project
         self._auth_req = google.auth.transport.requests.Request()
         self._http = httpx.Client(timeout=15.0)
         self._base = f"https://firestore.googleapis.com/v1/projects/{self.project_id}/databases/(default)/documents"
@@ -391,19 +404,30 @@ class FirestoreStorageRepository(StorageRepository):
     def _get_client(self):
         if self._client is not None:
             return self._client
+        from app.core.firebase_credentials import (
+            get_firebase_service_account_info,
+            get_google_service_account_credentials,
+            initialize_firebase_admin,
+        )
+
         try:
-            import firebase_admin  # type: ignore
             from firebase_admin import firestore as fb_firestore  # type: ignore
 
-            if not firebase_admin._apps:
-                firebase_admin.initialize_app()
+            initialize_firebase_admin()
             self._client = fb_firestore.client()
             return self._client
         except ImportError:
             try:
                 from google.cloud import firestore  # type: ignore
 
-                self._client = firestore.Client(project=settings.FIREBASE_PROJECT_ID)
+                sa_info = get_firebase_service_account_info()
+                sa_creds = get_google_service_account_credentials()
+                project_id = (
+                    str(sa_info.get("project_id"))
+                    if sa_info and sa_info.get("project_id")
+                    else settings.FIREBASE_PROJECT_ID
+                )
+                self._client = firestore.Client(project=project_id, credentials=sa_creds)
                 return self._client
             except ImportError:
                 self._client = _RestFirestoreClient(project_id=settings.FIREBASE_PROJECT_ID)
