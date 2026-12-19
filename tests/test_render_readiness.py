@@ -177,7 +177,7 @@ def test_render_yaml_has_non_secrets_and_sync_false_secrets_and_deploy_docs():
         "PUBLIC_APP_URL": "https://trustx-ai.web.app",
         "GEMINI_MODEL": "gemini-4-hydrogen",
         "GEMINI_FALLBACK_MODEL": "gemini-3.5-flash-lite",
-        "ENABLE_RAPIDOCR": "true",
+        "ENABLE_RAPIDOCR": "false",
         "ALLOW_AUTOMATED_REJECTION": "false",
         "ALLOW_AUTOMATED_ACCEPTANCE": "false",
     }

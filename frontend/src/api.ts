@@ -174,7 +174,7 @@ async function requestJson<T>(
       cleanEndpoint.startsWith('/documents') ||
       cleanEndpoint === '/assess' ||
       cleanEndpoint.startsWith('/verify');
-    const timeoutId = setTimeout(() => controller.abort(), isLongRunning ? 60000 : 30000);
+    const timeoutId = setTimeout(() => controller.abort(), isLongRunning ? 90000 : 30000);
 
     // Attach fresh Firebase ID token (avoids 1-hour expiry) and App Check token when signed in
     // Never overwrite a local backend HS256 JWT with a stale Firebase Auth user token

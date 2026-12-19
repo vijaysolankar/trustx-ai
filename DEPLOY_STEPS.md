@@ -61,7 +61,7 @@ Verify these match your environment (if deploying without a Blueprint sync, add 
 - `CORS_ORIGINS=https://trustx-ai.web.app,https://trustx-ai.firebaseapp.com,https://localhost,capacitor://localhost`
 - `GEMINI_MODEL=gemini-4-hydrogen`
 - `GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`
-- `ENABLE_RAPIDOCR=true`
+- `ENABLE_RAPIDOCR=false`
 - `MAX_DOCUMENT_BYTES=52428800`
 - `MAX_VIDEO_BYTES=157286400`
 - `MAX_OCR_PDF_PAGES=50`

@@ -119,10 +119,15 @@ def test_app_check_enforcement_middleware_blocks_unverified_requests():
             health_res = client.get("/api/health")
             assert health_res.status_code == 200
 
-            # Protected route without token must be rejected
-            blocked_res = client.get("/api/cases")
+            # Protected route without token must be rejected AND preserve CORS headers
+            blocked_res = client.get(
+                "/api/cases",
+                headers={"Origin": "https://trustx-ai.web.app"},
+            )
             assert blocked_res.status_code == 401
             assert blocked_res.json()["app_check_verified"] is False
+            assert blocked_res.headers.get("access-control-allow-origin") == "https://trustx-ai.web.app"
+            assert blocked_res.headers.get("access-control-allow-credentials") == "true"
 
             # Protected route with valid RS256 App Check token succeeds
             allowed_res = client.get(
