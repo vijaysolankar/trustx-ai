@@ -170,7 +170,7 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
       className="toast-container fixed z-[70] bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-3 sm:right-6 left-3 sm:left-auto max-w-sm w-auto sm:w-full pointer-events-none flex flex-col gap-2.5"
     >
       <AnimatePresence mode="popLayout">
-        {toasts.slice(-4).map((toast) => (
+        {toasts.slice(-3).map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
         ))}
       </AnimatePresence>

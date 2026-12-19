@@ -11,3 +11,5 @@ export * from './TrustXLetterhead';
 export * from './TrustXIntro';
 export * from './AmbientBackground';
 export * from './LiquidAnimations';
+export * from './primitives';
+export * from './AuthenticatedImage';

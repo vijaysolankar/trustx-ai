@@ -15,7 +15,8 @@ import {
   Sparkles,
   Lock,
   Layers,
-  History
+  History,
+  Mail
 } from 'lucide-react';
 import { NavTab } from './DesktopSidebar';
 import { UserProfile } from '../../types';
@@ -51,6 +52,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
     { id: 'intake', label: 'Identity Intake', icon: <ShieldPlus className="w-5 h-5" />, badge: 'TKYC' },
     { id: 'cases', label: 'Verification Queue', icon: <FileCheck2 className="w-5 h-5" /> },
     { id: 'ai-engine', label: 'AI Forensics Engine', icon: <Cpu className="w-5 h-5" />, badge: 'Active' },
+    { id: 'emails', label: 'Official Emails', icon: <Mail className="w-5 h-5" /> },
     { id: 'audit', label: 'Audit Logs & Ledger', icon: <Database className="w-5 h-5" /> },
     { id: 'reports', label: 'Verification Reports', icon: <FileText className="w-5 h-5" /> },
     { id: 'settings', label: 'System Calibration', icon: <Sliders className="w-5 h-5" /> }
@@ -204,7 +206,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                   <span>AES-256 Verified Session</span>
                 </div>
                 <p className="text-[10px] text-[var(--tx-muted)] mt-1">
-                  TrustX AI © 2026 Academic Research Prototype
+                  TrustX AI © 2026 Digital Trust Platform
                 </p>
               </div>
             </div>

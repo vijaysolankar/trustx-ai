@@ -5,7 +5,6 @@ Verifies whether media claimed as official identity assets match applicant decla
 and detects when identity avatars or live verification selfies exhibit synthetic signatures.
 """
 
-import cv2
 import numpy as np
 from typing import Dict, Any, List, Optional, Tuple
 from app.models.schemas import IdentityCrossCheckResult, AIGenerationResult, ManipulationResult

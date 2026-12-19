@@ -172,7 +172,9 @@ def test_config_update_endpoint():
     update_payload = {
         "weights": {
             "document_forensics": 0.40,
-            "biometric_liveness": 0.30
+            "biometric_liveness": 0.30,
+            "metadata_integrity": 0.15,
+            "contextual_behavior": 0.15,
         },
         "thresholds": {
             "low_risk_fast_track": 88.0
@@ -183,6 +185,20 @@ def test_config_update_endpoint():
     data = res.json()
     assert data["weights"]["document_forensics"] == 0.40
     assert data["thresholds"]["low_risk_fast_track"] == 88.0
+
+    # Restore default weights
+    client.post(
+        "/api/config",
+        json={
+            "weights": {
+                "document_forensics": 0.35,
+                "biometric_liveness": 0.30,
+                "metadata_integrity": 0.15,
+                "contextual_behavior": 0.20,
+            },
+            "thresholds": {"low_risk_fast_track": 85.0},
+        },
+    )
 
 def test_reports_generate_endpoint():
     req = {
@@ -209,10 +225,15 @@ def test_attach_supplemental_evidence_endpoint():
     assert len(cases) > 0
     case_id = cases[0]["case_id"]
 
-    # 2. Attach evidence file
-    file_content = b"TrustX AI Supplemental Notarized Affidavit Specimen Content"
+    # 2. Attach valid PDF evidence file
+    import pypdf
+    writer = pypdf.PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    pdf_buf = io.BytesIO()
+    writer.write(pdf_buf)
+    pdf_buf.seek(0)
     files = {
-        "evidence_file": ("affidavit.pdf", io.BytesIO(file_content), "application/pdf")
+        "evidence_file": ("affidavit.pdf", pdf_buf, "application/pdf")
     }
     data = {
         "evidence_type": "NOTARIZED_AFFIDAVIT",

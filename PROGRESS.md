@@ -1,0 +1,55 @@
+# TrustX AI Master Execution Progress
+
+- [x] **Phase 1: Critical Security**
+  - [x] 1.1 Secrets hygiene (`.env` untracked, `.gitignore`, `.env.example`, `SECURITY_ROTATION.md`)
+  - [x] 1.2 Fail-fast configuration (`APP_ENV=production` default, secret/salt validation, fusion weights 422)
+  - [x] 1.3 Remove hardcoded credentials (`_seed_default_user` gated behind `academic_demo` + env vars)
+  - [x] 1.3b Demo auth bypass gated behind `APP_ENV=academic_demo` + `ALLOW_DEMO_AUTH=true`
+  - [x] Phase 1 test gate (`pytest -q` & `frontend` build/test)
+- [x] **Phase 2: High-Severity Security**
+  - [x] 2.1 Remove public `/data/uploads` mount; add authenticated `/api/files/{kind}/{filename}` with traversal checks & headers; unguessable filenames; demo-only synthetic mount; frontend blob URLs
+  - [x] 2.2 Auth on `/synthetic/*`, `/digilocker/simulate`, `/verify/cross-field`, and read-only rate-limited `/audit/verify`
+  - [x] 2.3 Rate limiting & progressive brute-force lockout (IP + normalized email, generic errors, register/forgot/reset/verify limits, Redis-ready limiter abstraction)
+  - [x] 2.4 60-min JWT + refresh/revocation (`jti`, `iat`), security-headers middleware, tightened CORS, App Check enabled in production by default
+  - [x] 2.5 Upload validation (size limits, magic bytes, MIME types, GPS EXIF stripping, `Image.MAX_IMAGE_PIXELS`)
+  - [x] Phase 2 test gate
+- [x] **Phase 3: Reliability and Data**
+  - [x] 3.1 Repository/storage abstraction (`STORAGE_BACKEND=json|firestore`), atomic JSON writes + locking, append-only hash-linked Firestore audit chain + tamper detection test
+  - [x] 3.2 Concurrency & config (`CalibrationConfig` lock-protected, stop mutating global `settings`)
+  - [x] 3.3 Dependencies & build (`==` pins, valid model/package names, graceful Gemini degradation, `/api/health/ready`, remove built artifacts/zips from git)
+  - [x] 3.4 Split `app/api/endpoints.py` into modular routers (`auth`, `cases`, `assess`, `audit`, `config`, `synthetic`, `health`)
+  - [x] Phase 3 test gate
+- [x] **Phase 4: UI / UX Professionalization**
+  - [x] 4.1 Design system (`tokens.ts`, light/dark WCAG AA themes, clean flat surfaces, component library)
+  - [x] 4.2 Role-based IA, Cmd/Ctrl+K command palette, Officer queue-first dashboard, two-pane Case Review
+  - [x] 4.3 4-step ApplicantVerificationWizard (camera/quality/drafts/status timeline)
+  - [x] 4.4 Loading skeletons, empty/error states with retry, inline validation, offline banner
+  - [x] 4.5 Accessible Recharts + icon+label risk badges
+  - [x] 4.6 Responsive mobile-first layouts (360/768/1024/1440, 44px touch targets)
+  - [x] 4.7 Accessibility WCAG 2.2 AA (`jsx-a11y`, `vitest-axe`, focus trapping, landmarks, `aria-live`)
+  - [x] 4.8 Performance (route/heavy-lib lazy loading, bundle analysis, font/image optimization)
+  - [x] 4.9 Plain human copy, HITL cues, honest limitation notices
+  - [x] 4.10 Branding, 404/error page, cohesive email/PDF templates, remove academic prototype wording from UI
+  - [x] Phase 4 test gate
+- [x] **Phase 5: Tests and Docs**
+  - [x] Backend security & reliability tests
+  - [x] Frontend a11y, wizard, and case-review tests
+  - [x] GitHub Actions CI workflow (lint, type-check, pytest, vitest, build, `pip-audit`, `npm audit`)
+  - [x] Update `README.md` and `docs/ARCHITECTURE.md`
+  - [x] Phase 5 test gate
+- [x] **Phase 6: Liquid-Glass Micro-Interactions + Share Previews**
+  - [x] Part A: Liquid Micro-Interaction Kit (`VerifyButton`, `LiquidTabs`, `LivenessUnlock`, `SplitConfirm`, `MagneticSave`, `StatusIsland`, `/dev/motion`, budget < 15 KB gzipped)
+  - [x] Part B: Share Previews (`index.html` OG tags, `/share/verify/{token}` + `/verify/**` crawler HTML with zero PII & escaping, Share UI + QR, `scripts/check_og.py`)
+  - [x] Phase 6 test gate
+- [x] **Phase 7: Render to Google Cloud Run (Prepare Only)**
+  - [x] 7.1 Multi-stage slim Python 3.12 Dockerfile & `.dockerignore`
+  - [x] 7.2 Cold-start lazy imports & `/api/health/live` startup probe
+  - [x] 7.3 Stateless Firestore-backed jobs, rate limiters, lockouts, revocation set
+  - [x] 7.4 Cloud Run Secret Manager env wiring & ADC Firebase Admin
+  - [x] 7.5 Firebase Hosting rewrites (`/api/**`, `/verify/**`, `/share/**` -> Cloud Run) & same-origin `/api` frontend config
+  - [x] 7.6 `cloudrun/service.yaml` (`asia-south1`, 2Gi, cpu 1, concurrency 8, timeout 300s, min 0, max 3)
+  - [x] 7.7 GitHub Actions WIF deploy workflow on tags
+  - [x] 7.8 `docs/COST.md` budget alerts & free-tier guidance
+  - [x] 7.9 Render deprecation note (`render.yaml`)
+  - [x] 7.10 Statelessness, health, and Docker smoke tests
+  - [x] Phase 7 test gate & final documentation

@@ -16,6 +16,8 @@ import jwt
 from passlib.context import CryptContext
 
 from app.core.config import settings
+from app.core.rate_limiter import RateLimiterBackend, InMemoryRateLimiterBackend, create_rate_limiter
+from app.core.storage import atomic_read_json, atomic_write_json, get_storage_backend
 
 # Password hashing context using standard bcrypt
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -24,140 +26,194 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 JWT_ALGORITHM = "HS256"
 # Ensure secret key is at least 32 bytes for HMAC-SHA256
 JWT_SECRET_KEY = (settings.SECRET_KEY * 2)[:64] if len(settings.SECRET_KEY) < 32 else settings.SECRET_KEY
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours standard
-REMEMBER_ME_EXPIRE_DAYS = 7  # 7 days extended session
+ACCESS_TOKEN_EXPIRE_MINUTES = 60  # 60-minute short-lived access token
+REFRESH_TOKEN_EXPIRE_DAYS = 7  # 7-day refresh token for extended sessions
 
-class RateLimiter:
-    """Thread-safe in-memory sliding-window rate limiter for sensitive endpoints."""
-    def __init__(self, max_attempts: int = 5, window_seconds: int = 300):
-        self.max_attempts = max_attempts
-        self.window_seconds = window_seconds
-        self.attempts: Dict[str, List[float]] = {}
+# Backward-compatible alias for RateLimiter
+RateLimiter = InMemoryRateLimiterBackend
+
+
+class TokenRevocationStore:
+    """
+    Thread-safe JTI revocation registry with automatic expired-entry pruning
+    and Firestore persistence when STORAGE_BACKEND=firestore (stateless across instances).
+    """
+
+    def __init__(self, repository: Optional[Any] = None):
+        self._revoked: Dict[str, float] = {}
         self._lock = threading.Lock()
+        self._repository = repository
 
-    def is_rate_limited(self, key: str) -> Tuple[bool, int]:
+    def _repo(self):
+        return self._repository if self._repository is not None else get_storage_backend()
+
+    def revoke(self, jti: str, exp_ts: Optional[float] = None) -> None:
+        if not jti:
+            return
+        now = time.time()
+        expires_at = float(exp_ts) if exp_ts else (now + ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+        with self._lock:
+            self._prune_locked(now)
+            self._revoked[jti] = expires_at
+        repo = self._repo()
+        if self._repository is not None or repo.backend_name == "firestore":
+            repo.upsert_item(
+                "token_revocations",
+                jti,
+                {"id": jti, "expires_at": expires_at},
+            )
+
+    def is_revoked(self, jti: Optional[str]) -> bool:
+        if not jti:
+            return False
         now = time.time()
         with self._lock:
-            if key not in self.attempts:
-                self.attempts[key] = []
-            
-            # Filter attempts within window
-            self.attempts[key] = [t for t in self.attempts[key] if now - t < self.window_seconds]
-            
-            if len(self.attempts[key]) >= self.max_attempts:
-                retry_after = int(self.window_seconds - (now - self.attempts[key][0]))
-                return True, max(1, retry_after)
-            
-            self.attempts[key].append(now)
-            return False, 0
+            self._prune_locked(now)
+            exp = self._revoked.get(jti)
+            if exp is not None and exp > now:
+                return True
+        repo = self._repo()
+        if self._repository is not None or repo.backend_name == "firestore":
+            rec = repo.get_item("token_revocations", jti)
+            if isinstance(rec, dict):
+                remote_exp = float(rec.get("expires_at") or 0.0)
+                if remote_exp > now:
+                    with self._lock:
+                        self._revoked[jti] = remote_exp
+                    return True
+                repo.delete_item("token_revocations", jti)
+        return False
 
-    def reset(self, key: str):
-        with self._lock:
-            if key in self.attempts:
-                del self.attempts[key]
+    def _prune_locked(self, now: float) -> None:
+        expired = [k for k, v in self._revoked.items() if v <= now]
+        for k in expired:
+            del self._revoked[k]
 
-# Rate limiters for auth & analysis endpoints
-login_rate_limiter = RateLimiter(max_attempts=8, window_seconds=300)
-recovery_rate_limiter = RateLimiter(max_attempts=4, window_seconds=600)
-analysis_rate_limiter = RateLimiter(max_attempts=60, window_seconds=60)
+
+token_revocation_store = TokenRevocationStore()
+
+# Rate limiters for auth, audit & analysis endpoints
+login_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=5, window_seconds=900, lockout_seconds=900, namespace="trustx:login"
+)
+register_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=5, window_seconds=300, lockout_seconds=900, namespace="trustx:register"
+)
+recovery_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=4, window_seconds=600, lockout_seconds=900, namespace="trustx:recovery"
+)
+analysis_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=60, window_seconds=60, lockout_seconds=60, namespace="trustx:analysis"
+)
+audit_verify_rate_limiter: RateLimiterBackend = create_rate_limiter(
+    max_attempts=30, window_seconds=60, lockout_seconds=60, namespace="trustx:audit_verify"
+)
 
 class UserStore:
     def __init__(self, user_file=None, reset_file=None):
+        self._custom_paths = (user_file is not None) or (reset_file is not None)
         self.user_file = user_file or (settings.DATA_DIR / "users.json")
         self.reset_file = reset_file or (settings.DATA_DIR / "reset_tokens.json")
         self._lock = threading.Lock()
         self._ensure_stores()
         self._seed_default_user()
 
+    def _repo(self):
+        return get_storage_backend()
+
     def _ensure_stores(self):
-        os.makedirs(os.path.dirname(self.user_file), exist_ok=True)
-        if not os.path.exists(self.user_file):
-            with open(self.user_file, "w", encoding="utf-8") as f:
-                json.dump([], f, indent=2)
-        if not os.path.exists(self.reset_file):
-            with open(self.reset_file, "w", encoding="utf-8") as f:
-                json.dump({}, f, indent=2)
+        if self._custom_paths or self._repo().backend_name == "json":
+            os.makedirs(os.path.dirname(self.user_file), exist_ok=True)
+            if not os.path.exists(self.user_file):
+                atomic_write_json(self.user_file, [])
+            if not os.path.exists(self.reset_file):
+                atomic_write_json(self.reset_file, {})
 
     def _read_users(self) -> List[Dict[str, Any]]:
-        self._ensure_stores()
-        try:
-            with open(self.user_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return []
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            return self._repo().load_list("users")
+        return atomic_read_json(self.user_file, [])
 
     def _write_users(self, data: List[Dict[str, Any]]):
-        self._ensure_stores()
-        with open(self.user_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            self._repo().save_list("users", data)
+            return
+        atomic_write_json(self.user_file, data)
 
     def _read_reset_tokens(self) -> Dict[str, Any]:
-        self._ensure_stores()
-        try:
-            with open(self.reset_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            return self._repo().load_mapping("reset_tokens")
+        return atomic_read_json(self.reset_file, {})
 
     def _write_reset_tokens(self, data: Dict[str, Any]):
-        self._ensure_stores()
-        with open(self.reset_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            self._repo().save_mapping("reset_tokens", data)
+            return
+        atomic_write_json(self.reset_file, data)
 
     def _seed_default_user(self):
-        """Seed primary demo officer account if not already present."""
+        """Seed demo accounts only in academic_demo mode when passwords are provided via env vars."""
+        if settings.APP_ENV != "academic_demo":
+            return
+
+        seed_specs = [
+            (
+                os.getenv("DEMO_OFFICER_PASSWORD", "").strip(),
+                {
+                    "id": "USR-ACHEN-9921",
+                    "email": "officer.chen@trustx.ai",
+                    "full_name": "Dr. Aria Chen",
+                    "role": "Senior Trust Officer",
+                    "badge_id": "AUTH-9921",
+                    "department": "Forensic Intelligence Division",
+                    "last_login": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
+                },
+            ),
+            (
+                os.getenv("DEMO_SPECIALIST_PASSWORD", "").strip(),
+                {
+                    "id": "USR-BB458C34",
+                    "email": "analyst.valkyrie@trustx.ai",
+                    "full_name": "Valkyrie Security Specialist",
+                    "role": "Forensics Specialist",
+                    "badge_id": "AUTH-7454",
+                    "department": "Digital Trust Forensic Unit",
+                    "last_login": None,
+                },
+            ),
+            (
+                os.getenv("DEMO_ADMIN_PASSWORD", "").strip(),
+                {
+                    "id": "USR-ADMIN-0001",
+                    "email": "admin@trustx.ai",
+                    "full_name": "System Administrator",
+                    "role": "System Administrator",
+                    "badge_id": "AUTH-0001",
+                    "department": "Platform Administration",
+                    "last_login": None,
+                },
+            ),
+        ]
+
         users = self._read_users()
-        demo_email = "officer.chen@trustx.ai"
-        if not any(u.get("email") == demo_email for u in users):
-            demo_user = {
-                "id": "USR-ACHEN-9921",
-                "email": demo_email,
-                "password_hash": pwd_context.hash("TrustX@2026!"),
-                "full_name": "Dr. Aria Chen",
-                "role": "Senior Trust Officer",
-                "badge_id": "AUTH-9921",
-                "department": "Forensic Intelligence Division",
-                "is_active": True,
-                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
-                "last_login": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
-            }
-            users.append(demo_user)
-            self._write_users(users)
+        changed = False
+        now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+        for raw_password, spec in seed_specs:
+            if not raw_password:
+                continue
+            if any(u.get("email", "").lower() == spec["email"] for u in users):
+                continue
+            users.append(
+                {
+                    **spec,
+                    "password_hash": pwd_context.hash(raw_password),
+                    "is_active": True,
+                    "created_at": now_iso,
+                }
+            )
+            changed = True
 
-        valk_email = "analyst.valkyrie@trustx.ai"
-        if not any(u.get("email") == valk_email for u in users):
-            users = self._read_users()
-            valk_user = {
-                "id": "USR-BB458C34",
-                "email": valk_email,
-                "password_hash": pwd_context.hash("SecurePassword#2026"),
-                "full_name": "Valkyrie Security Specialist",
-                "role": "Forensics Specialist",
-                "badge_id": "AUTH-7454",
-                "department": "Digital Trust Forensic Unit",
-                "is_active": True,
-                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
-                "last_login": None
-            }
-            users.append(valk_user)
-            self._write_users(users)
-
-        admin_email = "admin@trustx.ai"
-        if not any(u.get("email") == admin_email for u in users):
-            users = self._read_users()
-            admin_user = {
-                "id": "USR-ADMIN-0001",
-                "email": admin_email,
-                "password_hash": pwd_context.hash("AdminRoot#2026!"),
-                "full_name": "System Administrator",
-                "role": "System Administrator",
-                "badge_id": "AUTH-0001",
-                "department": "Platform Administration",
-                "is_active": True,
-                "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
-                "last_login": None
-            }
-            users.append(admin_user)
+        if changed:
             self._write_users(users)
 
     # ----------------- Password Utilities -----------------
@@ -174,24 +230,70 @@ class UserStore:
 
     @staticmethod
     def create_access_token(user_id: str, email: str, role: str, remember_me: bool = False) -> str:
-        delta = timedelta(days=REMEMBER_ME_EXPIRE_DAYS) if remember_me else timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-        expire = datetime.now(timezone.utc) + delta
+        now = datetime.now(timezone.utc)
+        expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         payload = {
             "sub": user_id,
             "email": email,
             "role": role,
+            "type": "access",
+            "jti": secrets.token_hex(16),
             "exp": expire,
-            "iat": datetime.now(timezone.utc)
+            "iat": now,
         }
         return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
 
     @staticmethod
-    def decode_token(token: str) -> Optional[Dict[str, Any]]:
+    def create_refresh_token(user_id: str, email: str, role: str, remember_me: bool = False) -> str:
+        now = datetime.now(timezone.utc)
+        delta = timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS) if remember_me else timedelta(hours=12)
+        expire = now + delta
+        payload = {
+            "sub": user_id,
+            "email": email,
+            "role": role,
+            "type": "refresh",
+            "jti": secrets.token_hex(16),
+            "exp": expire,
+            "iat": now,
+        }
+        return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+    @staticmethod
+    def decode_token(token: str, expected_type: Optional[str] = "access") -> Optional[Dict[str, Any]]:
         try:
             payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+            tok_type = payload.get("type")
+            if expected_type == "refresh" and tok_type != "refresh":
+                return None
+            if expected_type == "access" and tok_type == "refresh":
+                return None
+            jti = payload.get("jti")
+            if token_revocation_store.is_revoked(jti):
+                return None
             return payload
         except (jwt.PyJWTError, Exception):
             return None
+
+    @staticmethod
+    def revoke_token(token: Optional[str]) -> bool:
+        if not token:
+            return False
+        try:
+            payload = jwt.decode(
+                token,
+                JWT_SECRET_KEY,
+                algorithms=[JWT_ALGORITHM],
+                options={"verify_exp": False},
+            )
+            jti = payload.get("jti")
+            exp = payload.get("exp")
+            if jti:
+                token_revocation_store.revoke(str(jti), float(exp) if exp else None)
+                return True
+        except Exception:
+            pass
+        return False
 
     # ----------------- User Management -----------------
 
@@ -207,16 +309,38 @@ class UserStore:
         with self._lock:
             users = self._read_users()
             for u in users:
-                if u.get("id") == user_id:
+                if u.get("id") == user_id or u.get("firebase_uid") == user_id:
                     return u
             return None
+
+    def get_by_firebase_uid(self, firebase_uid: str) -> Optional[Dict[str, Any]]:
+        if not firebase_uid:
+            return None
+        with self._lock:
+            users = self._read_users()
+            for u in users:
+                if u.get("firebase_uid") == firebase_uid or u.get("id") == firebase_uid:
+                    return u
+            return None
+
+    @staticmethod
+    def is_applicant_role(role: Optional[str]) -> bool:
+        return (role or "").strip().lower() == "applicant"
+
+    @staticmethod
+    def is_officer_role(role: Optional[str]) -> bool:
+        r = (role or "").strip().lower()
+        if not r or r == "applicant":
+            return False
+        valid_roles = ["officer", "specialist", "investigator", "analyst", "compliance", "admin", "administrator", "director", "auditor", "senior"]
+        return any(k in r for k in valid_roles)
 
     def create_user(
         self,
         email: str,
         plain_password: str,
         full_name: str,
-        role: str = "Senior Trust Officer"
+        role: str = "Applicant"
     ) -> Dict[str, Any]:
         with self._lock:
             users = self._read_users()
@@ -224,16 +348,24 @@ class UserStore:
             if any(u.get("email", "").lower() == clean_email for u in users):
                 raise ValueError("An account with this email address already exists.")
 
+            clean_role = (role or "Applicant").strip()
+            lowered_role = clean_role.lower()
+            restricted_terms = ("admin", "administrator", "director", "superuser", "root")
+            if any(term in lowered_role for term in restricted_terms):
+                raise ValueError("Self-registration for administrative roles is not permitted.")
+            is_app = self.is_applicant_role(clean_role)
             user_id = f"USR-{uuid.uuid4().hex[:8].upper()}"
-            badge_id = f"AUTH-{uuid.uuid4().hex[:4].upper()}"
+            badge_id = f"APP-{uuid.uuid4().hex[:6].upper()}" if is_app else f"AUTH-{uuid.uuid4().hex[:4].upper()}"
+            department = "Applicant Self-Service Portal" if is_app else "Digital Trust Forensic Unit"
             new_user = {
                 "id": user_id,
                 "email": clean_email,
                 "password_hash": self.hash_password(plain_password),
                 "full_name": full_name.strip(),
-                "role": role,
+                "role": "Applicant" if is_app else clean_role,
                 "badge_id": badge_id,
-                "department": "Digital Trust Forensic Unit",
+                "department": department,
+                "tid": None,
                 "is_active": True,
                 "created_at": time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()),
                 "last_login": None
@@ -241,6 +373,79 @@ class UserStore:
             users.append(new_user)
             self._write_users(users)
             return new_user
+
+    def upsert_firebase_user(
+        self,
+        firebase_uid: str,
+        email: str,
+        full_name: str,
+        requested_role: Optional[str] = None,
+        allow_create: bool = True,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Sync or look up a Firebase-authenticated user without ever allowing an Applicant
+        to self-escalate to an Officer role after registration.
+        """
+        with self._lock:
+            users = self._read_users()
+            clean_email = (email or "").strip().lower()
+            existing_idx = next(
+                (
+                    i
+                    for i, u in enumerate(users)
+                    if u.get("firebase_uid") == firebase_uid
+                    or u.get("id") == firebase_uid
+                    or (clean_email and u.get("email", "").lower() == clean_email)
+                ),
+                None,
+            )
+            now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+            if existing_idx is not None:
+                user = users[existing_idx]
+                if firebase_uid and not user.get("firebase_uid"):
+                    user["firebase_uid"] = firebase_uid
+                if full_name and not user.get("full_name"):
+                    user["full_name"] = full_name.strip()
+                user["last_login"] = now_iso
+                users[existing_idx] = user
+                self._write_users(users)
+                return user
+
+            if not allow_create:
+                return None
+
+            safe_role = "Applicant"
+            if requested_role and not self.is_applicant_role(requested_role):
+                if self.is_officer_role(requested_role) and "admin" not in requested_role.lower():
+                    safe_role = requested_role.strip()
+            is_app = self.is_applicant_role(safe_role)
+            new_user = {
+                "id": firebase_uid,
+                "firebase_uid": firebase_uid,
+                "email": clean_email,
+                "password_hash": "",
+                "full_name": (full_name or (clean_email.split("@")[0] if clean_email else "TrustX User")).strip(),
+                "role": "Applicant" if is_app else safe_role,
+                "badge_id": f"APP-{firebase_uid[:6].upper()}" if is_app else f"TX-{firebase_uid[:6].upper()}",
+                "department": "Applicant Self-Service Portal" if is_app else "Digital Trust Forensic Unit",
+                "tid": None,
+                "is_active": True,
+                "created_at": now_iso,
+                "last_login": now_iso,
+            }
+            users.append(new_user)
+            self._write_users(users)
+            return new_user
+
+    def update_user_tid(self, user_id: str, tid: str) -> None:
+        with self._lock:
+            users = self._read_users()
+            for u in users:
+                if u.get("id") == user_id or u.get("firebase_uid") == user_id:
+                    if not u.get("tid"):
+                        u["tid"] = tid
+                    break
+            self._write_users(users)
 
     def update_last_login(self, user_id: str):
         with self._lock:

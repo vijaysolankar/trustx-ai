@@ -30,6 +30,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [selectedScope, setSelectedScope] = useState<'ALL' | 'APPROVED' | 'FLAGGED'>('ALL');
   const [customReports, setCustomReports] = useState<ReportItem[]>([]);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   const derivedReports: ReportItem[] = useMemo(() => {
     if (safeCases.length === 0) return [];
@@ -79,6 +80,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const handleGenerateLiveReport = async () => {
     setIsGenerating(true);
+    setReportError(null);
     try {
       const title =
         selectedScope === 'APPROVED'
@@ -101,9 +103,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           period: res.period || 'Live Compliance Audit',
           dateGenerated: res.generated_at ? res.generated_at.split(' ')[0] : new Date().toISOString().split('T')[0],
           casesAnalyzed: res.total_cases_analyzed ?? cases.length,
-          avgTrustScore: res.average_trust_score ?? 88.0,
-          complianceRate: res.compliance_rate ?? 95.0,
-          flaggedRate: res.flagged_rate ?? 5.0,
+          avgTrustScore: typeof res.average_trust_score === 'number' ? res.average_trust_score : 0,
+          complianceRate: typeof res.compliance_rate === 'number' ? res.compliance_rate : 0,
+          flaggedRate: typeof res.flagged_rate === 'number' ? res.flagged_rate : 0,
           format: 'PDF',
           fileSize: '2.1 MB',
           audit_block_hash: res.audit_block_hash
@@ -112,14 +114,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         setSelectedReport(newReportItem);
         setShowPreviewModal(true);
       }
-    } catch (err) {
-      console.error('Failed to generate report:', err);
+    } catch (err: any) {
+      setReportError(err?.message || 'Unable to generate compliance report. Ensure live TrustX backend is reachable.');
     } finally {
       setIsGenerating(false);
     }
   };
 
   const handleDownloadReport = (report: ReportItem) => {
+    const esc = (v: string | number) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     const printWindow = window.open('', '_blank');
     if (printWindow) {
       printWindow.document.write(`
@@ -127,29 +136,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <html lang="en">
         <head>
           <meta charset="UTF-8">
-          <title>${report.title} - TrustX AI Official Report</title>
+          <title>${esc(report.title)} - TrustX AI Official Report</title>
           <style>
             @page { margin: 1.5cm; size: A4 portrait; }
             * { box-sizing: border-box; }
             body {
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-              padding: 0; margin: 0; color: #7C2D12; background: #FFFDF4; font-size: 11pt; line-height: 1.5;
+              padding: 0; margin: 0; color: #0F172A; background: #FFFFFF; font-size: 11pt; line-height: 1.5;
             }
-            .letterhead { border-bottom: 2px solid #7C2D12; padding-bottom: 16px; margin-bottom: 24px; }
+            .letterhead { background: #0F172A; color: #FFFFFF; padding: 20px 24px; border-radius: 12px; margin-bottom: 24px; }
             .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-            .brand-name { font-size: 22pt; font-weight: 900; color: #7C2D12; }
-            .brand-name span { color: #EA580C; }
-            .tagline { font-size: 10pt; color: #7C2D12; font-weight: 500; margin-top: 2px; }
-            .badge { background: #FCD34D; color: #7C2D12; border: 1px solid #7C2D12; padding: 4px 12px; border-radius: 6px; font-size: 9pt; font-weight: 800; }
-            .accent-bar { height: 2px; background: #EA580C; width: 100%; margin: 12px 0; }
-            .meta-row { display: flex; justify-content: space-between; font-size: 10pt; color: #7C2D12; }
-            .report-title { font-size: 16pt; font-weight: 800; margin: 20px 0 8px 0; color: #7C2D12; }
-            .summary-box { background: #FEF3C7; border: 1px solid #7C2D12; padding: 18px; border-radius: 10px; margin: 20px 0; }
+            .brand-name { font-size: 20pt; font-weight: 900; color: #FFFFFF; }
+            .brand-name span { color: #38BDF8; }
+            .tagline { font-size: 9pt; color: #CBD5E1; font-weight: 500; margin-top: 2px; }
+            .badge { background: #6366F1; color: #FFFFFF; border: 1px solid #818CF8; padding: 4px 12px; border-radius: 6px; font-size: 9pt; font-weight: 800; }
+            .accent-bar { height: 2px; background: linear-gradient(90deg, #6366F1, #06B6D4); width: 100%; margin: 12px 0; }
+            .meta-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 9.5pt; color: #E2E8F0; }
+            .report-title { font-size: 16pt; font-weight: 800; margin: 20px 0 8px 0; color: #0F172A; }
+            .summary-box { background: #EEF2FF; border: 1px solid #C7D2FE; padding: 18px; border-radius: 10px; margin: 20px 0; color: #1E1B4B; }
             .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
-            .metric-card { border: 1px solid #7C2D12; padding: 12px; border-radius: 8px; background: #FEF3C7; }
-            .metric-label { font-size: 9pt; color: #7C2D12; text-transform: uppercase; }
-            .metric-val { font-size: 14pt; font-weight: 800; color: #7C2D12; font-family: monospace; }
-            .footer { margin-top: 40px; border-top: 1px solid #7C2D12; padding-top: 16px; font-size: 9pt; color: #7C2D12; display: flex; justify-content: space-between; }
+            .metric-card { border: 1px solid #CBD5E1; padding: 12px; border-radius: 8px; background: #F8FAFC; }
+            .metric-label { font-size: 8.5pt; color: #475569; text-transform: uppercase; font-weight: 700; }
+            .metric-val { font-size: 14pt; font-weight: 800; color: #0F172A; font-family: monospace; margin-top: 4px; }
+            .footer { margin-top: 40px; border-top: 1px solid #CBD5E1; padding-top: 16px; font-size: 9pt; color: #475569; display: flex; justify-content: space-between; }
           </style>
         </head>
         <body>
@@ -157,18 +166,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div class="header-top">
               <div>
                 <div class="brand-name">Trust<span>X</span> AI</div>
-                <div class="tagline">Digital Trust. Safer Tomorrow.</div>
+                <div class="tagline">Digital Trust. Safer Tomorrow. • TrustX AI Verification Authority</div>
               </div>
               <div><span class="badge">OFFICIAL CERTIFIED</span></div>
             </div>
             <div class="accent-bar"></div>
             <div class="meta-row">
-              <div>Document Ref: <strong>${report.id}</strong></div>
-              <div>Generated: <strong>${report.dateGenerated}</strong></div>
-              <div>Evaluation Scope: <strong>${report.period}</strong></div>
+              <div>Document Ref: <strong>${esc(report.id)}</strong></div>
+              <div>Generated: <strong>${esc(report.dateGenerated)}</strong></div>
+              <div>Evaluation Scope: <strong>${esc(report.period)}</strong></div>
             </div>
           </div>
-          <h1 class="report-title">${report.title}</h1>
+          <h1 class="report-title">${esc(report.title)}</h1>
           <div class="summary-box">
             <h3 style="margin-top: 0; font-size: 12pt;">Institutional Compliance Attestation</h3>
             <p style="margin-bottom: 0; font-size: 10pt;">
@@ -177,14 +186,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </p>
           </div>
           <div class="metrics-grid">
-            <div class="metric-card"><div class="metric-label">Evaluated Cases</div><div class="metric-val">${report.casesAnalyzed}</div></div>
-            <div class="metric-card"><div class="metric-label">Mean Trust Score</div><div class="metric-val">${report.avgTrustScore} / 100</div></div>
-            <div class="metric-card"><div class="metric-label">Compliance Rate</div><div class="metric-val">${report.complianceRate}%</div></div>
-            <div class="metric-card"><div class="metric-label">Flagged Anomalies</div><div class="metric-val">${report.flaggedRate}%</div></div>
+            <div class="metric-card"><div class="metric-label">Evaluated Cases</div><div class="metric-val">${esc(report.casesAnalyzed)}</div></div>
+            <div class="metric-card"><div class="metric-label">Mean Trust Score</div><div class="metric-val">${esc(report.avgTrustScore)} / 100</div></div>
+            <div class="metric-card"><div class="metric-label">Compliance Rate</div><div class="metric-val">${esc(report.complianceRate)}%</div></div>
+            <div class="metric-card"><div class="metric-label">Flagged Anomalies</div><div class="metric-val">${esc(report.flaggedRate)}%</div></div>
           </div>
           <div class="footer">
-            <div><strong>TrustX AI</strong> • Digital Trust. Safer Tomorrow.<br>Lead Systems Architect &amp; Contact: vijaysolankar.ce@gmail.com</div>
-            <div style="text-align: right; font-family: monospace;">Officer Clearance: ${officerName} (${officerBadgeId})<br>Page 1 of 1</div>
+            <div><strong>TrustX AI</strong> • Digital Trust. Safer Tomorrow.<br>Support &amp; Compliance Contact: vijaysolankar.ce@gmail.com</div>
+            <div style="text-align: right; font-family: monospace;">Officer Clearance: ${esc(officerName)} (${esc(officerBadgeId)})<br>Page 1 of 1</div>
           </div>
         </body>
         </html>
@@ -253,6 +262,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
       </GlassCard>
+
+      {reportError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2"
+        >
+          <span>{reportError}</span>
+          <button
+            type="button"
+            onClick={() => setReportError(null)}
+            className="text-xs font-bold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {reports.length === 0 ? (
         <GlassCard className="p-8 text-center">
@@ -393,7 +418,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <span className="text-[var(--tx-text)] font-bold">SHA-256 Ledger Provenance Sealed</span>
                   </div>
                   <div className="pt-1 text-[10px] break-all text-[var(--tx-muted)]">
-                    Block Hash: {selectedReport.audit_block_hash || '3f786850e387550fdab836ed7e6dc881de23001b70e470b752be81fa32cf993e'}
+                    Block Hash: {selectedReport.audit_block_hash || 'Pending backend ledger confirmation'}
                   </div>
                 </div>
               </div>

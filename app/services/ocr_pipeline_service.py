@@ -12,6 +12,7 @@ missing extracted fields.
 """
 
 import base64
+import importlib.util
 import io
 import logging
 import os
@@ -30,23 +31,9 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-try:
-    import pytesseract
-    HAS_PYTESSERACT = True
-except ImportError:
-    HAS_PYTESSERACT = False
-
-try:
-    import pymupdf
-    HAS_PYMUPDF = True
-except ImportError:
-    HAS_PYMUPDF = False
-
-try:
-    from rapidocr_onnxruntime import RapidOCR
-    HAS_RAPIDOCR = True
-except ImportError:
-    HAS_RAPIDOCR = False
+HAS_PYTESSERACT = importlib.util.find_spec("pytesseract") is not None
+HAS_PYMUPDF = importlib.util.find_spec("pymupdf") is not None
+HAS_RAPIDOCR = importlib.util.find_spec("rapidocr_onnxruntime") is not None
 
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
@@ -134,6 +121,8 @@ class OcrPipelineService:
         with self._rapid_ocr_lock:
             if self._rapid_ocr_engine is None and not self._rapid_ocr_init_failed:
                 try:
+                    from rapidocr_onnxruntime import RapidOCR
+
                     self._rapid_ocr_engine = RapidOCR()
                 except Exception as exc:
                     logger.warning("[TrustX OCR] RapidOCR initialization failed: %s", exc)
@@ -197,6 +186,8 @@ class OcrPipelineService:
         if engine is None:
             return "", [], None
         try:
+            import pytesseract
+
             proc = self._preprocess_image(image)
             arr = np.array(proc)
             result, _ = engine(arr)
@@ -240,6 +231,8 @@ class OcrPipelineService:
         if not (HAS_PYTESSERACT and tesseract_bin):
             return "", [], None
         try:
+            import pytesseract
+
             proc = self._preprocess_image(image)
             enh = ImageEnhance.Contrast(proc.convert("L")).enhance(1.6)
             available = set(pytesseract.get_languages(config="") or ["eng"])
@@ -396,6 +389,8 @@ class OcrPipelineService:
 
         if HAS_PYMUPDF:
             try:
+                import pymupdf
+
                 doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
                 total_pages = min(len(doc), max_pages)
                 for p_idx in range(total_pages):

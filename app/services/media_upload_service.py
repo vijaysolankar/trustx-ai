@@ -477,8 +477,12 @@ class MediaUploadService:
             raise ValueError(f"Video validation failed: {fmt_name}")
 
         import secrets
+        from app.core.file_security import generate_secure_filename
+        ext_map = {"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm"}
+        vid_ext = ext_map.get(mime_type, ".mp4")
         job_id = f"JOB-VID-{secrets.token_hex(4).upper()}"
-        save_path = str(self.upload_dir / f"{job_id}_{filename}")
+        secure_name = generate_secure_filename("vid", vid_ext)
+        save_path = str(self.upload_dir / secure_name)
         with open(save_path, "wb") as f:
             f.write(file_bytes)
 
@@ -503,7 +507,22 @@ class MediaUploadService:
         }
         media_store.save_job(job_info)
 
-        # Spawn worker thread
+        # In stateless / Cloud Run production mode (or when SYNC_VIDEO_JOBS=true),
+        # complete analysis inside the request so CPU is never throttled in a post-response thread.
+        sync_mode = (
+            os.getenv("SYNC_VIDEO_JOBS", "").strip().lower() == "true"
+            or settings.APP_ENV == "production"
+            or os.getenv("STORAGE_BACKEND", settings.STORAGE_BACKEND).strip().lower() == "firestore"
+        )
+        if sync_mode:
+            self._run_video_worker(
+                job_id, save_path, filename, len(file_bytes),
+                applicant_name, credential_type, document_number, owner_uid,
+            )
+            final_job = media_store.get_job(job_id) or job_info
+            return MediaJobInfo(**final_job)
+
+        # Local dev / academic_demo mode: process asynchronously via worker thread
         t = threading.Thread(
             target=self._run_video_worker,
             args=(job_id, save_path, filename, len(file_bytes), applicant_name, credential_type, document_number, owner_uid),

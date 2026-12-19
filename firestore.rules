@@ -9,20 +9,21 @@ rules_version = '2';
 // Fields:
 //   - email: string (required, valid email format, <= 254 chars)
 //   - full_name: string (required, 1..120 chars)
-//   - id: string (optional, immutable on update, 1..128 chars)
+//   - id: string (optional, must equal userId, immutable on update)
 //   - uid: string (optional, must equal userId, immutable on update)
 //   - owner_uid: string (optional, must equal userId, immutable on update)
-//   - role: string (optional, non-admin enum on create unless admin claim, immutable on update)
+//   - role: string (optional, Applicant/User on create unless admin or matching auth claim, immutable on update unless admin)
 //   - badge_id: string | null (optional, <= 64 chars)
 //   - department: string | null (optional, <= 128 chars)
 //   - first: string | null (optional, <= 64 chars)
 //   - last: string | null (optional, <= 64 chars)
-//   - avatar_url / avatarUrl: string | null (optional, valid http(s) URL, <= 500 chars)
-//   - is_active: bool (optional, must be true on create, immutable on update)
-//   - created_at: timestamp | string (optional, immutable on update, 8..64 chars if string)
+//   - tid: string | null (optional, 1..64 chars)
+//   - avatar_url / avatarUrl: string | null (optional, valid https:// or localhost URL, <= 500 chars)
+//   - is_active: bool (optional, must be true on create, immutable on update unless admin)
+//   - created_at: timestamp | string (optional, immutable on update, ISO-8601 10..64 chars if string)
 //   - createdAt: timestamp (optional, immutable on update)
-//   - last_login: timestamp | string | null (optional, 8..64 chars if string)
-//   - updated_at: timestamp | string (optional, 8..64 chars if string)
+//   - last_login: timestamp | string | null (optional, ISO-8601 10..64 chars if string)
+//   - updated_at: timestamp | string (optional, ISO-8601 10..64 chars if string)
 //   - updatedAt: timestamp (optional)
 //
 // Collection: user_preferences/{userId}
@@ -40,11 +41,11 @@ rules_version = '2';
 //   - createdAt / updatedAt: timestamp (optional, createdAt immutable)
 //
 // Collection: cases/{caseId}
-// Document ID: case_id (or auto-generated ID)
+// Document ID: case_id (bound to data.case_id == caseId)
 // Fields:
 //   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
-//   - case_id: string (required, immutable, 1..128 chars)
-//   - created_at: timestamp | string (required, immutable, 8..64 chars if string)
+//   - case_id: string (required, immutable, must equal caseId, 1..128 chars)
+//   - created_at: timestamp | string (required, immutable, ISO-8601 10..64 chars if string)
 //   - applicant_id: string | null (optional, <= 128 chars)
 //   - dt_id: string | null (optional, <= 128 chars)
 //   - applicant_name: string (optional, 1..120 chars)
@@ -61,10 +62,10 @@ rules_version = '2';
 //   - updatedAt / cloudSyncedAt / updated_at: timestamp | string (optional)
 //
 // Collection: documents/{docId}
-// Document ID: document_id (or auto-generated ID)
+// Document ID: document_id (bound to data.document_id == docId)
 // Fields:
 //   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
-//   - document_id: string (required, immutable, 1..128 chars)
+//   - document_id: string (required, immutable, must equal docId, 1..128 chars)
 //   - case_id: string (required, 1..128 chars)
 //   - analyzed_at / created_at: timestamp | string (required at least one, immutable)
 //   - dt_id: string | null (optional, <= 128 chars)
@@ -83,11 +84,11 @@ rules_version = '2';
 //   - updated_at / updatedAt / cloudSyncedAt: timestamp | string (optional)
 //
 // Collection: media_reports/{reportId}
-// Document ID: report_id (or auto-generated ID)
+// Document ID: report_id (bound to data.report_id == reportId)
 // Fields:
 //   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
-//   - report_id: string (required, immutable, 1..128 chars)
-//   - created_at: timestamp | string (required, immutable, 8..64 chars if string)
+//   - report_id: string (required, immutable, must equal reportId, 1..128 chars)
+//   - created_at: timestamp | string (required, immutable, ISO-8601 10..64 chars if string)
 //   - dt_id / analysis_id: string (optional, 1..128 chars)
 //   - filename: string (optional, 1..255 chars)
 //   - media_type: string (optional, enum: 'image', 'video', 'document')
@@ -112,10 +113,10 @@ rules_version = '2';
 //   - updated_at / updatedAt / cloudSyncedAt: timestamp | string (optional)
 //
 // Collection: processing_jobs/{jobId}
-// Document ID: job_id (or auto-generated ID)
+// Document ID: job_id (bound to data.job_id == jobId)
 // Fields:
 //   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
-//   - job_id: string (required, immutable, 1..128 chars)
+//   - job_id: string (required, immutable, must equal jobId, 1..128 chars)
 //   - status: string (required, enum: QUEUED, PROCESSING, COMPLETED, FAILED; terminal states immutable)
 //   - progress_percent: number (optional, 0..100)
 //   - current_step: string (optional, <= 500 chars)
@@ -142,6 +143,53 @@ rules_version = '2';
 //   - reviewer_id: string | null (optional, <= 128 chars)
 //   - reviewer_notes: string | null (optional, <= 4000 chars)
 //   - override_reason: string | null (optional, <= 1000 chars)
+//
+// Collection: verifications/{applicationId}
+// Document ID: application_id
+// Fields:
+//   - owner_uid: string (required, must equal request.auth.uid on create, immutable)
+//   - applicant_uid: string (required, must equal request.auth.uid on create, immutable)
+//   - application_id: string (required, immutable, 1..128 chars)
+//   - case_id: string | null (optional, 1..128 chars)
+//   - tid: string | null (optional, 1..64 chars)
+//   - token_id: string | null (optional, 1..128 chars)
+//   - applicant_name: string (required, 1..120 chars)
+//   - applicant_email: string | null (optional, <= 254 chars)
+//   - date_of_birth / gender / phone / nationality: string | null (optional, <= 64 chars)
+//   - credential_type: string (optional, 1..80 chars)
+//   - document_number_masked: string (optional, 1..64 chars)
+//   - document_number_hash: string (optional, 1..128 chars)
+//   - consent_given: bool (optional)
+//   - consent_timestamp: timestamp | string | null (optional, 8..64 chars if string)
+//   - status: string (required, enum: Draft, Submitted, Under Review, Verification In Progress, Verified, Rejected, Action Required)
+//   - document_verification_status / selfie_liveness_status / reviewer_status: string (optional, 1..64 chars)
+//   - applicant_feedback: string | null (optional, <= 2000 chars)
+//   - internal_reviewer_notes: string | null (optional, <= 4000 chars)
+//   - reviewed_by: string | null (optional, 1..128 chars)
+//   - ocr_summary / forensic_summary: map | null (optional, <= 30 keys)
+//   - consistency_checks: list | null (optional, <= 50 items)
+//   - document_filename / selfie_filename: string | null (optional, 1..255 chars)
+//   - certificate_id / certificate_hash: string | null (optional, 1..128 chars)
+//   - certificate_eligible: bool (optional)
+//   - certificate_issued_at / submitted_at / verified_at / updated_at: timestamp | string | null (optional)
+//   - created_at: timestamp | string (required, immutable, 8..64 chars if string)
+//   - updatedAt / cloudSyncedAt: timestamp (optional)
+//
+// Collection: public_verifications/{tokenId}
+// Document ID: token_id (unguessable QR verification token)
+// Fields:
+//   - token_id: string (required, immutable, 1..128 chars)
+//   - tid: string | null (optional, 1..64 chars)
+//   - certificate_id: string | null (optional, 1..128 chars)
+//   - verified_name: string | null (optional, <= 120 chars)
+//   - credential_type: string | null (optional, 1..80 chars)
+//   - status: string (required, enum: Draft, Submitted, Under Review, Verification In Progress, Verified, Rejected, Action Required, Revoked)
+//   - issued_at: timestamp | string | null (optional, 8..64 chars if string)
+//   - integrity_hash: string | null (optional, 1..128 chars)
+//   - scope: string | null (optional, <= 500 chars)
+//   - revoked: bool (optional)
+//   - updated_at: timestamp | string | null (optional, 8..64 chars if string)
+//   - updatedAt: timestamp (optional)
 // ============================================================================
 
 service cloud.firestore {
@@ -162,7 +210,24 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         ('admin' in request.auth.token && request.auth.token.admin == true) ||
-        ('role' in request.auth.token && request.auth.token.role in ['System Admin', 'admin'])
+        ('role' in request.auth.token && request.auth.token.role in ['System Admin', 'System Administrator', 'admin'])
+      );
+    }
+
+    function isOfficer() {
+      return isSignedIn() && (
+        isAdmin() ||
+        ('officer' in request.auth.token && request.auth.token.officer == true) ||
+        ('role' in request.auth.token && request.auth.token.role in [
+          'Senior Trust Officer',
+          'Forensic Investigator',
+          'Forensics Specialist',
+          'Compliance Auditor',
+          'Analyst',
+          'Officer',
+          'System Admin',
+          'System Administrator'
+        ])
       );
     }
 
@@ -228,12 +293,15 @@ service cloud.firestore {
     function isValidUrl(url) {
       return url is string &&
         url.size() <= 1024 &&
-        (url.matches("^https://.*") || url.matches("^http://.*"));
+        (url.matches("^https://.*") || url.matches("^http://localhost(:[0-9]+)?/.*"));
     }
 
     function isValidTimestampValue(val) {
       return val is timestamp ||
-        (val is string && val.size() >= 8 && val.size() <= 64);
+        (val is string &&
+         val.size() >= 10 &&
+         val.size() <= 64 &&
+         val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}.*"));
     }
 
     function isValidOptionalTimestamp(field) {
@@ -286,6 +354,13 @@ service cloud.firestore {
          request.resource.data[field].size() <= maxItems);
     }
 
+    function isValidOptionalNullableList(field, maxItems) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        (request.resource.data[field] is list &&
+         request.resource.data[field].size() <= maxItems);
+    }
+
     // ===============================================================
     // Domain Validators (Used in BOTH create and update)
     // ===============================================================
@@ -294,25 +369,38 @@ service cloud.firestore {
       return hasRequiredFields(['email', 'full_name']) &&
         hasOnlyAllowedFields([
           'id', 'uid', 'owner_uid', 'email', 'full_name', 'role',
-          'badge_id', 'department', 'first', 'last', 'avatar_url',
+          'badge_id', 'department', 'first', 'last', 'tid', 'avatar_url',
           'avatarUrl', 'is_active', 'created_at', 'createdAt',
           'last_login', 'updated_at', 'updatedAt'
         ]) &&
         isValidEmail(data.email) &&
+        (!('email' in request.auth.token) || data.email == request.auth.token.email) &&
         validStringValue(data.full_name, 1, 120) &&
-        isValidOptionalString('id', 1, 128) &&
+        (!('id' in data) || (data.id is string && data.id == userId)) &&
         (!('uid' in data) || (data.uid is string && data.uid == userId)) &&
         (!('owner_uid' in data) || (data.owner_uid is string && data.owner_uid == userId)) &&
         (!('role' in data) || (
           data.role is string &&
           data.role.size() >= 1 &&
           data.role.size() <= 64 &&
-          (data.role in ['Senior Trust Officer', 'Forensic Investigator', 'Compliance Auditor', 'Analyst', 'Officer', 'User'] || isAdmin())
+          (data.role in [
+            'Applicant',
+            'Senior Trust Officer',
+            'Forensic Investigator',
+            'Forensics Specialist',
+            'Compliance Auditor',
+            'Analyst',
+            'Officer',
+            'User',
+            'System Admin',
+            'System Administrator'
+          ] || isAdmin())
         )) &&
         isValidOptionalNullableString('badge_id', 1, 64) &&
         isValidOptionalNullableString('department', 1, 128) &&
         isValidOptionalNullableString('first', 1, 64) &&
         isValidOptionalNullableString('last', 1, 64) &&
+        isValidOptionalNullableString('tid', 1, 64) &&
         (!('avatar_url' in data) || data.avatar_url == null || (isValidUrl(data.avatar_url) && data.avatar_url.size() <= 500)) &&
         (!('avatarUrl' in data) || data.avatarUrl == null || (isValidUrl(data.avatarUrl) && data.avatarUrl.size() <= 500)) &&
         isValidOptionalBool('is_active') &&
@@ -345,7 +433,7 @@ service cloud.firestore {
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
-    function isValidCase(data) {
+    function isValidCase(data, caseId) {
       return hasRequiredFields(['owner_uid', 'case_id', 'created_at']) &&
         hasOnlyAllowedFields([
           'owner_uid', 'case_id', 'applicant_id', 'dt_id', 'created_at',
@@ -356,6 +444,7 @@ service cloud.firestore {
         ]) &&
         validStringValue(data.owner_uid, 1, 128) &&
         validStringValue(data.case_id, 1, 128) &&
+        data.case_id == caseId &&
         isValidTimestampValue(data.created_at) &&
         isValidOptionalNullableString('applicant_id', 1, 128) &&
         isValidOptionalNullableString('dt_id', 1, 128) &&
@@ -378,7 +467,7 @@ service cloud.firestore {
         (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp);
     }
 
-    function isValidDocumentRecord(data) {
+    function isValidDocumentRecord(data, docId) {
       return hasRequiredFields(['owner_uid', 'document_id', 'case_id']) &&
         (('analyzed_at' in data && isValidTimestampValue(data.analyzed_at)) ||
          ('created_at' in data && isValidTimestampValue(data.created_at))) &&
@@ -395,6 +484,7 @@ service cloud.firestore {
         ]) &&
         validStringValue(data.owner_uid, 1, 128) &&
         validStringValue(data.document_id, 1, 128) &&
+        data.document_id == docId &&
         validStringValue(data.case_id, 1, 128) &&
         isValidOptionalNullableString('dt_id', 1, 128) &&
         isValidOptionalString('filename', 1, 255) &&
@@ -424,7 +514,7 @@ service cloud.firestore {
         (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp);
     }
 
-    function isValidMediaReport(data) {
+    function isValidMediaReport(data, reportId) {
       return hasRequiredFields(['owner_uid', 'report_id', 'created_at']) &&
         hasOnlyAllowedFields([
           'owner_uid', 'report_id', 'dt_id', 'analysis_id', 'filename',
@@ -440,6 +530,7 @@ service cloud.firestore {
         ]) &&
         validStringValue(data.owner_uid, 1, 128) &&
         validStringValue(data.report_id, 1, 128) &&
+        data.report_id == reportId &&
         isValidTimestampValue(data.created_at) &&
         isValidOptionalString('dt_id', 1, 128) &&
         isValidOptionalString('analysis_id', 1, 128) &&
@@ -491,7 +582,7 @@ service cloud.firestore {
         (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp);
     }
 
-    function isValidProcessingJob(data) {
+    function isValidProcessingJob(data, jobId) {
       return hasRequiredFields(['owner_uid', 'job_id', 'status', 'created_at', 'updated_at']) &&
         hasOnlyAllowedFields([
           'owner_uid', 'job_id', 'status', 'progress_percent', 'current_step',
@@ -500,6 +591,7 @@ service cloud.firestore {
         ]) &&
         validStringValue(data.owner_uid, 1, 128) &&
         validStringValue(data.job_id, 1, 128) &&
+        data.job_id == jobId &&
         data.status is string &&
         data.status in ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'] &&
         isValidOptionalScore('progress_percent') &&
@@ -553,6 +645,104 @@ service cloud.firestore {
         isValidOptionalNullableString('override_reason', 0, 1000);
     }
 
+    function isValidVerificationRecord(data, applicationId) {
+      return hasRequiredFields(['owner_uid', 'applicant_uid', 'application_id', 'applicant_name', 'status', 'created_at']) &&
+        hasOnlyAllowedFields([
+          'owner_uid', 'applicant_uid', 'application_id', 'case_id', 'tid',
+          'token_id', 'applicant_name', 'applicant_email', 'date_of_birth',
+          'gender', 'phone', 'nationality', 'credential_type',
+          'document_number_masked', 'document_number_hash', 'consent_given',
+          'consent_timestamp', 'status', 'document_verification_status',
+          'selfie_liveness_status', 'reviewer_status', 'applicant_feedback',
+          'internal_reviewer_notes', 'reviewed_by', 'ocr_summary',
+          'consistency_checks', 'forensic_summary', 'document_filename',
+          'selfie_filename', 'certificate_id', 'certificate_eligible',
+          'certificate_issued_at', 'certificate_hash', 'submitted_at',
+          'created_at', 'updated_at', 'verified_at', 'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        validStringValue(data.owner_uid, 1, 128) &&
+        validStringValue(data.applicant_uid, 1, 128) &&
+        validStringValue(data.application_id, 1, 128) &&
+        data.application_id == applicationId &&
+        isValidOptionalNullableString('case_id', 1, 128) &&
+        isValidOptionalNullableString('tid', 1, 64) &&
+        isValidOptionalNullableString('token_id', 1, 128) &&
+        validStringValue(data.applicant_name, 1, 120) &&
+        isValidOptionalNullableString('applicant_email', 0, 254) &&
+        isValidOptionalNullableString('date_of_birth', 0, 64) &&
+        isValidOptionalNullableString('gender', 0, 32) &&
+        isValidOptionalNullableString('phone', 0, 32) &&
+        isValidOptionalNullableString('nationality', 0, 64) &&
+        isValidOptionalString('credential_type', 1, 80) &&
+        isValidOptionalString('document_number_masked', 1, 64) &&
+        isValidOptionalString('document_number_hash', 1, 128) &&
+        isValidOptionalBool('consent_given') &&
+        isValidOptionalNullableTimestamp('consent_timestamp') &&
+        data.status is string &&
+        data.status in [
+          'Draft',
+          'Submitted',
+          'Under Review',
+          'Verification In Progress',
+          'Verified',
+          'Rejected',
+          'Action Required'
+        ] &&
+        isValidOptionalString('document_verification_status', 1, 64) &&
+        isValidOptionalString('selfie_liveness_status', 1, 64) &&
+        isValidOptionalString('reviewer_status', 1, 64) &&
+        isValidOptionalNullableString('applicant_feedback', 0, 2000) &&
+        isValidOptionalNullableString('internal_reviewer_notes', 0, 4000) &&
+        isValidOptionalNullableString('reviewed_by', 1, 128) &&
+        isValidOptionalNullableMap('ocr_summary', 30) &&
+        isValidOptionalNullableList('consistency_checks', 50) &&
+        isValidOptionalNullableMap('forensic_summary', 30) &&
+        isValidOptionalNullableString('document_filename', 1, 255) &&
+        isValidOptionalNullableString('selfie_filename', 1, 255) &&
+        isValidOptionalNullableString('certificate_id', 1, 128) &&
+        isValidOptionalBool('certificate_eligible') &&
+        isValidOptionalNullableTimestamp('certificate_issued_at') &&
+        isValidOptionalNullableString('certificate_hash', 1, 128) &&
+        isValidOptionalNullableTimestamp('submitted_at') &&
+        isValidTimestampValue(data.created_at) &&
+        isValidOptionalNullableTimestamp('updated_at') &&
+        isValidOptionalNullableTimestamp('verified_at') &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+        (!('cloudSyncedAt' in data) || data.cloudSyncedAt is timestamp);
+    }
+
+    function isValidPublicVerification(data, tokenId) {
+      return hasRequiredFields(['token_id', 'status']) &&
+        hasOnlyAllowedFields([
+          'token_id', 'tid', 'certificate_id', 'verified_name',
+          'credential_type', 'status', 'issued_at', 'integrity_hash',
+          'scope', 'revoked', 'updated_at', 'updatedAt'
+        ]) &&
+        validStringValue(data.token_id, 1, 128) &&
+        data.token_id == tokenId &&
+        isValidOptionalNullableString('tid', 1, 64) &&
+        isValidOptionalNullableString('certificate_id', 1, 128) &&
+        isValidOptionalNullableString('verified_name', 0, 120) &&
+        isValidOptionalNullableString('credential_type', 1, 80) &&
+        data.status is string &&
+        data.status in [
+          'Draft',
+          'Submitted',
+          'Under Review',
+          'Verification In Progress',
+          'Verified',
+          'Rejected',
+          'Action Required',
+          'Revoked'
+        ] &&
+        isValidOptionalNullableTimestamp('issued_at') &&
+        isValidOptionalNullableString('integrity_hash', 1, 128) &&
+        isValidOptionalNullableString('scope', 0, 500) &&
+        isValidOptionalBool('revoked') &&
+        isValidOptionalNullableTimestamp('updated_at') &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -562,10 +752,17 @@ service cloud.firestore {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId) &&
         isValidUserProfile(request.resource.data, userId) &&
-        (!('is_active' in request.resource.data) || request.resource.data.is_active == true);
+        (!('is_active' in request.resource.data) || request.resource.data.is_active == true) &&
+        (
+          !('role' in request.resource.data) ||
+          request.resource.data.role in ['Applicant', 'User'] ||
+          isAdmin() ||
+          ('role' in request.auth.token && request.auth.token.role == request.resource.data.role)
+        );
       allow update: if isOwner(userId) &&
         isValidUserProfile(request.resource.data, userId) &&
-        (areImmutableFieldsUnchanged(['id', 'uid', 'owner_uid', 'role', 'is_active', 'created_at', 'createdAt']) || isAdmin());
+        areImmutableFieldsUnchanged(['id', 'uid', 'owner_uid', 'created_at', 'createdAt']) &&
+        (areImmutableFieldsUnchanged(['email', 'role', 'is_active']) || isAdmin());
       allow delete: if false;
     }
 
@@ -584,11 +781,11 @@ service cloud.firestore {
     match /cases/{caseId} {
       allow read: if isDocOwner();
       allow create: if hasMatchingOwnerUid() &&
-        isValidCase(request.resource.data);
+        isValidCase(request.resource.data, caseId);
       allow update: if isDocOwner() &&
         ownerUidNotModified() &&
         areImmutableFieldsUnchanged(['owner_uid', 'case_id', 'created_at', 'createdAt']) &&
-        isValidCase(request.resource.data);
+        isValidCase(request.resource.data, caseId);
       allow delete: if isDocOwner();
     }
 
@@ -596,11 +793,11 @@ service cloud.firestore {
     match /documents/{docId} {
       allow read: if isDocOwner();
       allow create: if hasMatchingOwnerUid() &&
-        isValidDocumentRecord(request.resource.data);
+        isValidDocumentRecord(request.resource.data, docId);
       allow update: if isDocOwner() &&
         ownerUidNotModified() &&
         areImmutableFieldsUnchanged(['owner_uid', 'document_id', 'analyzed_at', 'created_at']) &&
-        isValidDocumentRecord(request.resource.data);
+        isValidDocumentRecord(request.resource.data, docId);
       allow delete: if isDocOwner();
     }
 
@@ -608,11 +805,11 @@ service cloud.firestore {
     match /media_reports/{reportId} {
       allow read: if isDocOwner();
       allow create: if hasMatchingOwnerUid() &&
-        isValidMediaReport(request.resource.data);
+        isValidMediaReport(request.resource.data, reportId);
       allow update: if isDocOwner() &&
         ownerUidNotModified() &&
         areImmutableFieldsUnchanged(['owner_uid', 'report_id', 'created_at']) &&
-        isValidMediaReport(request.resource.data);
+        isValidMediaReport(request.resource.data, reportId);
       allow delete: if isDocOwner();
     }
 
@@ -620,12 +817,12 @@ service cloud.firestore {
     match /processing_jobs/{jobId} {
       allow read: if isDocOwner();
       allow create: if hasMatchingOwnerUid() &&
-        isValidProcessingJob(request.resource.data);
+        isValidProcessingJob(request.resource.data, jobId);
       allow update: if isDocOwner() &&
         ownerUidNotModified() &&
         areImmutableFieldsUnchanged(['owner_uid', 'job_id', 'created_at']) &&
         isValidJobStatusTransition() &&
-        isValidProcessingJob(request.resource.data);
+        isValidProcessingJob(request.resource.data, jobId);
       allow delete: if isDocOwner();
     }
 
@@ -635,6 +832,69 @@ service cloud.firestore {
       allow create: if hasMatchingOwnerUid() &&
         isValidAuditBlock(request.resource.data);
       allow update: if false;
+      allow delete: if false;
+    }
+
+    // 4b. Applicant verification applications — owner & officer scoped with strict anti-self-approval
+    match /verifications/{applicationId} {
+      allow read: if isDocOwner() ||
+        (isOfficer() && resource != null && 'status' in resource.data && resource.data.status != 'Draft');
+      allow create: if hasMatchingOwnerUid() &&
+        'applicant_uid' in request.resource.data &&
+        request.resource.data.applicant_uid == request.auth.uid &&
+        'status' in request.resource.data &&
+        request.resource.data.status in ['Draft', 'Submitted', 'Under Review'] &&
+        (!('certificate_id' in request.resource.data) || request.resource.data.certificate_id == null) &&
+        (!('reviewed_by' in request.resource.data) || request.resource.data.reviewed_by == null) &&
+        (!('internal_reviewer_notes' in request.resource.data) || request.resource.data.internal_reviewer_notes == null) &&
+        (!('applicant_feedback' in request.resource.data) || request.resource.data.applicant_feedback == null) &&
+        (!('certificate_hash' in request.resource.data) || request.resource.data.certificate_hash == null) &&
+        (!('certificate_issued_at' in request.resource.data) || request.resource.data.certificate_issued_at == null) &&
+        (!('verified_at' in request.resource.data) || request.resource.data.verified_at == null) &&
+        (!('certificate_eligible' in request.resource.data) || request.resource.data.certificate_eligible == false) &&
+        isValidVerificationRecord(request.resource.data, applicationId);
+      allow update: if (
+        isDocOwner() &&
+        ownerUidNotModified() &&
+        'status' in resource.data &&
+        resource.data.status in ['Draft', 'Action Required'] &&
+        areImmutableFieldsUnchanged([
+          'owner_uid', 'applicant_uid', 'application_id', 'created_at',
+          'certificate_id', 'certificate_hash', 'certificate_issued_at',
+          'verified_at', 'reviewed_by', 'internal_reviewer_notes',
+          'applicant_feedback', 'certificate_eligible'
+        ]) &&
+        'status' in request.resource.data &&
+        request.resource.data.status in ['Draft', 'Submitted', 'Under Review', 'Action Required'] &&
+        (!('certificate_id' in request.resource.data) || request.resource.data.certificate_id == null) &&
+        isValidVerificationRecord(request.resource.data, applicationId)
+      ) || (
+        isOfficer() &&
+        (resource.data.applicant_uid != request.auth.uid || isAdmin()) &&
+        ownerUidNotModified() &&
+        areImmutableFieldsUnchanged([
+          'owner_uid', 'applicant_uid', 'application_id', 'created_at',
+          'document_number_hash', 'consent_given', 'consent_timestamp'
+        ]) &&
+        'status' in request.resource.data &&
+        request.resource.data.status in [
+          'Draft', 'Submitted', 'Under Review', 'Verification In Progress',
+          'Verified', 'Rejected', 'Action Required'
+        ] &&
+        isValidVerificationRecord(request.resource.data, applicationId)
+      );
+      allow delete: if false;
+    }
+
+    // 4c. Public QR verification attestations — single-doc lookup by exact tokenId only; no list; officer-written
+    match /public_verifications/{tokenId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isOfficer() &&
+        isValidPublicVerification(request.resource.data, tokenId);
+      allow update: if isOfficer() &&
+        areImmutableFieldsUnchanged(['token_id']) &&
+        isValidPublicVerification(request.resource.data, tokenId);
       allow delete: if false;
     }
 

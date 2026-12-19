@@ -5,7 +5,6 @@ and frame-level synthetic media & manipulation detection.
 Enforces strict resource limits (max 120s, max 60 sampled frames) to prevent resource exhaustion.
 """
 
-import cv2
 import base64
 import numpy as np
 import subprocess
@@ -58,6 +57,7 @@ class VideoAnalysisService:
         Samples frames across the video duration, analyzes temporal consistency,
         and computes frame-level AI & manipulation metrics.
         """
+        import cv2
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
             raise ValueError("Unable to open video stream for decoding.")

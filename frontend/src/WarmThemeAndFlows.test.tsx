@@ -8,8 +8,80 @@ import { LoginForm } from './components/auth/LoginForm';
 import { VerificationForm } from './components/verification/VerificationForm';
 import { CaseTable } from './components/cases/CaseTable';
 import { CaseDetailModal } from './components/cases/CaseDetailModal';
-import { INITIAL_MOCK_CASES } from './mockData';
 import { CaseRecord } from './types';
+
+const TEST_CASE_FIXTURE: CaseRecord = {
+  case_id: 'CASE-TEST-0001',
+  created_at: '2026-10-15 02:29:31Z',
+  applicant_name: 'Test Subject',
+  credential_type: 'National ID',
+  status: 'PENDING',
+  assessment: {
+    case_id: 'CASE-TEST-0001',
+    timestamp: '2026-10-15 02:29:31Z',
+    digital_trust_score: 78.2,
+    risk_tier: 'MODERATE_RISK_REVIEW',
+    confidence_interval: {
+      ci_lower: 73.9,
+      ci_upper: 82.5,
+      margin: 4.3,
+      confidence_level: '95%',
+      formula: 'mu +/- 1.96 * SE'
+    },
+    recommended_action: 'Moderate risk indicators observed. Mandatory human officer review required before verification.',
+    human_review_required: true,
+    natural_language_explanation: 'TrustX AI test fixture evaluation.',
+    waterfall_breakdown: [],
+    radar_scores: {
+      document_authenticity: 55.7,
+      facial_consistency: 13.6,
+      liveness_integrity: 90.0,
+      metadata_validity: 85.0,
+      contextual_trust: 95.0
+    },
+    document_forensics: {
+      tamper_risk_score: 44.3,
+      ela_anomaly_detected: false,
+      ela_max_divergence: 39.0,
+      noise_inconsistency_score: 100.0,
+      metadata_risk_score: 15.0,
+      metadata_software_detected: [],
+      compression_resave_detected: false,
+      text_boundary_anomaly: false,
+      findings: ['Sensor noise variance test observation'],
+      ela_heatmap_base64: null,
+      confidence_score: 95.0
+    },
+    biometric_verification: {
+      biometric_match_confidence: 13.6,
+      liveness_risk_score: 10.0,
+      passive_liveness_verdict: 'Likely Authentic Live Capture',
+      frequency_spectrum_anomaly: 3.68,
+      specular_glare_score: 0.0,
+      facial_boundary_blur_score: 5.0,
+      cosine_similarity: 0.302,
+      findings: ['Biometric fixture observation'],
+      confidence_score: 84.0
+    },
+    contextual_risk: {
+      context_risk_score: 5.0,
+      ip_risk_score: 5.0,
+      device_integrity_score: 95.0,
+      keystroke_anomaly_detected: false,
+      paste_anomaly_detected: false,
+      submission_speed_risk: 5.0,
+      synthetic_identity_flag: false,
+      findings: ['Context fixture observation']
+    },
+    audit_hash: 'test-hash-fixture',
+    disclaimer: 'AI-Assisted Assessment Notice'
+  },
+  reviewer_id: null,
+  reviewer_notes: null,
+  decision_timestamp: null,
+  document_image_url: undefined,
+  selfie_image_url: undefined
+};
 import * as api from './api';
 import * as firebaseClient from './firebase';
 
@@ -250,7 +322,7 @@ describe('TrustX AI — Warm Amber / Terracotta Theme & Multi-Role Flows', () =>
   });
 
   it('CaseTable renders CONSISTENT_LOW_RISK, FLAGGED_REVIEW_REQUIRED, and INCOMPLETE_REVIEW_REQUIRED pills and filters cleanly', async () => {
-    const baseCase = INITIAL_MOCK_CASES[0];
+    const baseCase = TEST_CASE_FIXTURE;
     const queueCases: CaseRecord[] = [
       {
         ...baseCase,
@@ -320,7 +392,7 @@ describe('TrustX AI — Warm Amber / Terracotta Theme & Multi-Role Flows', () =>
 
   it('CaseDetailModal displays OCR comparison diff table, forensic advisory, biometric similarity, remarks form, and Audit Trail timeline', async () => {
     vi.spyOn(api, 'fetchAuditChain').mockResolvedValueOnce([]);
-    const sampleCase = INITIAL_MOCK_CASES[0];
+    const sampleCase = TEST_CASE_FIXTURE;
 
     await act(async () => {
       root.render(

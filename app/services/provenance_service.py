@@ -9,14 +9,11 @@ import io
 import os
 import json
 import hashlib
+import importlib.util
 from typing import Dict, Any, List, Optional, Tuple
 from PIL import Image, ExifTags
 
-try:
-    import c2pa
-    HAS_C2PA = True
-except ImportError:
-    HAS_C2PA = False
+HAS_C2PA = importlib.util.find_spec("c2pa") is not None
 
 from app.models.schemas import ProvenanceResult, C2PAStatus
 
@@ -47,6 +44,8 @@ class ProvenanceService:
                 "assertions": [],
                 "ai_declarations": []
             }
+
+        import c2pa
 
         temp_path = None
         try:

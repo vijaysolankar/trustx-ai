@@ -1101,10 +1101,18 @@ export const VerificationForm: React.FC<VerificationFormProps> = ({
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-xl font-black text-[var(--tx-text)] tracking-tight uppercase">
-                        TKYC Identity Verified
+                        {resultCase.status === 'APPROVED'
+                          ? 'Identity Verified'
+                          : resultCase.status === 'REJECTED'
+                            ? 'Verification Rejected'
+                            : 'Pending Officer Review'}
                       </h2>
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
-                        DIGITAL TRUST CERTIFIED
+                        {resultCase.status === 'APPROVED'
+                          ? 'DIGITAL TRUST CERTIFIED'
+                          : resultCase.assessment?.human_review_required
+                            ? 'HITL REVIEW QUEUED'
+                            : resultCase.status}
                       </span>
                     </div>
                     <p className="text-xs text-[var(--tx-muted)] mt-0.5">
@@ -1197,15 +1205,15 @@ export const VerificationForm: React.FC<VerificationFormProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] text-xs font-bold">
                     <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
-                    Document Forensics Validated
+                    Document Forensics: {(resultCase.assessment?.radar_scores?.document_authenticity ?? 0) >= 70 ? 'Validated' : 'Flagged for Review'}
                   </span>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] text-xs font-bold">
                     <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
-                    Facial Liveness Confirmed
+                    Facial Liveness: {(resultCase.assessment?.radar_scores?.liveness_integrity ?? 0) >= 70 ? 'Confirmed' : 'Requires Verification'}
                   </span>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] text-xs font-bold">
                     <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx-cta)]" />
-                    Cross-Field Consistency Checked
+                    Cross-Field Consistency: {resultCase.assessment?.identity_verification?.requires_human_review ? 'Discrepancy Found' : 'Checked'}
                   </span>
                 </div>
 

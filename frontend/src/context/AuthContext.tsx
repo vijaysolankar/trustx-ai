@@ -1,6 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { AuthUser, UserProfile } from '../types';
-import { getAuthToken, getCurrentUser, logoutUser, setAuthToken } from '../api';
+import {
+  clearSessionCaches,
+  getAuthToken,
+  getCurrentUser,
+  getStoredAuthUser,
+  getStoredPortalRole,
+  isApplicantRole,
+  isLocalJwtToken,
+  logoutUser,
+  setAuthToken,
+  setStoredAuthUser,
+  setStoredPortalRole
+} from '../api';
 import {
   firebaseAuth,
   getActiveUid,
@@ -18,10 +30,11 @@ export type AuthStatus = 'initializing' | 'authenticated' | 'unauthenticated' | 
 const DEFAULT_PROFILE: UserProfile = {
   name: '',
   email: '',
-  role: 'Senior Trust Officer',
+  role: 'Applicant',
   badgeId: '',
-  department: 'Digital Trust Forensic Unit',
-  lastLogin: ''
+  department: 'Applicant Self-Service Portal',
+  lastLogin: '',
+  tid: null
 };
 
 interface AuthContextValue {
@@ -44,15 +57,18 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function mapAuthUserToProfile(user: AuthUser): UserProfile {
+  const role = (user.role as UserProfile['role']) || 'Applicant';
+  const isApp = role.toLowerCase() === 'applicant';
   return {
-    name: user.full_name || user.email?.split('@')[0] || 'TrustX Officer',
+    name: user.full_name || user.email?.split('@')[0] || (isApp ? 'Applicant' : 'TrustX Officer'),
     email: user.email || '',
-    role: (user.role as UserProfile['role']) || 'Senior Trust Officer',
-    badgeId: user.badge_id || `TX-${(user.id || 'USER').slice(0, 6).toUpperCase()}`,
-    department: user.department || 'Digital Trust Forensic Unit',
+    role,
+    badgeId: user.badge_id || `${isApp ? 'APP' : 'TX'}-${(user.id || 'USER').slice(0, 6).toUpperCase()}`,
+    department: user.department || (isApp ? 'Applicant Self-Service Portal' : 'Digital Trust Forensic Unit'),
     lastLogin: user.last_login
       ? new Date(user.last_login).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : 'Active now'
+      : 'Active now',
+    tid: user.tid || null
   };
 }
 
@@ -74,7 +90,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const [profileLoading, setProfileLoading] = useState<boolean>(false);
   const [profileError, setProfileError] = useState<string | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile>(DEFAULT_PROFILE);
+  const [userProfile, setUserProfile] = useState<UserProfile>(() => {
+    try {
+      const parsed = getStoredAuthUser();
+      if (parsed && parsed.role) {
+        return mapAuthUserToProfile(parsed);
+      }
+    } catch {
+      // Ignore malformed cached profile
+    }
+    return DEFAULT_PROFILE;
+  });
   const [rtdbConnected, setRtdbConnected] = useState<boolean>(false);
   const [activeUid, setActiveUid] = useState<string | null>(() => getActiveUid());
 
@@ -118,8 +144,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ]);
 
       if (!mountedRef.current) return;
-      setUserProfile(mapAuthUserToProfile(me));
-      setActiveUid(getActiveUid() || firebaseAuth?.currentUser?.uid || me.id || null);
+      const guardedMe: AuthUser =
+        getStoredPortalRole() === 'applicant' && !isApplicantRole(me.role)
+          ? { ...me, role: 'Applicant', department: 'Applicant Self-Service Portal' }
+          : me;
+      setStoredAuthUser(guardedMe);
+      setUserProfile(mapAuthUserToProfile(guardedMe));
+      const tokenIsLocal = isLocalJwtToken(getAuthToken());
+      setActiveUid(
+        tokenIsLocal
+          ? guardedMe.id || null
+          : getActiveUid() || firebaseAuth?.currentUser?.uid || guardedMe.id || null
+      );
       setAuthStatus('authenticated');
     } catch (err: any) {
       if (!mountedRef.current) return;
@@ -132,6 +168,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthStatus('error');
       } else {
         setAuthToken(null);
+        clearSessionCaches();
         setUserProfile(DEFAULT_PROFILE);
         setActiveUid(null);
         setAuthStatus('unauthenticated');
@@ -155,7 +192,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       })
     );
 
-    const uid = getActiveUid() || activeUid;
+    const tokenIsLocal = isLocalJwtToken(getAuthToken());
+    const uid = tokenIsLocal ? null : getActiveUid() || activeUid;
     if (uid) {
       let initializedRtdbProfile = false;
       unsubs.push(
@@ -177,14 +215,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
             return;
           }
-          setUserProfile((prev) => ({
-            ...prev,
-            name: rtdbProf.full_name || prev.name,
-            email: rtdbProf.email || prev.email,
-            role: (rtdbProf.role as UserProfile['role']) || prev.role,
-            badgeId: rtdbProf.badge_id || prev.badgeId,
-            department: rtdbProf.department || prev.department
-          }));
+          const currentProf = userProfileRef.current;
+          const activeApplicantSession =
+            isApplicantRole(currentProf.role) || getStoredPortalRole() === 'applicant';
+          const rtdbRole = rtdbProf.role as UserProfile['role'] | undefined;
+          if (activeApplicantSession && rtdbRole && !isApplicantRole(rtdbRole)) {
+            syncUserProfileToRtdb(uid, {
+              email: currentProf.email || rtdbProf.email,
+              full_name: currentProf.name || rtdbProf.full_name,
+              role: 'Applicant',
+              badge_id: currentProf.badgeId || rtdbProf.badge_id,
+              department: 'Applicant Self-Service Portal'
+            }).catch(() => {});
+          }
+          setUserProfile((prev) => {
+            const keepApplicant =
+              isApplicantRole(prev.role) || getStoredPortalRole() === 'applicant';
+            const nextRole =
+              keepApplicant && (!rtdbRole || !isApplicantRole(rtdbRole))
+                ? prev.role || 'Applicant'
+                : rtdbRole || prev.role;
+            return {
+              ...prev,
+              name: rtdbProf.full_name || prev.name,
+              email: rtdbProf.email || prev.email,
+              role: nextRole,
+              badgeId: rtdbProf.badge_id || prev.badgeId,
+              department:
+                keepApplicant && !isApplicantRole(rtdbRole)
+                  ? prev.department
+                  : rtdbProf.department || prev.department
+            };
+          });
         })
       );
     }
@@ -260,14 +322,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         setProfileError(null);
-        setUserProfile((prev) => ({
-          ...prev,
-          name: remoteProfile.full_name || prev.name || 'TrustX Officer',
-          email: remoteProfile.email || prev.email,
-          role: (remoteProfile.role as UserProfile['role']) || prev.role,
-          badgeId: remoteProfile.badge_id || prev.badgeId,
-          department: remoteProfile.department || prev.department
-        }));
+        setUserProfile((prev) => {
+          const keepApplicant =
+            isApplicantRole(prev.role) || getStoredPortalRole() === 'applicant';
+          const remoteRole = remoteProfile.role as UserProfile['role'] | undefined;
+          const nextRole =
+            keepApplicant && (!remoteRole || !isApplicantRole(remoteRole))
+              ? prev.role || 'Applicant'
+              : remoteRole || prev.role;
+          return {
+            ...prev,
+            name: remoteProfile.full_name || prev.name || 'TrustX User',
+            email: remoteProfile.email || prev.email,
+            role: nextRole,
+            badgeId: remoteProfile.badge_id || prev.badgeId,
+            department:
+              keepApplicant && !isApplicantRole(remoteRole)
+                ? prev.department
+                : remoteProfile.department || prev.department,
+            tid: remoteProfile.tid ?? prev.tid ?? null
+          };
+        });
       }
     );
   }, []);
@@ -282,7 +357,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return;
     }
-    const uid = getActiveUid() || activeUid;
+    const tokenIsLocal = isLocalJwtToken(getAuthToken());
+    const uid = tokenIsLocal ? null : getActiveUid() || activeUid;
     attachProfileListener(uid);
     return () => {
       if (profileUnsubRef.current) {
@@ -295,8 +371,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [authStatus, activeUid, attachProfileListener]);
 
   const completeAuthSession = useCallback((user: AuthUser) => {
+    setStoredAuthUser(user);
+    setStoredPortalRole(isApplicantRole(user.role) ? 'applicant' : 'reviewer');
     setUserProfile(mapAuthUserToProfile(user));
-    setActiveUid(getActiveUid() || user.id || null);
+    const tokenIsLocal = isLocalJwtToken(getAuthToken());
+    setActiveUid(tokenIsLocal ? user.id || null : getActiveUid() || user.id || null);
     setAuthError(null);
     setProfileError(null);
     setAuthStatus('authenticated');
@@ -313,6 +392,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('Logout notice:', err);
     } finally {
       setAuthToken(null);
+      clearSessionCaches();
       setActiveUid(null);
       setProfileError(null);
       setAuthError(null);

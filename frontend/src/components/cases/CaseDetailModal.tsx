@@ -4,7 +4,9 @@ import { CaseRecord, ReviewAction, IdentityVerificationResult, ToastMessage, Aud
 import { attachEvidence, getCaseIdentityVerification, fetchAuditChain } from '../../api';
 import { RadarChart } from '../ui/RadarChart';
 import { WaterfallChart } from '../ui/WaterfallChart';
+import { AuthenticatedImage } from '../ui/AuthenticatedImage';
 import { TierBadge, StatusBadge, CaseQueueStatusPill, getCaseQueueStatus } from '../ui/StatusBadge';
+import { LiquidTabs, SplitConfirm, MagneticSave, SplitDecisionAction } from '../motion';
 import {
   FileText,
   ScanFace,
@@ -102,8 +104,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
   const [showElaHeatmap, setShowElaHeatmap] = useState(true);
   const [reviewerId, setReviewerId] = useState('OFFICER-DEMO-01');
-  const [reviewerNotes, setReviewerNotes] = useState('');
+  const [reviewerNotes, setReviewerNotes] = useState(() => {
+    try {
+      return localStorage.getItem(`trustx_case_notes_${caseRecord.case_id}`) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [notesSaved, setNotesSaved] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [decisionRecorded, setDecisionRecorded] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
 
   // Supplemental Evidence Attachment State
@@ -123,20 +133,39 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     `DT-${caseRecord.case_id.replace(/^CASE-/, '').slice(0, 4)}-${caseRecord.case_id.replace(/^CASE-/, '').slice(4, 8)}`;
   const queueStatus = getCaseQueueStatus(caseRecord);
 
-  const handleDecisionSubmit = async (decision: ReviewAction) => {
-    if (!reviewerNotes.trim()) {
+  const handleDecisionSubmit = async (decision: ReviewAction, notesOverride?: string) => {
+    const finalNotes = (notesOverride ?? reviewerNotes).trim();
+    if (!finalNotes) {
       setDecisionError('Please enter reviewer adjudication remarks explaining your decision.');
       return;
     }
     setDecisionError(null);
+    setDecisionRecorded(false);
     setIsSubmitting(true);
     try {
-      await onSubmitDecision(caseRecord.case_id, decision, reviewerId, reviewerNotes);
+      await onSubmitDecision(caseRecord.case_id, decision, reviewerId, finalNotes);
+      setDecisionRecorded(true);
     } catch (err: any) {
       setDecisionError(err.message || 'Failed to submit review decision');
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSaveNotesDraft = () => {
+    try {
+      localStorage.setItem(`trustx_case_notes_${caseRecord.case_id}`, reviewerNotes);
+      setNotesSaved(true);
+      setTimeout(() => setNotesSaved(false), 2000);
+    } catch {}
+  };
+
+  const handleSplitDecision = (action: SplitDecisionAction) => {
+    if (action === 'REQUEST_EVIDENCE') {
+      void handleDecisionSubmit('ESCALATED', `[Evidence Requested] ${reviewerNotes.trim()}`);
+      return;
+    }
+    void handleDecisionSubmit(action);
   };
 
   const handleUploadEvidence = async (e: React.FormEvent) => {
@@ -238,7 +267,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.96 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-5xl h-[100vh] h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-h-[92dvh] glass-panel rounded-none sm:rounded-3xl border-0 sm:border border-[var(--glass-border)] shadow-2xl flex flex-col overflow-hidden my-auto relative"
+        className="w-full sm:max-w-5xl h-[100vh] h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-h-[92dvh] bg-[var(--tx-surface)] rounded-none sm:rounded-3xl border-0 sm:border border-[var(--tx-border-strong)] shadow-2xl flex flex-col overflow-hidden my-auto relative"
       >
         {/* Modal Top Header */}
         <div className="p-4 sm:px-6 sm:py-3.5 border-b border-[var(--tx-border)] bg-transparent shrink-0 flex items-start justify-between gap-3 pt-[max(env(safe-area-inset-top,0px),1rem)]">
@@ -314,39 +343,108 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
         {/* Horizontal Touch-Scrollable Tab Strip */}
         <div className="px-3 sm:px-6 py-2 bg-transparent border-b border-[var(--tx-border)] shrink-0 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-1.5 min-w-max">
-            {(
-              [
-                { id: 'identity', label: 'Identity & Fields' },
-                { id: 'forensics', label: 'Forensics' },
-                { id: 'xai', label: 'XAI Waterfall' },
-                { id: 'review', label: 'Review Station' },
-                { id: 'evidence', label: 'Evidence Upload' },
-                { id: 'audit', label: 'Audit Hash' }
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`py-1.5 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-all border cursor-pointer ${
-                  activeTab === tab.id
-                    ? 'bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border-[var(--tx-border)] shadow-sm'
-                    : 'bg-[var(--tx-bg)] text-[var(--tx-text)] border-[var(--tx-border)] hover:bg-[var(--tx-highlight)]'
-                }`}
-                role="tab"
-                aria-selected={activeTab === tab.id}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <LiquidTabs
+            layout="compact"
+            layoutId={`case-tabs-${caseRecord.case_id}`}
+            ariaLabel="Case detail sections"
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            tabs={[
+              { id: 'identity', label: 'Identity & Fields' },
+              { id: 'forensics', label: 'Forensics' },
+              { id: 'xai', label: 'XAI Waterfall' },
+              { id: 'review', label: 'Review Station' },
+              { id: 'evidence', label: 'Evidence Upload' },
+              { id: 'audit', label: 'Audit Hash' },
+            ]}
+          />
         </div>
 
         {/* Scrollable Modal Content */}
         <div className="p-4 md:p-6 overflow-y-auto overscroll-contain flex-1 space-y-5 bg-transparent">
-          {/* TAB 0: CASE DETAIL & OCR COMPARISON VIEW */}
+          {/* TAB 0: TWO-PANE EVIDENCE + PLAIN-LANGUAGE WHY THIS SCORE + OCR DIFF */}
           {activeTab === 'identity' && (
             <div className="space-y-5">
+              {/* Two-Pane Summary: Left = Evidence Preview, Right = Why This Score + Technical Details */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4" data-testid="case-two-pane-review">
+                <div className="lg:col-span-5 p-4 rounded-2xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[var(--tx-text)]">Submitted Evidence</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('forensics')}
+                      className="text-[11px] font-bold text-[var(--tx-cta)] hover:underline cursor-pointer"
+                    >
+                      Inspect Full Forensics →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="h-28 rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] overflow-hidden flex items-center justify-center p-1.5">
+                      {caseRecord.document_image_url ? (
+                        <AuthenticatedImage
+                          src={caseRecord.document_image_url}
+                          alt="Uploaded identity document evidence"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-[var(--tx-muted)]">No ID image</span>
+                      )}
+                    </div>
+                    <div className="h-28 rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] overflow-hidden flex items-center justify-center p-1.5">
+                      {caseRecord.selfie_image_url ? (
+                        <AuthenticatedImage
+                          src={caseRecord.selfie_image_url}
+                          alt="Uploaded applicant selfie evidence"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-[var(--tx-muted)]">No selfie</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7 p-4 rounded-2xl bg-[var(--tx-bg)] border border-[var(--tx-border)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--tx-text)]">
+                      Why this score?
+                    </h3>
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)]">
+                      AI-assisted, human-decided
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--tx-text)] leading-relaxed bg-[var(--tx-surface)] p-3 rounded-xl border border-[var(--tx-border)]">
+                    {assessment.natural_language_explanation}
+                  </p>
+                  <p className="text-[11px] text-[var(--tx-muted)]">
+                    Notice: Forensic scores are heuristic indicators, not definitive proof. Final approval or escalation always requires human judgment.
+                  </p>
+                  <details className="rounded-xl bg-[var(--tx-surface)] border border-[var(--tx-border)] p-2.5 text-xs">
+                    <summary className="font-bold text-[var(--tx-text)] cursor-pointer select-none">
+                      Technical details (forensic signals &amp; confidence interval)
+                    </summary>
+                    <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
+                      <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                        <span className="text-[10px] text-[var(--tx-muted)] block">95% CI</span>
+                        <strong>[{ci.ci_lower}, {ci.ci_upper}]</strong>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                        <span className="text-[10px] text-[var(--tx-muted)] block">Tamper Risk</span>
+                        <strong>{docForensics.tamper_risk_score}%</strong>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                        <span className="text-[10px] text-[var(--tx-muted)] block">ELA Max Div</span>
+                        <strong>{docForensics.ela_max_divergence}</strong>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[var(--tx-bg)] border border-[var(--tx-border)]">
+                        <span className="text-[10px] text-[var(--tx-muted)] block">Face Sim.</span>
+                        <strong>{bioVer.cosine_similarity.toFixed(3)}</strong>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              </div>
+
               {/* Forensic Advisory Indicator Card + Biometric Similarity Card */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Forensic Advisory Indicator Card */}
@@ -806,7 +904,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         className="w-full h-full object-contain"
                       />
                     ) : caseRecord.document_image_url ? (
-                      <img
+                      <AuthenticatedImage
                         src={caseRecord.document_image_url}
                         alt="Document Credential"
                         className="w-full h-full object-contain"
@@ -858,7 +956,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
                   <div className="h-56 bg-[var(--tx-surface)] rounded-xl overflow-hidden flex items-center justify-center p-2 border border-[var(--tx-border)]">
                     {caseRecord.selfie_image_url ? (
-                      <img
+                      <AuthenticatedImage
                         src={caseRecord.selfie_image_url}
                         alt="Selfie"
                         className="w-full h-full object-contain"
@@ -1017,33 +1115,31 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                  <button
-                    onClick={() => handleDecisionSubmit('APPROVED')}
-                    disabled={isSubmitting}
-                    className="py-2.5 rounded-xl tx-btn-primary text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Approve &amp; Certify</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleDecisionSubmit('ESCALATED')}
-                    disabled={isSubmitting}
-                    className="py-2.5 rounded-xl tx-badge-warning text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                  >
-                    <AlertTriangle className="w-4 h-4" />
-                    <span>Escalate Anomaly</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleDecisionSubmit('REJECTED')}
-                    disabled={isSubmitting}
-                    className="py-2.5 rounded-xl bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] font-bold text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                  >
-                    <XCircle className="w-4 h-4 text-[var(--tx-cta)]" />
-                    <span>Reject Credential</span>
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 sticky bottom-0 bg-[var(--tx-bg)] py-2 border-t border-[var(--tx-border)]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SplitConfirm
+                      state={isSubmitting ? 'loading' : decisionRecorded ? 'success' : decisionError ? 'error' : 'idle'}
+                      reason={reviewerNotes}
+                      onDecide={handleSplitDecision}
+                      statusText={decisionError || (decisionRecorded ? 'Decision sealed' : undefined)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleDecisionSubmit('REJECTED')}
+                      disabled={isSubmitting}
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-[var(--tx-surface)] hover:bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    >
+                      <XCircle className="w-4 h-4 text-[var(--tx-cta)]" />
+                      <span>Reject Credential</span>
+                    </button>
+                  </div>
+                  <MagneticSave
+                    state={notesSaved ? 'success' : 'idle'}
+                    onClick={handleSaveNotesDraft}
+                    idleLabel="Save Notes"
+                    savedLabel="Saved"
+                    collectionTag="Case"
+                  />
                 </div>
               </div>
             </div>
@@ -1235,15 +1331,34 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="p-3.5 sm:px-6 sm:py-3 border-t border-[var(--tx-border)] bg-[var(--tx-surface)] shrink-0 flex items-center justify-between gap-3 text-xs text-[var(--tx-muted)] pb-[max(env(safe-area-inset-bottom,0px),0.85rem)]">
-          <span className="text-[11px] font-semibold flex-1 min-w-0 truncate">
-            TrustX AI Forensic Enclave • Non-Repudiation
-          </span>
+        {/* Sticky Decision Footer */}
+        <div
+          data-testid="sticky-decision-bar"
+          className="p-3.5 sm:px-6 sm:py-3 border-t border-[var(--tx-border)] bg-[var(--tx-surface)] shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[var(--tx-muted)] pb-[max(env(safe-area-inset-bottom,0px),0.85rem)]"
+        >
+          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2">
+            <label htmlFor="sticky-decision-reason" className="sr-only">
+              Decision reason (required)
+            </label>
+            <input
+              id="sticky-decision-reason"
+              type="text"
+              value={reviewerNotes}
+              onChange={(e) => setReviewerNotes(e.target.value)}
+              placeholder="Enter required decision rationale before sealing..."
+              className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--tx-bg)] border border-[var(--tx-border-strong)] text-xs text-[var(--tx-text)] placeholder:text-[var(--tx-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tx-cta)]"
+            />
+            <SplitConfirm
+              state={isSubmitting ? 'loading' : decisionRecorded ? 'success' : decisionError ? 'error' : 'idle'}
+              reason={reviewerNotes}
+              onDecide={handleSplitDecision}
+              statusText={decisionError || (decisionRecorded ? 'Decision sealed' : undefined)}
+            />
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] transition-all min-h-[38px] flex items-center justify-center cursor-pointer shrink-0"
+            className="px-4 py-2 rounded-xl bg-[var(--tx-bg)] hover:bg-[var(--tx-highlight)] border border-[var(--tx-border)] text-xs font-bold text-[var(--tx-text)] transition-all min-h-[44px] flex items-center justify-center cursor-pointer shrink-0"
           >
             Close
           </button>

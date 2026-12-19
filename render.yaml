@@ -1,22 +1,31 @@
+# Active zero-billing Render free-tier backend configuration (paired with Firebase Hosting Spark plan).
+# See cloudrun/service.yaml and docs/COST.md if migrating to Google Cloud Run later (requires GCP billing).
+
 services:
   - type: web
     name: trustx-ai-api
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/health
-    autoDeploy: true
+    healthCheckPath: /api/health/live
+    autoDeploy: false
     envVars:
       - key: APP_ENV
         value: production
       - key: DEBUG
         value: "false"
+      - key: STORAGE_BACKEND
+        value: firestore
+      - key: RATE_LIMIT_BACKEND
+        value: firestore
+      - key: SYNC_VIDEO_JOBS
+        value: "true"
       - key: FIREBASE_PROJECT_ID
         value: trustx-ai
       - key: FIREBASE_PROJECT_NUMBER
         value: "929833330216"
       - key: FIREBASE_APP_CHECK_ENFORCE
-        value: "false"
+        value: "true"
       - key: CORS_ORIGINS
         value: https://trustx-ai.web.app,https://trustx-ai.firebaseapp.com,https://localhost,capacitor://localhost
       - key: GEMINI_MODEL

@@ -1,6 +1,6 @@
 import React from 'react';
 import { CaseRecord, RiskTier, ReviewAction } from '../../types';
-import { ShieldAlert, AlertTriangle, Clock, CheckCircle2, FileWarning } from 'lucide-react';
+import { ShieldAlert, AlertTriangle, Clock, CheckCircle2, FileWarning, XCircle } from 'lucide-react';
 
 export type CaseQueueStatus =
   | 'CONSISTENT_LOW_RISK'
@@ -98,30 +98,42 @@ export const TierBadge: React.FC<TierBadgeProps> = ({ tier, size = 'md', showIco
   switch (tier) {
     case 'LOW_RISK_FAST_TRACK':
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          {showIcon && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-          Low Risk (Fast Track)
+        <span
+          aria-label="Risk tier: Low"
+          className={`inline-flex items-center font-bold rounded-full bg-emerald-100 text-emerald-900 border border-emerald-500 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-500 shrink-0 whitespace-nowrap ${sizeClasses}`}
+        >
+          {showIcon && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+          <span>Low</span>
         </span>
       );
     case 'MODERATE_RISK_REVIEW':
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          {showIcon && <Clock className="w-3.5 h-3.5 shrink-0" />}
-          Moderate Risk (Review)
+        <span
+          aria-label="Risk tier: Moderate"
+          className={`inline-flex items-center font-bold rounded-full bg-amber-100 text-amber-900 border border-amber-500 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-500 shrink-0 whitespace-nowrap ${sizeClasses}`}
+        >
+          {showIcon && <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+          <span>Moderate</span>
         </span>
       );
     case 'HIGH_RISK_FLAG':
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          {showIcon && <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
-          High Risk (Flag)
+        <span
+          aria-label="Risk tier: High"
+          className={`inline-flex items-center font-bold rounded-full bg-orange-100 text-orange-950 border border-orange-500 dark:bg-orange-950 dark:text-orange-200 dark:border-orange-500 shrink-0 whitespace-nowrap ${sizeClasses}`}
+        >
+          {showIcon && <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+          <span>High</span>
         </span>
       );
     case 'CRITICAL_ANOMALY':
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          {showIcon && <ShieldAlert className="w-3.5 h-3.5 shrink-0" />}
-          Critical Anomaly
+        <span
+          aria-label="Risk tier: Critical"
+          className={`inline-flex items-center font-bold rounded-full bg-red-100 text-red-900 border border-red-500 dark:bg-red-950 dark:text-red-200 dark:border-red-500 shrink-0 whitespace-nowrap ${sizeClasses}`}
+        >
+          {showIcon && <ShieldAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+          <span>Critical</span>
         </span>
       );
     default:
@@ -135,42 +147,42 @@ interface StatusBadgeProps {
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md' }) => {
-  const sizeClasses = size === 'sm' ? 'text-[10px] px-2 py-0.5' : 'text-xs px-2.5 py-1';
+  const sizeClasses = size === 'sm' ? 'text-[10px] px-2 py-0.5 gap-1' : 'text-xs px-2.5 py-1 gap-1.5';
 
   switch (status) {
     case 'APPROVED':
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-highlight)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta)] mr-1.5 shrink-0" />
-          Approved
+        <span className={`inline-flex items-center font-bold rounded-full bg-emerald-100 text-emerald-900 border border-emerald-500 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-500 shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>Approved</span>
         </span>
       );
     case 'REJECTED':
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta-text)] mr-1.5 shrink-0" />
-          Rejected
+        <span className={`inline-flex items-center font-bold rounded-full bg-red-100 text-red-900 border border-red-500 dark:bg-red-950 dark:text-red-200 dark:border-red-500 shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <XCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>Rejected</span>
         </span>
       );
     case 'ESCALATED':
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-warning-text)] mr-1.5 shrink-0" />
-          Escalated
+        <span className={`inline-flex items-center font-bold rounded-full bg-orange-100 text-orange-950 border border-orange-500 dark:bg-orange-950 dark:text-orange-200 dark:border-orange-500 shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>Escalated</span>
         </span>
       );
     case 'REQUEST_ADDITIONAL_EVIDENCE':
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-warning)] text-[var(--tx-warning-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-warning-text)] mr-1.5 shrink-0" />
-          Evidence Req.
+        <span className={`inline-flex items-center font-bold rounded-full bg-amber-100 text-amber-900 border border-amber-500 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-500 shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <FileWarning className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>Action Required</span>
         </span>
       );
     default:
       return (
-        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-bg)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--tx-cta)] mr-1.5 animate-pulse shrink-0" />
-          Pending Review
+        <span className={`inline-flex items-center font-bold rounded-full bg-[var(--tx-bg)] text-[var(--tx-text)] border border-[var(--tx-border-strong)] shrink-0 whitespace-nowrap ${sizeClasses}`}>
+          <Clock className="w-3 h-3 shrink-0 text-[var(--tx-cta)]" aria-hidden="true" />
+          <span>Pending Review</span>
         </span>
       );
   }

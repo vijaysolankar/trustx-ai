@@ -135,7 +135,7 @@ describe('TrustX AI – Security Audit, Auth Flows, Real-Time DB & Responsive QA
     });
 
     await vi.waitFor(() => {
-      expect(loginSpy).toHaveBeenCalledWith('user@example.org', 'WrongPass99', true);
+      expect(loginSpy).toHaveBeenCalledWith('user@example.org', 'WrongPass99', true, 'reviewer');
       expect(container.textContent).toContain('Invalid email or password.');
     });
 

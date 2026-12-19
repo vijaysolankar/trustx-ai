@@ -353,9 +353,15 @@ export const CaseTable: React.FC<CaseTableProps> = ({
                         </span>
                         <span className="text-[10px] text-[var(--tx-muted)]">/100</span>
                       </div>
-                      <div className="text-[10px] text-[var(--tx-muted)] mt-0.5 font-mono">
-                        95% CI: [{ci?.ci_lower ?? 80}, {ci?.ci_upper ?? 95}]
-                      </div>
+                      {ci ? (
+                        <div className="text-[10px] text-[var(--tx-muted)] mt-0.5 font-mono">
+                          95% CI: [{ci.ci_lower}, {ci.ci_upper}]
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-[var(--tx-muted)] mt-0.5 font-mono">
+                          95% CI: Pending
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3 px-4 space-y-1">

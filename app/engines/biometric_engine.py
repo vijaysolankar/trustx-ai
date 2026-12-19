@@ -9,7 +9,6 @@ import io
 from typing import Dict, Any, Tuple, List, Optional
 import numpy as np
 from PIL import Image, ImageOps, ImageFilter
-from scipy import fftpack
 
 class BiometricEngine:
     def __init__(self):
@@ -80,6 +79,8 @@ class BiometricEngine:
         Returns:
             (high_to_mid_ratio, spectral_peak_ratio, moire_flag)
         """
+        from scipy import fftpack
+
         gray = np.array(face_img.convert("L").resize((256, 256)), dtype=np.float32)
         # 2D FFT with DC shifted to center
         f = fftpack.fft2(gray)

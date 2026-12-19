@@ -1,0 +1,104 @@
+name: Deploy TrustX AI to Cloud Run & Firebase Hosting
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_REGION: asia-south1
+  AR_REPO: trustx-ai
+  SERVICE_NAME: trustx-ai-api
+
+jobs:
+  test:
+    name: Verify Backend & Frontend Before Deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install backend dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y tesseract-ocr libgl1
+          pip install -r requirements-dev.txt
+      - name: Run pytest
+        env:
+          APP_ENV: academic_demo
+          ALLOW_DEMO_AUTH: 'true'
+          SECRET_KEY: 'ci-deploy-test-secret-key-at-least-32-chars'
+          HASH_SALT: 'ci-deploy-test-hash-salt-at-least-32-chars'
+          DEMO_OFFICER_PASSWORD: 'ci-officer-password'
+          DEMO_ADMIN_PASSWORD: 'ci-admin-password'
+        run: pytest -q -m "not live_gemini"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend build & tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npx oxlint -c .oxlintrc.json src
+          npm run build
+          npm test -- --run
+
+  deploy:
+    name: Build & Deploy via Workload Identity Federation
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (WIF — zero JSON keys)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Artifact Registry Docker auth
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Build & Push Docker image
+        run: |
+          IMAGE="${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/${{ env.SERVICE_NAME }}:${{ github.ref_name }}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Deploy Cloud Run service
+        run: |
+          IMAGE="${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/${{ env.SERVICE_NAME }}:${{ github.ref_name }}"
+          gcloud run deploy ${{ env.SERVICE_NAME }} \
+            --image="$IMAGE" \
+            --region=${{ env.GCP_REGION }} \
+            --platform=managed \
+            --allow-unauthenticated \
+            --service-account="trustx-ai-runner@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --memory=2Gi \
+            --cpu=1 \
+            --concurrency=8 \
+            --timeout=300 \
+            --min-instances=0 \
+            --max-instances=3 \
+            --cpu-throttling \
+            --set-env-vars="APP_ENV=production,ALLOW_DEMO_AUTH=false,DEBUG=false,STORAGE_BACKEND=firestore,RATE_LIMIT_BACKEND=firestore,SYNC_VIDEO_JOBS=true,FIREBASE_PROJECT_ID=${{ vars.GCP_PROJECT_ID }},FIREBASE_APP_CHECK_ENFORCE=true,PUBLIC_APP_URL=https://${{ vars.GCP_PROJECT_ID }}.web.app,CORS_ORIGINS=https://${{ vars.GCP_PROJECT_ID }}.web.app,https://${{ vars.GCP_PROJECT_ID }}.firebaseapp.com,https://localhost,capacitor://localhost" \
+            --set-secrets="SECRET_KEY=trustx-secret-key:latest,HASH_SALT=trustx-hash-salt:latest,GEMINI_API_KEY=trustx-gemini-api-key:latest"
+
+      - name: Build Frontend & Deploy Firebase Hosting Rewrites
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+          cd ..
+          npx -y firebase-tools@latest deploy --only hosting --project "${{ vars.GCP_PROJECT_ID }}" --non-interactive

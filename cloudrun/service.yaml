@@ -1,0 +1,87 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: trustx-ai-api
+  labels:
+    cloud.googleapis.com/location: asia-south1
+  annotations:
+    run.googleapis.com/ingress: all
+    run.googleapis.com/description: "TrustX AI FastAPI Backend (stateless Cloud Run deployment)"
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "3"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      containerConcurrency: 8
+      timeoutSeconds: 300
+      serviceAccountName: trustx-ai-runner@PROJECT_ID.iam.gserviceaccount.com
+      containers:
+        - image: asia-south1-docker.pkg.dev/PROJECT_ID/trustx-ai/trustx-ai-api:latest
+          ports:
+            - name: http1
+              containerPort: 8080
+          resources:
+            limits:
+              cpu: "1000m"
+              memory: 2Gi
+          env:
+            - name: APP_ENV
+              value: production
+            - name: ALLOW_DEMO_AUTH
+              value: "false"
+            - name: DEBUG
+              value: "false"
+            - name: STORAGE_BACKEND
+              value: firestore
+            - name: RATE_LIMIT_BACKEND
+              value: firestore
+            - name: SYNC_VIDEO_JOBS
+              value: "true"
+            - name: FIREBASE_PROJECT_ID
+              value: trustx-ai
+            - name: FIREBASE_PROJECT_NUMBER
+              value: "929833330216"
+            - name: FIREBASE_APP_CHECK_ENFORCE
+              value: "true"
+            - name: PUBLIC_APP_URL
+              value: https://trustx-ai.web.app
+            - name: CORS_ORIGINS
+              value: https://trustx-ai.web.app,https://trustx-ai.firebaseapp.com,https://localhost,capacitor://localhost
+            - name: GEMINI_MODEL
+              value: gemini-4-hydrogen
+            - name: GEMINI_FALLBACK_MODEL
+              value: gemini-3.5-flash-lite
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: trustx-secret-key
+                  key: latest
+            - name: HASH_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: trustx-hash-salt
+                  key: latest
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: trustx-gemini-api-key
+                  key: latest
+          startupProbe:
+            httpGet:
+              path: /api/health/live
+              port: 8080
+            initialDelaySeconds: 1
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: 8080
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3

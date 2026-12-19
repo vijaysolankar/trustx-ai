@@ -8,35 +8,39 @@ import json
 import threading
 from typing import List, Optional, Dict, Any
 from app.core.config import settings
+from app.core.storage import atomic_read_json, atomic_write_json, get_storage_backend
 
 class MediaStore:
     def __init__(self, reports_path=None, jobs_path=None):
+        self._custom_paths = (reports_path is not None) or (jobs_path is not None)
         self.reports_path = reports_path or (settings.DATA_DIR / "media_reports.json")
         self.jobs_path = jobs_path or (settings.DATA_DIR / "media_jobs.json")
         self._lock = threading.Lock()
         self._ensure_stores()
 
+    def _repo(self):
+        return get_storage_backend()
+
+    def _collection_for(self, path) -> str:
+        return "media_jobs" if path == self.jobs_path else "media_reports"
+
     def _ensure_stores(self):
-        os.makedirs(os.path.dirname(self.reports_path), exist_ok=True)
-        if not os.path.exists(self.reports_path):
-            with open(self.reports_path, "w", encoding="utf-8") as f:
-                json.dump([], f, indent=2)
-        if not os.path.exists(self.jobs_path):
-            with open(self.jobs_path, "w", encoding="utf-8") as f:
-                json.dump([], f, indent=2)
+        if self._custom_paths or self._repo().backend_name == "json":
+            for p in (self.reports_path, self.jobs_path):
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                if not os.path.exists(p):
+                    atomic_write_json(p, [])
 
     def _read_json(self, path) -> List[Dict[str, Any]]:
-        self._ensure_stores()
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return []
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            return self._repo().load_list(self._collection_for(path))
+        return atomic_read_json(path, [])
 
     def _write_json(self, path, data: List[Dict[str, Any]]):
-        self._ensure_stores()
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        if not self._custom_paths and self._repo().backend_name == "firestore":
+            self._repo().save_list(self._collection_for(path), data)
+            return
+        atomic_write_json(path, data)
 
     # ------------------- Report Persistence -------------------
 
@@ -124,6 +128,11 @@ class MediaStore:
 
     def save_job(self, job: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
+            if not self._custom_paths and self._repo().backend_name == "firestore":
+                job_id = str(job.get("job_id") or "")
+                if job_id:
+                    self._repo().upsert_item("media_jobs", job_id, job, id_field="job_id")
+                    return job
             records = self._read_json(self.jobs_path)
             job_id = job.get("job_id")
             idx = next((i for i, r in enumerate(records) if r.get("job_id") == job_id), None)
@@ -136,6 +145,8 @@ class MediaStore:
 
     def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
+            if not self._custom_paths and self._repo().backend_name == "firestore":
+                return self._repo().get_item("media_jobs", job_id, id_field="job_id")
             records = self._read_json(self.jobs_path)
             for r in records:
                 if r.get("job_id") == job_id:

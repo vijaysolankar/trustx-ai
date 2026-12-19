@@ -9,7 +9,7 @@ from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 
-from app.core.auth import require_authenticated_officer
+from app.core.auth import require_authenticated_officer, require_authenticated_user_or_demo
 from app.core.media_store import media_store
 from app.core.user_store import analysis_rate_limiter
 from app.models.schemas import (
@@ -104,7 +104,7 @@ async def analyze_media(
     document_number: Optional[str] = Form(None),
     ocr_lang: Optional[str] = Form("eng"),
     consent_given: bool = Form(True),
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     """
     Submits an image, document (PDF), or video asset for authenticity and forensic inspection.
@@ -163,7 +163,7 @@ async def analyze_media(
             }
 
         elif media_type == "video":
-            # Asynchronous background job for temporal sampling
+            # Synchronous in Cloud Run / Firestore stateless mode; async worker in local demo mode
             job = media_upload_service.start_video_job(
                 file_bytes=file_bytes,
                 filename=filename,
@@ -172,12 +172,17 @@ async def analyze_media(
                 document_number=document_number,
                 owner_uid=owner_uid,
             )
+            report = None
+            job_status = job.status.value if hasattr(job.status, "value") else str(job.status)
+            if job_status == "COMPLETED" and job.report_id:
+                report = media_store.get_report(job.report_id)
             return {
                 "success": True,
-                "status": "QUEUED",
+                "status": job_status,
                 "media_type": "video",
                 "owner_uid": owner_uid,
-                "job": job
+                "job": job,
+                "report": report,
             }
 
         else:
@@ -204,7 +209,7 @@ async def analyze_media(
 @router.get("/jobs/{job_id}/")
 def get_media_job(
     job_id: str,
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     """Polls status and progress of an asynchronous video forensics job."""
     job = media_store.get_job(job_id)
@@ -231,7 +236,7 @@ def get_media_job(
 @router.get("/report/{report_id}/")
 def get_media_report(
     report_id: str,
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     """Retrieves full forensic authenticity report and ELA heatmap by ID."""
     report = media_store.get_report(report_id)
@@ -244,7 +249,7 @@ def get_media_report(
 @router.get("/reports/{report_id}/pdf/")
 def download_media_report_pdf(
     report_id: str,
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     """Generates and streams a signed cryptographic verification PDF report."""
     report = media_store.get_report(report_id)
@@ -272,7 +277,7 @@ def list_media_history(
     media_type: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     """Lists past media authenticity analyses with search and category filtering."""
     scoped_uid = _resolve_owner_uid(current_user) if current_user.get("auth_provider") == "firebase" else None
@@ -292,7 +297,7 @@ def list_media_history(
 @router.get("/history/{analysis_id}/")
 def get_media_history_item(
     analysis_id: str,
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     """Retrieves a single historical forensic report by analysis_id or report_id."""
     report = media_store.get_report(analysis_id)
@@ -308,7 +313,7 @@ def get_media_history_item(
 @router.delete("/history/{analysis_id}/")
 def delete_media_history_item(
     analysis_id: str,
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     """Permanently deletes a media forensics report from the history repository."""
     existing = media_store.get_report(analysis_id)
@@ -391,7 +396,7 @@ async def analyze_unified_media_or_document(
     credential_type: Optional[str] = Form(None),
     document_number: Optional[str] = Form(None),
     consent_given: bool = Form(True),
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     """
     Unified AI Media & Document Analysis entrypoint for images, videos, and documents (PDF/scans/screenshots).
@@ -414,7 +419,7 @@ async def analyze_unified_media_or_document(
 @analysis_router.get("/jobs/{job_id}/")
 def get_unified_analysis_job(
     job_id: str,
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     return get_media_job(job_id, current_user=current_user)
 
@@ -423,7 +428,7 @@ def get_unified_analysis_job(
 @analysis_router.get("/reports/{report_id}/")
 def get_unified_analysis_report(
     report_id: str,
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     return get_media_report(report_id, current_user=current_user)
 
@@ -435,7 +440,7 @@ def list_unified_analysis_history(
     media_type: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     return list_media_history(
         limit=limit,
@@ -450,6 +455,6 @@ def list_unified_analysis_history(
 @analysis_router.delete("/history/{analysis_id}/")
 def delete_unified_analysis_history(
     analysis_id: str,
-    current_user: Dict[str, Any] = Depends(require_authenticated_officer),
+    current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
     return delete_media_history_item(analysis_id, current_user=current_user)

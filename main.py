@@ -15,8 +15,8 @@ from app.core.config import settings
 from app.core.app_check import verify_app_check_token
 from app.api.endpoints import router as api_router
 from app.api.media_endpoints import router as media_router, analysis_router
+from app.api.portal_endpoints import portal_router, share_router, render_share_verify_response
 from app.engines.audit_chain import audit_chain
-from app.synthetic.dataset_generator import dataset_generator
 
 # Initialize FastAPI application
 app = FastAPI(
@@ -32,9 +32,48 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Firebase-AppCheck", "Accept", "Origin"],
 )
+
+
+class HealthLiveAccessFilter(logging.Filter):
+    """Suppress repetitive uvicorn access-log lines for /api/health/live keep-alive pings."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/api/health/live" not in record.getMessage()
+
+
+def _install_access_log_filter() -> None:
+    access_logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, HealthLiveAccessFilter) for f in access_logger.filters):
+        access_logger.addFilter(HealthLiveAccessFilter())
+
+
+_install_access_log_filter()
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    """Attach hardened security headers to all HTTP responses."""
+    response = await call_next(request)
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if "Content-Security-Policy" not in response.headers:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob: https:; "
+            "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com "
+            "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://trustx-ai-api.onrender.com; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'"
+        )
+    return response
 
 
 @app.middleware("http")
@@ -47,6 +86,8 @@ async def firebase_app_check_middleware(request: Request, call_next):
     exempt_paths = (
         "/api/health",
         "/api/health/",
+        "/api/health/live",
+        "/api/health/live/",
         "/api/health/ready",
         "/api/health/ready/",
         "/api/security/app-check/status",
@@ -57,6 +98,7 @@ async def firebase_app_check_middleware(request: Request, call_next):
         and request.method != "OPTIONS"
         and (path.startswith("/api/") or path.startswith("/media/"))
         and path not in exempt_paths
+        and not path.startswith("/api/verify/")
     ):
         token = request.headers.get("X-Firebase-AppCheck")
         result = verify_app_check_token(token)
@@ -74,20 +116,59 @@ async def firebase_app_check_middleware(request: Request, call_next):
 # Ensure runtime directories exist
 settings.init_directories()
 
-# Mount Static Directories for uploaded files and synthetic specimens
-app.mount(
-    "/data/uploads",
-    StaticFiles(directory=str(settings.UPLOAD_DIR), html=False),
-    name="uploads"
-)
-app.mount(
-    "/data/synthetic_samples",
-    StaticFiles(directory=str(settings.SYNTHETIC_DIR), html=False),
-    name="synthetic"
-)
+# Identity uploads (/data/uploads) are NEVER mounted publicly; served strictly via
+# authenticated GET /api/files/{kind}/{filename}.
+# Non-sensitive synthetic sample images are mounted only in academic_demo mode.
+if settings.APP_ENV == "academic_demo":
+    app.mount(
+        "/data/synthetic_samples",
+        StaticFiles(directory=str(settings.SYNTHETIC_DIR), html=False),
+        name="synthetic"
+    )
 
 # Include primary API router (/api/...)
 app.include_router(api_router)
+app.include_router(portal_router)
+app.include_router(share_router)
+
+_OG_STATIC_DIR = settings.BASE_DIR / "app" / "static" / "og"
+if _OG_STATIC_DIR.exists():
+    app.mount(
+        "/share/og",
+        StaticFiles(directory=str(_OG_STATIC_DIR), html=False),
+        name="share_og_images",
+    )
+
+_CRAWLER_UA_RE = (
+    "whatsapp",
+    "facebookexternalhit",
+    "facebot",
+    "telegrambot",
+    "twitterbot",
+    "slackbot",
+    "linkedinbot",
+    "discordbot",
+)
+
+
+@app.get("/verify/{token}")
+def verify_spa_or_crawler(token: str, request: Request):
+    """Serve OpenGraph HTML to link crawlers on /verify/{token}, or SPA shell to browsers."""
+    ua = (request.headers.get("user-agent") or "").lower()
+    if any(marker in ua for marker in _CRAWLER_UA_RE):
+        return render_share_verify_response(
+            request=request,
+            token=token,
+            cert_id=request.query_params.get("id"),
+        )
+    dist_index = settings.BASE_DIR / "frontend" / "dist" / "index.html"
+    if dist_index.exists():
+        return FileResponse(dist_index)
+    return render_share_verify_response(
+        request=request,
+        token=token,
+        cert_id=request.query_params.get("id"),
+    )
 # Include media & unified analysis routers under both /api/... and direct mount paths
 app.include_router(media_router)
 app.include_router(analysis_router, prefix="/api")
@@ -116,9 +197,10 @@ else:
 
 @app.on_event("startup")
 def startup_event():
+    _install_access_log_filter()
     startup_logger = logging.getLogger("trustx.startup")
     # Validate startup configuration (without printing any secret values)
-    validation = settings.validate_startup_config()
+    validation = settings.validate_startup_config(raise_on_error=True)
     if validation["valid"]:
         startup_logger.info(
             "[TrustX Startup] Gemini backend validated (model=%s, source=%s, key_len=%d, sdk=%s)",
@@ -134,11 +216,14 @@ def startup_event():
 
     # Verify audit chain initialization
     audit_chain.get_latest_block()
-    # Pre-generate synthetic benchmark specimens if not already generated
-    try:
-        dataset_generator.generate_preset_scenarios()
-    except Exception as e:
-        startup_logger.warning("Warning generating synthetic specimens: %s", e)
+    # Pre-generate synthetic benchmark specimens only in academic_demo mode
+    if settings.APP_ENV == "academic_demo":
+        try:
+            from app.synthetic.dataset_generator import dataset_generator
+
+            dataset_generator.generate_preset_scenarios()
+        except Exception as e:
+            startup_logger.warning("Warning generating synthetic specimens: %s", e)
 
 if __name__ == "__main__":
     import uvicorn
