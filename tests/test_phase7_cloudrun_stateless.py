@@ -159,11 +159,14 @@ def test_stateless_video_job_runs_synchronously_without_background_thread(monkey
 
 
 def test_health_live_and_ready_endpoints(monkeypatch):
-    # /api/health/live must succeed even if App Check enforcement is enabled
+    # /api/health/live must succeed for GET & HEAD even if App Check enforcement is enabled
     monkeypatch.setattr(settings, "FIREBASE_APP_CHECK_ENFORCE", True)
     live = client.get("/api/health/live")
     assert live.status_code == 200
-    assert live.json()["status"] == "live"
+    assert live.json() == {"status": "ok"}
+    live_head = client.head("/api/health/live")
+    assert live_head.status_code == 200
+    assert live_head.content == b""
 
     monkeypatch.setattr(settings, "FIREBASE_APP_CHECK_ENFORCE", False)
     ready = client.get("/api/health/ready")

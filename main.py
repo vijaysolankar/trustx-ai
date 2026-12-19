@@ -32,9 +32,25 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Firebase-AppCheck", "Accept", "Origin"],
 )
+
+
+class HealthLiveAccessFilter(logging.Filter):
+    """Suppress repetitive uvicorn access-log lines for /api/health/live keep-alive pings."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/api/health/live" not in record.getMessage()
+
+
+def _install_access_log_filter() -> None:
+    access_logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, HealthLiveAccessFilter) for f in access_logger.filters):
+        access_logger.addFilter(HealthLiveAccessFilter())
+
+
+_install_access_log_filter()
 
 
 @app.middleware("http")
@@ -181,6 +197,7 @@ else:
 
 @app.on_event("startup")
 def startup_event():
+    _install_access_log_filter()
     startup_logger = logging.getLogger("trustx.startup")
     # Validate startup configuration (without printing any secret values)
     validation = settings.validate_startup_config(raise_on_error=True)

@@ -2,15 +2,8 @@
 
 import time
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, Body, Request, status
+from fastapi import APIRouter, Body, Request, Response, status
 from fastapi.responses import JSONResponse
-
-from app.core.app_check import verify_app_check_token
-from app.core.case_store import case_store
-from app.core.config import settings
-from app.core.document_store import document_store
-from app.core.storage import get_storage_backend
-from app.engines.audit_chain import audit_chain
 
 router = APIRouter(tags=["Health & Security"])
 
@@ -18,13 +11,15 @@ router = APIRouter(tags=["Health & Security"])
 @router.get("/health/live")
 @router.get("/health/live/")
 def get_health_live():
-    """Instant, zero-dependency liveness/startup probe for Cloud Run."""
-    return {
-        "status": "live",
-        "service": settings.APP_NAME,
-        "version": settings.APP_VERSION,
-        "environment": settings.APP_ENV,
-    }
+    """Instant, zero-dependency liveness and keep-alive probe."""
+    return JSONResponse(status_code=200, content={"status": "ok"})
+
+
+@router.head("/health/live")
+@router.head("/health/live/")
+def head_health_live():
+    """Instant HEAD liveness and UptimeRobot keep-alive probe."""
+    return Response(status_code=200, media_type="application/json")
 
 
 @router.get("/health")
@@ -33,6 +28,11 @@ def get_health():
     """
     Comprehensive system health and readiness diagnostic endpoint.
     """
+    from app.core.case_store import case_store
+    from app.core.config import settings
+    from app.core.document_store import document_store
+    from app.core.storage import get_storage_backend
+    from app.engines.audit_chain import audit_chain
     from app.services.gemini_ai_service import gemini_ai_service
     from app.services.ocr_pipeline_service import ocr_pipeline_service
 
@@ -151,6 +151,9 @@ def get_health_ready():
     Diagnostic readiness probe verifying storage backend, Gemini AI,
     OCR engines, and cryptographic audit-chain integrity.
     """
+    from app.core.storage import get_storage_backend
+    from app.engines.audit_chain import audit_chain
+
     health = get_health()
     storage_health = get_storage_backend().health_check()
     audit_integrity = audit_chain.verify_ledger_integrity()
@@ -176,6 +179,9 @@ def get_health_ready():
 @router.get("/security/app-check/status")
 def get_app_check_status(request: Request):
     """Report Firebase App Check configuration and verify X-Firebase-AppCheck header if supplied."""
+    from app.core.app_check import verify_app_check_token
+    from app.core.config import settings
+
     token = request.headers.get("X-Firebase-AppCheck")
     verification = verify_app_check_token(token) if token else None
     return {
@@ -194,6 +200,9 @@ def verify_app_check_endpoint(
     payload: Optional[Dict[str, Any]] = Body(default=None),
 ):
     """Cryptographically verify a Firebase App Check token against Google's JWKS."""
+    from app.core.app_check import verify_app_check_token
+    from app.core.config import settings
+
     header_token = request.headers.get("X-Firebase-AppCheck")
     body_token = payload.get("token") if isinstance(payload, dict) else None
     token = header_token or body_token
