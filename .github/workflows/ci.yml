@@ -28,6 +28,7 @@ jobs:
           ALLOW_DEMO_AUTH: 'true'
           SECRET_KEY: 'ci-test-secret-key-must-be-at-least-32-chars'
           HASH_SALT: 'ci-test-hash-salt-must-be-at-least-32-chars'
+          HASH_SALT_PREVIOUS: 'academic-salt-trustx-demo'
           DEMO_OFFICER_PASSWORD: 'ci-officer-password'
           DEMO_ADMIN_PASSWORD: 'ci-admin-password'
         run: pytest -q -m "not live_gemini"
