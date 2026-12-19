@@ -217,6 +217,10 @@ class Settings(BaseModel):
         "FIREBASE_APP_CHECK_JWKS_URL",
         "https://firebaseappcheck.googleapis.com/v1/jwks"
     )
+    FIREBASE_SERVICE_ACCOUNT_JSON: Optional[str] = Field(
+        default_factory=lambda: os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", None),
+        repr=False,
+    )
 
     # Public Portal & Free SMTP Email Configuration (Zero paid email integrations)
     PUBLIC_APP_URL: str = os.getenv("PUBLIC_APP_URL", "https://trustx-ai.web.app")
@@ -358,6 +362,11 @@ class Settings(BaseModel):
             self.validate_security_and_weights()
         except ValueError as exc:
             warnings.append(str(exc))
+
+        if (os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON") or "").strip():
+            from app.core.firebase_credentials import get_firebase_service_account_info
+
+            get_firebase_service_account_info()
 
         return {
             "environment": self.APP_ENV,

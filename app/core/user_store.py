@@ -216,6 +216,87 @@ class UserStore:
         if changed:
             self._write_users(users)
 
+    @staticmethod
+    def validate_admin_password_strength(password: str, email: Optional[str] = None) -> None:
+        """
+        Enforce strong password rules for initial production admin bootstrap.
+        Raises ValueError on weak passwords without echoing the password value.
+        """
+        if not password or len(password) < 12:
+            raise ValueError("INITIAL_ADMIN_PASSWORD must be at least 12 characters long.")
+        if any(ch.isspace() for ch in password):
+            raise ValueError("INITIAL_ADMIN_PASSWORD must not contain whitespace.")
+        if not any(ch.isupper() for ch in password):
+            raise ValueError("INITIAL_ADMIN_PASSWORD must include at least one uppercase letter.")
+        if not any(ch.islower() for ch in password):
+            raise ValueError("INITIAL_ADMIN_PASSWORD must include at least one lowercase letter.")
+        if not any(ch.isdigit() for ch in password):
+            raise ValueError("INITIAL_ADMIN_PASSWORD must include at least one digit.")
+        if not any(not ch.isalnum() for ch in password):
+            raise ValueError("INITIAL_ADMIN_PASSWORD must include at least one special character.")
+
+        lowered = password.lower()
+        weak_markers = ("password", "admin123", "changeme", "qwerty", "123456", "letmein", "trustx", "welcome")
+        if any(marker in lowered for marker in weak_markers):
+            raise ValueError("INITIAL_ADMIN_PASSWORD contains a common or predictable substring.")
+        if email and "@" in email:
+            local_part = email.split("@", 1)[0].strip().lower()
+            if len(local_part) >= 3 and local_part in lowered:
+                raise ValueError("INITIAL_ADMIN_PASSWORD must not contain the admin email local-part.")
+
+    def bootstrap_initial_admin_from_env(self) -> Optional[Dict[str, Any]]:
+        """
+        Read INITIAL_ADMIN_EMAIL / INITIAL_ADMIN_PASSWORD / INITIAL_ADMIN_NAME once from
+        the process environment at startup to create the first admin account safely.
+        Clears the bootstrap env vars after reading and refuses weak passwords.
+        """
+        raw_email = os.environ.pop("INITIAL_ADMIN_EMAIL", "").strip()
+        raw_password = os.environ.pop("INITIAL_ADMIN_PASSWORD", "")
+        raw_name = os.environ.pop("INITIAL_ADMIN_NAME", "").strip() or "System Administrator"
+
+        if not raw_email and not raw_password:
+            return None
+
+        if not raw_email or not raw_password:
+            raise ValueError(
+                "Both INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD must be provided together."
+            )
+
+        clean_email = raw_email.lower()
+        if " " in clean_email or "@" not in clean_email or "." not in clean_email.split("@", 1)[1]:
+            raise ValueError("INITIAL_ADMIN_EMAIL must be a valid email address.")
+
+        self.validate_admin_password_strength(raw_password, email=clean_email)
+
+        with self._lock:
+            users = self._read_users()
+            has_active_admin = any(
+                "admin" in str(u.get("role", "")).lower() and u.get("is_active", True)
+                for u in users
+            )
+            if has_active_admin:
+                return None
+            if any(str(u.get("email", "")).lower() == clean_email for u in users):
+                return None
+
+            now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+            admin_user = {
+                "id": f"USR-ADMIN-{uuid.uuid4().hex[:6].upper()}",
+                "email": clean_email,
+                "password_hash": self.hash_password(raw_password),
+                "full_name": raw_name,
+                "role": "System Administrator",
+                "badge_id": f"AUTH-{uuid.uuid4().hex[:4].upper()}",
+                "department": "Platform Administration",
+                "tid": None,
+                "is_active": True,
+                "created_at": now_iso,
+                "last_login": None,
+            }
+            users.append(admin_user)
+            self._write_users(users)
+            return admin_user
+
     # ----------------- Password Utilities -----------------
 
     @staticmethod

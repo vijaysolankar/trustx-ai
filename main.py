@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
 
 from app.core.config import settings
 from app.core.app_check import verify_app_check_token
+from app.core.user_store import user_store
 from app.api.endpoints import router as api_router
 from app.api.media_endpoints import router as media_router, analysis_router
 from app.api.portal_endpoints import portal_router, share_router, render_share_verify_response
@@ -216,6 +217,20 @@ def startup_event():
 
     # Verify audit chain initialization
     audit_chain.get_latest_block()
+    # One-time initial production admin bootstrap (reads & clears INITIAL_ADMIN_* env vars)
+    bootstrapped_admin = user_store.bootstrap_initial_admin_from_env()
+    if bootstrapped_admin:
+        startup_logger.info(
+            "[TrustX Startup] Initial administrator account created (id=%s, email=%s)",
+            bootstrapped_admin["id"],
+            bootstrapped_admin["email"],
+        )
+        audit_chain.record_event(
+            event_type="INITIAL_ADMIN_BOOTSTRAPPED",
+            case_id=bootstrapped_admin["id"],
+            payload={"email": bootstrapped_admin["email"], "role": bootstrapped_admin["role"]},
+            details={"source": "startup_env"},
+        )
     # Pre-generate synthetic benchmark specimens only in academic_demo mode
     if settings.APP_ENV == "academic_demo":
         try:
