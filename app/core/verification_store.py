@@ -17,6 +17,11 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.config import settings
+from app.core.security import (
+    get_all_secret_keys,
+    salted_hash_candidates,
+    salted_hash_with_version,
+)
 from app.core.storage import atomic_read_json, atomic_write_json, get_storage_backend
 from app.models.schemas import (
     ApplicantVerificationPublicView,
@@ -93,9 +98,18 @@ class VerificationStore:
         atomic_write_json(path, data)
 
     @staticmethod
-    def _hash_secret(secret_value: str) -> str:
-        key = settings.SECRET_KEY.encode("utf-8")
+    def _hash_secret(secret_value: str, secret_override: Optional[str] = None) -> str:
+        key = (secret_override if secret_override is not None else settings.SECRET_KEY).encode("utf-8")
         return hmac.new(key, secret_value.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    @staticmethod
+    def match_document_number(document_number: str, record: Dict[str, Any]) -> bool:
+        """Match a document number against salted hashes across active & previous salts."""
+        stored_hash = str(record.get("document_number_hash") or "").strip()
+        if not stored_hash:
+            return False
+        candidates = salted_hash_candidates(document_number, include_legacy_unsalted=True)
+        return any(hmac.compare_digest(stored_hash, cand) for cand in candidates)
 
     def generate_unique_tid_locked(self, existing_tids: set[str]) -> str:
         """Generate a collision-free TrustX ID (TID-YYYY-XXXXXXXX)."""
@@ -234,7 +248,7 @@ class VerificationStore:
                 )
 
             masked_num = mask_document_number(document_number)
-            doc_hash = hashlib.sha256((document_number or "").strip().encode("utf-8")).hexdigest()
+            doc_hash, doc_salt_version = salted_hash_with_version(document_number)
 
             if existing_idx is not None:
                 rec = records[existing_idx]
@@ -249,6 +263,7 @@ class VerificationStore:
                         "credential_type": credential_type,
                         "document_number_masked": masked_num,
                         "document_number_hash": doc_hash,
+                        "document_number_salt_version": doc_salt_version,
                         "consent_given": bool(consent_given),
                         "consent_timestamp": now_iso if consent_given else rec.get("consent_timestamp"),
                         "updated_at": now_iso,
@@ -264,6 +279,7 @@ class VerificationStore:
                 "case_id": None,
                 "tid": None,
                 "token_id": None,
+                "owner_uid": applicant_uid,
                 "applicant_uid": applicant_uid,
                 "applicant_email": applicant_email,
                 "applicant_name": applicant_name.strip(),
@@ -274,6 +290,7 @@ class VerificationStore:
                 "credential_type": credential_type,
                 "document_number_masked": masked_num,
                 "document_number_hash": doc_hash,
+                "document_number_salt_version": doc_salt_version,
                 "consent_given": bool(consent_given),
                 "consent_timestamp": now_iso if consent_given else None,
                 "status": ApplicantVerificationStatus.DRAFT.value,
@@ -596,10 +613,13 @@ class VerificationStore:
 
             matched_tok = tokens.get(clean)
             if not matched_tok:
-                # Match by TID or raw secret hash
-                hashed_probe = self._hash_secret(clean)
+                # Match by TID or raw secret hash (supporting rotated SECRET_KEY_PREVIOUS)
+                hashed_probes = {
+                    self._hash_secret(clean, secret_override=k)
+                    for k in get_all_secret_keys()
+                }
                 for tok in tokens.values():
-                    if tok.get("tid") == clean or tok.get("token_hash") == hashed_probe:
+                    if tok.get("tid") == clean or tok.get("token_hash") in hashed_probes:
                         matched_tok = tok
                         break
 

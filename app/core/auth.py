@@ -58,6 +58,11 @@ def verify_firebase_id_token(token: str) -> Optional[Dict[str, Any]]:
         if not uid:
             return None
         email = str(payload.get("email") or "").strip()
+        firebase_meta = payload.get("firebase") if isinstance(payload.get("firebase"), dict) else {}
+        sign_in_provider = str(firebase_meta.get("sign_in_provider") or "").strip()
+        email_verified = payload.get("email_verified")
+        if sign_in_provider == "google.com" and email_verified is not True:
+            return None
         auth_ts = payload.get("auth_time") or payload.get("iat")
         created_at = (
             time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime(int(auth_ts)))
@@ -66,6 +71,8 @@ def verify_firebase_id_token(token: str) -> Optional[Dict[str, Any]]:
         )
         stored = user_store.get_by_firebase_uid(uid) or (user_store.get_by_email(email) if email else None)
         claim_role = str(payload.get("role") or "").strip()
+        if not claim_role and payload.get("officer") is True:
+            claim_role = "Senior Trust Officer"
         resolved_role = (
             (stored.get("role") if stored else None)
             or (claim_role if claim_role else "Applicant")
@@ -75,6 +82,8 @@ def verify_firebase_id_token(token: str) -> Optional[Dict[str, Any]]:
             "id": uid,
             "firebase_uid": uid,
             "email": email or (stored.get("email") if stored else ""),
+            "email_verified": bool(email_verified),
+            "sign_in_provider": sign_in_provider,
             "full_name": str(
                 (stored.get("full_name") if stored else None)
                 or payload.get("name")

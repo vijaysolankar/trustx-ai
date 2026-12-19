@@ -63,8 +63,16 @@ import {
   sendEmailVerification,
   signOut as firebaseSignOut,
   updateProfile,
-  fetchSignInMethodsForEmail
+  fetchSignInMethodsForEmail,
+  GoogleAuthProvider,
+  OAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signInWithCredential,
+  linkWithPopup
 } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
 
 export const RTDB_DATABASE_URL =
   import.meta.env?.VITE_FIREBASE_DATABASE_URL ||
@@ -1630,6 +1638,160 @@ export async function sendFirebaseResetEmail(email: string): Promise<{
       code: err?.code,
       error: err?.message || 'Failed to send Firebase password reset email.'
     };
+  }
+}
+
+export interface OAuthSignInResult {
+  success: boolean;
+  redirected?: boolean;
+  uid?: string;
+  idToken?: string;
+  email?: string | null;
+  displayName?: string | null;
+  emailVerified?: boolean;
+  code?: string;
+  error?: string;
+}
+
+async function _finalizeOAuthUser(user: FirebaseUser): Promise<OAuthSignInResult> {
+  if (user.emailVerified !== true) {
+    await signOutFirebase().catch(() => {});
+    return {
+      success: false,
+      code: 'auth/unverified-email',
+      error: 'A verified email address is required for social sign-in.'
+    };
+  }
+  const idToken = await user.getIdToken();
+  return {
+    success: true,
+    uid: user.uid,
+    idToken,
+    email: user.email,
+    displayName: user.displayName,
+    emailVerified: user.emailVerified
+  };
+}
+
+export async function signInWithGoogle(rememberMe: boolean = true): Promise<OAuthSignInResult> {
+  if (!authInstance) {
+    return { success: false, error: 'Firebase Auth unavailable.' };
+  }
+  await setAuthSessionPersistence(rememberMe);
+
+  // Capacitor Android/iOS native WebView: use native Firebase Authentication plugin
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const nativePkg = '@capacitor-firebase/authentication';
+      const mod: any = await import(/* @vite-ignore */ nativePkg);
+      const plugin = mod?.FirebaseAuthentication;
+      if (!plugin || typeof plugin.signInWithGoogle !== 'function') {
+        return {
+          success: false,
+          code: 'auth/native-plugin-unavailable',
+          error: 'Native Google Sign-In plugin (@capacitor-firebase/authentication) is not installed in this Android build.'
+        };
+      }
+      const nativeRes = await plugin.signInWithGoogle();
+      const rawIdToken = nativeRes?.credential?.idToken;
+      if (!rawIdToken) {
+        return {
+          success: false,
+          code: 'auth/missing-id-token',
+          error: 'Google Sign-In did not return a valid ID token.'
+        };
+      }
+      const cred = await signInWithCredential(authInstance, GoogleAuthProvider.credential(rawIdToken));
+      return await _finalizeOAuthUser(cred.user);
+    } catch (err: any) {
+      return {
+        success: false,
+        code: err?.code,
+        error: err?.message || 'Native Google Sign-In failed.'
+      };
+    }
+  }
+
+  // Web: signInWithPopup with automatic signInWithRedirect fallback when popup is blocked
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    const cred = await signInWithPopup(authInstance, provider);
+    return await _finalizeOAuthUser(cred.user);
+  } catch (err: any) {
+    const code = err?.code;
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      try {
+        await signInWithRedirect(authInstance, provider);
+        return { success: false, redirected: true };
+      } catch (redirErr: any) {
+        return {
+          success: false,
+          code: redirErr?.code,
+          error: redirErr?.message || 'Google redirect sign-in failed.'
+        };
+      }
+    }
+    return {
+      success: false,
+      code,
+      error: err?.message || 'Google sign-in failed.'
+    };
+  }
+}
+
+export async function consumeGoogleRedirectResult(): Promise<OAuthSignInResult | null> {
+  if (!authInstance || !isRealBrowserRuntime()) return null;
+  try {
+    const res = await getRedirectResult(authInstance);
+    if (!res?.user) return null;
+    return await _finalizeOAuthUser(res.user);
+  } catch (err: any) {
+    return {
+      success: false,
+      code: err?.code,
+      error: err?.message || 'Unable to complete redirected sign-in.'
+    };
+  }
+}
+
+export async function signInWithMicrosoft(rememberMe: boolean = true): Promise<OAuthSignInResult> {
+  if (!authInstance) {
+    return { success: false, error: 'Firebase Auth unavailable.' };
+  }
+  await setAuthSessionPersistence(rememberMe);
+  const provider = new OAuthProvider('microsoft.com');
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    const cred = await signInWithPopup(authInstance, provider);
+    return await _finalizeOAuthUser(cred.user);
+  } catch (err: any) {
+    const code = err?.code;
+    if (code === 'auth/popup-blocked') {
+      await signInWithRedirect(authInstance, provider);
+      return { success: false, redirected: true };
+    }
+    return {
+      success: false,
+      code,
+      error: err?.message || 'Microsoft sign-in failed.'
+    };
+  }
+}
+
+export async function linkGoogleToCurrentUser(): Promise<{ success: boolean; error?: string }> {
+  if (!authInstance?.currentUser) {
+    return { success: false, error: 'Sign in first before linking a Google account.' };
+  }
+  try {
+    const provider = new GoogleAuthProvider();
+    await linkWithPopup(authInstance.currentUser, provider);
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to link Google account.' };
   }
 }
 

@@ -53,3 +53,8 @@
   - [x] 7.9 Render deprecation note (`render.yaml`)
   - [x] 7.10 Statelessness, health, and Docker smoke tests
   - [x] Phase 7 test gate & final documentation
+- [x] **Login Redesign + Google Sign-In + Officer Popup + Vanishing Data Fix**
+  - [x] Part A: Vanishing data diagnosis, Firestore + Firebase Storage persistence, immutable `owner_uid` & role-based visibility, `HASH_SALT_PREVIOUS`, `scripts/migrate_json_to_firestore.py` (dry-run-first), `scripts/export_backup.py`, IndexedDB read-only offline cache, silent token refresh, error+Retry states
+  - [x] Part B: Botanical glass login & registration UI (two-panel desktop card + wavy SVG paper-cut leaves + misty green backdrop + mobile frosted glass + light/dark WCAG AA contrast)
+  - [x] Part C: Firebase Google Sign-In (Web popup w/ redirect fallback + Capacitor Android native plugin support + verified email + applicant-only server provisioning + optional Microsoft flag)
+  - [x] Part D: Accessible Officer login modal/bottom-sheet (`role="dialog"`, `aria-modal`, focus trap, Esc, scroll lock, server-side role enforcement + rate limiting + security event logging)

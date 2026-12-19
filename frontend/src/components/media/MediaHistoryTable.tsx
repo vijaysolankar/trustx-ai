@@ -8,11 +8,15 @@ import {
   RefreshCw,
   Clock,
   Trash2,
-  FileText
+  FileText,
+  AlertTriangle,
+  WifiOff
 } from 'lucide-react';
-import { getMediaHistory, getMediaReportPdfUrl, deleteMediaReport } from '../../api';
+import { getMediaHistory, getMediaReportPdfUrl, deleteMediaReport, getHistoryCacheScopeUid } from '../../api';
 import { getActiveUid, subscribeToUserMediaReports, subscribeToRtdbAnalysisHistory } from '../../firebase';
 import { MediaAnalysisReport } from '../../types';
+import { readHistorySnapshot } from '../../utils/historyCache';
+import { ErrorState } from '../ui/primitives';
 
 interface MediaHistoryTableProps {
   onSelectReport: (report: MediaAnalysisReport) => void;
@@ -26,6 +30,9 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
   const [reports, setReports] = useState<MediaAnalysisReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [fromOfflineCache, setFromOfflineCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'image' | 'video' | 'document'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -33,6 +40,7 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
   const fetchHistory = async () => {
     try {
       setIsRefreshing(true);
+      setLoadError(null);
       const res = await getMediaHistory(
         100,
         typeFilter === 'all' ? undefined : typeFilter,
@@ -40,8 +48,20 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
         categoryFilter === 'all' ? undefined : categoryFilter
       );
       setReports(res.reports || []);
+      setFromOfflineCache(false);
+      setCachedAt(null);
     } catch (err: any) {
-      if (onNotify) onNotify('error', 'History Error', err.message || 'Failed to fetch history.');
+      const msg = err?.message || 'Could not load forensics history.';
+      setLoadError(msg);
+      const snap = await readHistorySnapshot<MediaAnalysisReport>(getHistoryCacheScopeUid(), 'media_reports');
+      if (snap && snap.items.length > 0) {
+        setReports(snap.items);
+        setFromOfflineCache(true);
+        setCachedAt(snap.cachedAt);
+      } else {
+        setFromOfflineCache(false);
+      }
+      if (onNotify) onNotify('error', 'History Error', msg);
     } finally {
       setLoading(false);
       setIsRefreshing(false);
@@ -178,10 +198,41 @@ export const MediaHistoryTable: React.FC<MediaHistoryTableProps> = ({
         />
       </div>
 
+      {loadError && fromOfflineCache && (
+        <div
+          role="status"
+          data-testid="media-history-offline-banner"
+          className="glass-panel rounded-2xl p-3.5 border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <WifiOff className="w-4 h-4 text-amber-500 shrink-0" />
+            <span className="font-semibold text-[var(--tx-text)]">
+              Offline copy (may be outdated){cachedAt ? ` • Last synced ${new Date(cachedAt).toLocaleString()}` : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchHistory}
+            className="px-3 py-1 rounded-lg tx-btn-primary text-xs font-bold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="glass-panel rounded-2xl border border-[var(--tx-border)] shadow-glass overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-xs text-[var(--tx-muted)]">
             Loading past forensics records...
+          </div>
+        ) : loadError && reports.length === 0 ? (
+          <div className="p-6" data-testid="media-history-error">
+            <ErrorState
+              title="Could not load forensic history"
+              message={loadError}
+              onRetry={fetchHistory}
+              retryLabel="Retry"
+            />
           </div>
         ) : filteredReports.length === 0 ? (
           <div className="p-12 text-center text-xs text-[var(--tx-muted)] space-y-2">

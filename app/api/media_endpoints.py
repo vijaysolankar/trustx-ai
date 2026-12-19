@@ -9,6 +9,7 @@ from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 
+from app.api.routes.shared import enforce_record_owner, firebase_scoped_uid, resolve_user_uid
 from app.core.auth import require_authenticated_officer, require_authenticated_user_or_demo
 from app.core.media_store import media_store
 from app.core.user_store import analysis_rate_limiter
@@ -79,19 +80,12 @@ def check_media_engine_ready():
 # -------------------------------------------------------------
 
 def _resolve_owner_uid(current_user: Dict[str, Any]) -> str:
-    return str(current_user.get("firebase_uid") or current_user.get("id") or "USR-ACHEN-9921")
+    return resolve_user_uid(current_user) or "USR-ACHEN-9921"
 
 
 def _enforce_owner_access(record: Dict[str, Any], current_user: Dict[str, Any]):
-    """Restrict Firebase-authenticated users to their own records."""
-    if current_user.get("auth_provider") == "firebase":
-        caller_uid = _resolve_owner_uid(current_user)
-        record_uid = record.get("owner_uid")
-        if record_uid and record_uid != caller_uid:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access denied: record belongs to a different authenticated user.",
-            )
+    """Restrict applicants to their own records; officers and admins have role-based access."""
+    enforce_record_owner(record.get("owner_uid"), current_user)
 
 
 @router.post("/analyze")
@@ -279,8 +273,8 @@ def list_media_history(
     category: Optional[str] = Query(None),
     current_user: Dict[str, Any] = Depends(require_authenticated_user_or_demo),
 ):
-    """Lists past media authenticity analyses with search and category filtering."""
-    scoped_uid = _resolve_owner_uid(current_user) if current_user.get("auth_provider") == "firebase" else None
+    """Lists past media authenticity analyses scoped by role (officers/admins see all; applicants see own)."""
+    scoped_uid = firebase_scoped_uid(current_user)
     reports = media_store.list_reports(
         limit=limit,
         media_type=media_type,

@@ -7,8 +7,10 @@ import {
   updateConfig,
   submitCaseDecision,
   isApplicantRole,
-  isOfficerRole
+  isOfficerRole,
+  getHistoryCacheScopeUid
 } from './api';
+import { readHistorySnapshot } from './utils/historyCache';
 import {
   getActiveUid,
   subscribeToUserCases,
@@ -82,7 +84,7 @@ import { CommandPalette } from './components/layout/CommandPalette';
 import { AuthContainer } from './components/auth';
 
 // UI Primitives
-import { ToastContainer, GlassCard, ExitConfirmModal, TrustXLogo, TrustXIntro, AmbientBackground, CardSkeletonList, EmptyState, TierBadge, StatusBadge } from './components/ui';
+import { ToastContainer, GlassCard, ExitConfirmModal, TrustXLogo, TrustXIntro, AmbientBackground, CardSkeletonList, EmptyState, ErrorState, TierBadge, StatusBadge } from './components/ui';
 import { OfflineBanner } from './components/ui/OfflineBanner';
 import { LiquidGlassProvider } from './components/motion';
 
@@ -128,6 +130,8 @@ function AppShell() {
     retryProfileSync
   } = useAuth();
   const [casesError, setCasesError] = useState<string | null>(null);
+  const [casesFromCache, setCasesFromCache] = useState<boolean>(false);
+  const [casesCachedAt, setCasesCachedAt] = useState<string | null>(null);
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -455,19 +459,41 @@ function AppShell() {
         return;
       }
 
-      const [h, c, cs, dash] = await Promise.all([
-        fetchHealth().catch((err) => {
-          setBackendError(err.message || 'Unable to connect to TrustX AI backend');
-          return null;
-        }),
-        fetchConfig().catch(() => null),
-        fetchCases().catch(() => []),
-        fetchDashboardSummary().catch(() => null)
+      const [hRes, cRes, csRes, dashRes] = await Promise.allSettled([
+        fetchHealth(),
+        fetchConfig(),
+        fetchCases(),
+        fetchDashboardSummary()
       ]);
-      setHealth(h);
-      setConfig(c);
-      setCases(cs);
-      setDashboardSummary(dash);
+
+      if (hRes.status === 'fulfilled') {
+        setHealth(hRes.value);
+      } else {
+        setBackendError(hRes.reason?.message || 'Unable to connect to TrustX AI backend');
+        setHealth(null);
+      }
+
+      setConfig(cRes.status === 'fulfilled' ? cRes.value : null);
+
+      if (csRes.status === 'fulfilled') {
+        setCases(csRes.value);
+        setCasesError(null);
+        setCasesFromCache(false);
+        setCasesCachedAt(null);
+      } else {
+        const msg = csRes.reason?.message || 'Could not load cases from backend.';
+        setCasesError(msg);
+        const snap = await readHistorySnapshot<CaseRecord>(getHistoryCacheScopeUid(), 'cases');
+        if (snap && snap.items.length > 0) {
+          setCases(snap.items);
+          setCasesFromCache(true);
+          setCasesCachedAt(snap.cachedAt);
+        } else {
+          setCasesFromCache(false);
+        }
+      }
+
+      setDashboardSummary(dashRes.status === 'fulfilled' ? dashRes.value : null);
     } catch (err: any) {
       setBackendError(err.message || 'Error communicating with forensic backend.');
     } finally {
@@ -488,14 +514,19 @@ function AppShell() {
         fetchDashboardSummary().catch(() => null)
       ]);
       setCases(cs);
+      setCasesError(null);
+      setCasesFromCache(false);
+      setCasesCachedAt(null);
       if (h) {
         setHealth(h);
         setBackendError(null);
       }
       if (dash) setDashboardSummary(dash);
       addToast('info', 'Queue Synchronized', `Fetched ${cs.length} cases from live database.`);
-    } catch (err) {
-      console.error('Refresh error:', err);
+    } catch (err: any) {
+      const msg = err?.message || 'Could not load cases from backend.';
+      setCasesError(msg);
+      addToast('error', 'Queue Refresh Failed', msg);
     } finally {
       setIsRefreshing(false);
     }
@@ -1087,6 +1118,7 @@ function AppShell() {
           <AuthContainer
             onAuthSuccess={handleAuthSuccess}
             health={health}
+            initialError={authError}
           />
         </div>
       </div>
@@ -1131,7 +1163,9 @@ function AppShell() {
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
             <span className="break-words">
-              <strong>Cloud Sync Notice:</strong> {profileError || casesError}
+              <strong>{casesFromCache ? 'Offline copy (may be outdated):' : 'Cloud Sync Notice:'}</strong>{' '}
+              {profileError || casesError}
+              {casesFromCache && casesCachedAt ? ` (Cached ${new Date(casesCachedAt).toLocaleString()})` : ''}
             </span>
           </div>
           <button
@@ -1419,12 +1453,21 @@ function AppShell() {
                     onNotify={addToast}
                     onUpdated={handleRefreshCases}
                   />
-                  <CaseTable
-                    cases={displayCases}
-                    onSelectCase={openCaseDetail}
-                    onRefresh={handleRefreshCases}
-                    isRefreshing={isRefreshing}
-                  />
+                  {casesError && displayCases.length === 0 ? (
+                    <ErrorState
+                      title="Could not load verification queue"
+                      message={casesError}
+                      onRetry={handleRefreshCases}
+                      retryLabel="Retry"
+                    />
+                  ) : (
+                    <CaseTable
+                      cases={displayCases}
+                      onSelectCase={openCaseDetail}
+                      onRefresh={handleRefreshCases}
+                      isRefreshing={isRefreshing}
+                    />
+                  )}
                 </div>
               )}
 
@@ -1796,6 +1839,13 @@ function AppShell() {
                       </div>
                       {loading && cases.length === 0 ? (
                         <CardSkeletonList count={3} />
+                      ) : casesError && displayCases.length === 0 ? (
+                        <ErrorState
+                          title="Could not load verification queue"
+                          message={casesError}
+                          onRetry={handleRefreshCases}
+                          retryLabel="Retry"
+                        />
                       ) : displayCases.length === 0 ? (
                         <EmptyState
                           title="Your verification queue is clear"
@@ -1985,13 +2035,24 @@ function AppShell() {
                       onUpdated={handleRefreshCases}
                     />
                   </React.Suspense>
-                  <CaseTable
-                    cases={displayCases}
-                    onSelectCase={openCaseDetail}
-                    onRefresh={handleRefreshCases}
-                    isRefreshing={isRefreshing}
-                    initialStatusFilter={caseStatusFilterPreset}
-                  />
+                  {casesError && displayCases.length === 0 ? (
+                    <div data-testid="cases-tab-error">
+                      <ErrorState
+                        title="Could not load verification cases"
+                        message={casesError}
+                        onRetry={handleRefreshCases}
+                        retryLabel="Retry"
+                      />
+                    </div>
+                  ) : (
+                    <CaseTable
+                      cases={displayCases}
+                      onSelectCase={openCaseDetail}
+                      onRefresh={handleRefreshCases}
+                      isRefreshing={isRefreshing}
+                      initialStatusFilter={caseStatusFilterPreset}
+                    />
+                  )}
                 </div>
               )}
 

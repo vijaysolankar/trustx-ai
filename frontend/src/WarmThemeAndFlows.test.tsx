@@ -183,7 +183,7 @@ describe('TrustX AI — Warm Amber / Terracotta Theme & Multi-Role Flows', () =>
     expect(meta.getAttribute('content')).toBe('#2A0E00');
   });
 
-  it('LoginForm renders Applicant vs Reviewer role cards and passes selected role on submit', async () => {
+  it('LoginForm authenticates applicant credentials cleanly and exposes Officer login modal trigger', async () => {
     const mockOnSuccess = vi.fn();
     vi.spyOn(api, 'loginUser').mockResolvedValueOnce({
       user: {
@@ -211,18 +211,9 @@ describe('TrustX AI — Warm Amber / Terracotta Theme & Multi-Role Flows', () =>
       );
     });
 
-    const applicantCard = container.querySelector('[data-testid="role-card-applicant"]') as HTMLButtonElement;
-    const reviewerCard = container.querySelector('[data-testid="role-card-reviewer"]') as HTMLButtonElement;
-
-    expect(reviewerCard.getAttribute('aria-pressed')).toBe('true');
-    expect(applicantCard.getAttribute('aria-pressed')).toBe('false');
-
-    await act(async () => {
-      applicantCard.click();
-    });
-
-    expect(applicantCard.getAttribute('aria-pressed')).toBe('true');
-    expect(reviewerCard.getAttribute('aria-pressed')).toBe('false');
+    const officerTrigger = container.querySelector('[data-testid="open-officer-login"]') as HTMLButtonElement;
+    expect(officerTrigger).not.toBeNull();
+    expect(officerTrigger.textContent).toContain('Officer login');
 
     const emailInput = container.querySelector('#login-email') as HTMLInputElement;
     const passwordInput = container.querySelector('#login-password') as HTMLInputElement;

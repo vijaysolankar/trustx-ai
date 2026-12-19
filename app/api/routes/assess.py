@@ -6,13 +6,14 @@ import os
 import time
 import uuid
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from PIL import Image
 import pypdf
 
-from app.api.routes.shared import enforce_record_owner, firebase_scoped_uid
+from app.api.routes.shared import enforce_record_owner, firebase_scoped_uid, resolve_user_uid
 from app.core.auth import get_current_user, require_authenticated_officer
+from app.core.blob_storage import get_blob_storage
 from app.core.case_store import case_store
 from app.core.config import settings
 from app.core.document_store import document_store
@@ -20,7 +21,7 @@ from app.core.file_security import (
     file_owner_registry,
     generate_secure_filename,
     safe_resolve_upload_path,
-    save_sanitized_image,
+    sanitize_image_to_bytes,
     strip_exif_gps_bytes,
     validate_upload_payload,
 )
@@ -52,7 +53,7 @@ def get_protected_upload_file(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Serve uploaded identity documents, selfies, and evidence strictly to owner or officer/admin."""
-    file_path = safe_resolve_upload_path(kind, filename)
+    safe_resolve_upload_path(kind, filename)
     caller_uid = str(current_user.get("firebase_uid") or current_user.get("id") or "")
     is_officer = user_store.is_officer_role(current_user.get("role"))
 
@@ -73,11 +74,14 @@ def get_protected_upload_file(
                 detail="Access denied: you are not authorized to access this identity file.",
             )
 
-    if not file_path.exists() or not file_path.is_file():
+    loaded = get_blob_storage().read_bytes(kind, filename)
+    if not loaded:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Requested file not found.")
 
-    return FileResponse(
-        path=str(file_path),
+    content, media_type = loaded
+    return Response(
+        content=content,
+        media_type=media_type,
         headers={
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
@@ -196,15 +200,25 @@ async def assess_identity(
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid image format: {str(exc)}")
 
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     doc_filename = generate_secure_filename("doc", ".jpg")
     selfie_filename = generate_secure_filename("selfie", ".jpg")
-    doc_path = settings.UPLOAD_DIR / doc_filename
-    selfie_path = settings.UPLOAD_DIR / selfie_filename
+    owner_uid = resolve_user_uid(current_user) or ""
 
-    save_sanitized_image(doc_img, doc_path, "JPEG", quality=95)
-    save_sanitized_image(selfie_img, selfie_path, "JPEG", quality=95)
-    owner_uid = firebase_scoped_uid(current_user) or str(current_user.get("id") or "")
+    blob = get_blob_storage()
+    blob.save_bytes(
+        "uploads",
+        doc_filename,
+        sanitize_image_to_bytes(doc_img, "JPEG", quality=95),
+        content_type="image/jpeg",
+        owner_uid=owner_uid,
+    )
+    blob.save_bytes(
+        "uploads",
+        selfie_filename,
+        sanitize_image_to_bytes(selfie_img, "JPEG", quality=95),
+        content_type="image/jpeg",
+        owner_uid=owner_uid,
+    )
     file_owner_registry.register(doc_filename, owner_uid)
     file_owner_registry.register(selfie_filename, owner_uid)
 
@@ -312,7 +326,7 @@ async def assess_identity(
         identity_verification=id_result,
         document_image_url=doc_url,
         selfie_image_url=selfie_url,
-        owner_uid=firebase_scoped_uid(current_user),
+        owner_uid=resolve_user_uid(current_user),
     )
 
     case_store.save_case(case)
@@ -469,13 +483,16 @@ async def analyze_document(
         except Exception:
             parsed_client_ocr = None
 
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     sanitized_bytes = strip_exif_gps_bytes(file_bytes, doc_mime)
     secure_doc_filename = generate_secure_filename("doc_analysis", doc_ext)
-    saved_path = settings.UPLOAD_DIR / secure_doc_filename
-    with open(saved_path, "wb") as f:
-        f.write(sanitized_bytes)
-    owner_uid = firebase_scoped_uid(current_user) or str(current_user.get("id") or "")
+    owner_uid = resolve_user_uid(current_user) or ""
+    get_blob_storage().save_bytes(
+        "uploads",
+        secure_doc_filename,
+        sanitized_bytes,
+        content_type=doc_mime,
+        owner_uid=owner_uid,
+    )
     file_owner_registry.register(secure_doc_filename, owner_uid)
 
     try:
@@ -492,9 +509,9 @@ async def analyze_document(
             if len(clean_doc_suffix) >= 8
             else f"DT-{uuid.uuid4().hex[:4].upper()}-{uuid.uuid4().hex[4:8].upper()}"
         )
-        scoped_uid = firebase_scoped_uid(current_user)
-        if scoped_uid:
-            report_dict["owner_uid"] = scoped_uid
+        report_dict["storage_filename"] = secure_doc_filename
+        if owner_uid:
+            report_dict["owner_uid"] = owner_uid
     except Exception:
         raise HTTPException(
             status_code=500,
@@ -588,6 +605,13 @@ def delete_document_report(
     deleted = document_store.delete_document(doc_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Document report with ID '{doc_id}' not found.")
+
+    storage_fname = existing.get("storage_filename")
+    if storage_fname:
+        try:
+            get_blob_storage().delete_bytes("uploads", str(storage_fname))
+        except Exception:
+            pass
 
     uploads_dir = settings.DATA_DIR / "uploads"
     if uploads_dir.exists():

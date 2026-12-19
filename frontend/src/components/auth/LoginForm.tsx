@@ -1,18 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
+import { Eye, EyeOff, AlertCircle, Shield } from 'lucide-react';
 import {
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  LogIn,
-  AlertCircle,
-  UserCheck,
-  ShieldCheck,
-  CheckCircle2
-} from 'lucide-react';
-import { loginUser, isApplicantRole, logoutUser } from '../../api';
+  loginUser,
+  loginWithGoogleProvider,
+  loginWithMicrosoftProvider,
+  isApplicantRole,
+  isOfficerRole
+} from '../../api';
 import { AuthUser } from '../../types';
+import { SocialLoginButtons } from './SocialLoginButtons';
+import { OfficerLoginModal } from './OfficerLoginModal';
 
 export type PortalRole = 'applicant' | 'reviewer';
 
@@ -20,58 +18,95 @@ interface LoginFormProps {
   onSuccess: (user: AuthUser, portalRole?: PortalRole) => void;
   onNavigateToSignUp: () => void;
   onNavigateToForgotPassword: () => void;
+  initialError?: string | null;
 }
 
 export const LoginForm: React.FC<LoginFormProps> = ({
   onSuccess,
   onNavigateToSignUp,
-  onNavigateToForgotPassword
+  onNavigateToForgotPassword,
+  initialError = null
 }) => {
-  const [selectedRole, setSelectedRole] = useState<PortalRole>('reviewer');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [socialLoading, setSocialLoading] = useState<'google' | 'microsoft' | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isOfficerModalOpen, setIsOfficerModalOpen] = useState(false);
+  const officerTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const routeAuthenticatedUser = (user: AuthUser) => {
+    const resolvedPortalRole: PortalRole =
+      isOfficerRole(user?.role) && !isApplicantRole(user?.role) ? 'reviewer' : 'applicant';
+    onSuccess(user, resolvedPortalRole);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setEmailError(null);
+    setPasswordError(null);
     const trimmedEmail = email.trim();
+    let hasFieldError = false;
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError('Please enter a valid email address.');
-      return;
+      setEmailError('Please enter a valid email address.');
+      hasFieldError = true;
     }
     if (!password || password.length < 6) {
-      setError('Please enter your security passcode.');
+      setPasswordError('Please enter your password.');
+      hasFieldError = true;
+    }
+    if (hasFieldError) {
       return;
     }
 
     setLoading(true);
-
     try {
-      const response = await loginUser(trimmedEmail, password, rememberMe, selectedRole);
-      const userRole = response?.user?.role;
-      if (selectedRole === 'reviewer' && isApplicantRole(userRole)) {
-        await logoutUser().catch(() => {});
-        setError(
-          'Access denied: This account is registered as an Applicant and cannot access the Officer/Reviewer Workstation. Select Applicant to sign in.'
-        );
-        return;
-      }
-      if (selectedRole === 'applicant' && userRole && !isApplicantRole(userRole)) {
-        await logoutUser().catch(() => {});
-        setError(
-          'Access denied: Officer/Reviewer accounts must sign in using the Reviewer portal role.'
-        );
-        return;
-      }
-      onSuccess(response.user, selectedRole);
+      const response = await loginUser(trimmedEmail, password, true);
+      routeAuthenticatedUser(response.user);
     } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please check your credentials.');
+      setError(err?.message || 'Unable to sign in. Please verify your credentials and try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setSocialLoading('google');
+    try {
+      const response = await loginWithGoogleProvider(true);
+      if (response?.redirected) {
+        return;
+      }
+      if (response?.user) {
+        routeAuthenticatedUser(response.user);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Unable to complete Google sign-in. Please try again.');
+    } finally {
+      setSocialLoading(null);
+    }
+  };
+
+  const handleMicrosoftSignIn = async () => {
+    setError(null);
+    setSocialLoading('microsoft');
+    try {
+      const response = await loginWithMicrosoftProvider(true);
+      if (response?.redirected) {
+        return;
+      }
+      if (response?.user) {
+        routeAuthenticatedUser(response.user);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Unable to complete Microsoft sign-in. Please try again.');
+    } finally {
+      setSocialLoading(null);
     }
   };
 
@@ -80,209 +115,172 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       initial={{ opacity: 1, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -4 }}
-      transition={{ duration: 0.25, ease: 'easeOut' }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
       className="w-full min-w-0"
     >
-      <div className="mb-5 text-center sm:text-left">
-        <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--tx-text)]">
-          Welcome back
-        </h2>
-        <p className="text-xs sm:text-sm text-[var(--tx-muted)] mt-1">
-          Select your workspace role and sign in with your TrustX AI credentials.
+      <div className="mb-6">
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+          Log in
+        </h1>
+        <p className="text-sm tx-auth-muted mt-1">
+          Sign in with your email and password to access TrustX AI.
         </p>
       </div>
 
-      {/* Role Selection Cards: Applicant vs. Reviewer */}
-      <div className="mb-5" role="radiogroup" aria-label="Select portal role">
-        <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--tx-muted)] mb-2">
-          1. Select Portal Role
-        </span>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Applicant Role Card */}
-          <button
-            type="button"
-            data-testid="role-card-applicant"
-            aria-pressed={selectedRole === 'applicant'}
-            onClick={() => setSelectedRole('applicant')}
-            className={`p-3.5 rounded-2xl text-left transition-all cursor-pointer flex flex-col justify-between gap-2 border-2 ${
-              selectedRole === 'applicant'
-                ? 'bg-[var(--tx-highlight)] border-[var(--tx-cta)] shadow-md'
-                : 'bg-[var(--tx-bg)] border-[var(--tx-border)] hover:bg-[var(--tx-highlight)]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 w-full">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] flex items-center justify-center shrink-0">
-                  <UserCheck className="w-4 h-4" />
-                </div>
-                <span className="text-sm font-extrabold text-[var(--tx-text)] truncate">Applicant</span>
-              </div>
-              {selectedRole === 'applicant' ? (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-cta)] text-[var(--tx-cta-text)] flex items-center gap-1 shrink-0 whitespace-nowrap">
-                  <CheckCircle2 className="w-3 h-3 shrink-0" />
-                  Selected
-                </span>
-              ) : (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-surface)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap">
-                  Intake
-                </span>
-              )}
-            </div>
-            <p className="text-[11px] text-[var(--tx-text)] leading-snug">
-              Submit identity documents, selfie capture &amp; consent for verification.
-            </p>
-          </button>
-
-          {/* Reviewer Role Card */}
-          <button
-            type="button"
-            data-testid="role-card-reviewer"
-            aria-pressed={selectedRole === 'reviewer'}
-            onClick={() => setSelectedRole('reviewer')}
-            className={`p-3.5 rounded-2xl text-left transition-all cursor-pointer flex flex-col justify-between gap-2 border-2 ${
-              selectedRole === 'reviewer'
-                ? 'bg-[var(--tx-highlight)] border-[var(--tx-cta)] shadow-md'
-                : 'bg-[var(--tx-bg)] border-[var(--tx-border)] hover:bg-[var(--tx-highlight)]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 w-full">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-[var(--tx-cta)] text-[var(--tx-cta-text)] border border-[var(--tx-border)] flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <span className="text-sm font-extrabold text-[var(--tx-text)] truncate">Reviewer</span>
-              </div>
-              {selectedRole === 'reviewer' ? (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-cta)] text-[var(--tx-cta-text)] flex items-center gap-1 shrink-0 whitespace-nowrap">
-                  <CheckCircle2 className="w-3 h-3 shrink-0" />
-                  Selected
-                </span>
-              ) : (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--tx-surface)] text-[var(--tx-text)] border border-[var(--tx-border)] shrink-0 whitespace-nowrap">
-                  Queue
-                </span>
-              )}
-            </div>
-            <p className="text-[11px] text-[var(--tx-text)] leading-snug">
-              Inspect OCR diff tables, forensic advisories &amp; adjudicate cases.
-            </p>
-          </button>
-        </div>
-      </div>
-
       {error && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="mb-4 p-3 rounded-xl bg-[var(--tx-bg)] border-2 border-[var(--tx-cta)] text-[var(--tx-text)] text-xs font-semibold flex items-start gap-2.5"
+        <div
+          className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/60 border border-red-400 text-red-900 dark:text-red-100 text-sm font-medium flex items-start gap-2.5"
           role="alert"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 text-[var(--tx-cta)] mt-0.5" />
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words">{error}</span>
-        </motion.div>
+        </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div>
-          <label className="block text-xs font-bold text-[var(--tx-text)] mb-1.5" htmlFor="login-email">
-            {selectedRole === 'applicant' ? 'Applicant / Officer Email Address' : 'Reviewer Email Address'}
+          <label className="block text-sm font-semibold mb-1.5" htmlFor="login-email">
+            Email
           </label>
-          <div className="relative">
-            <Mail className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="login-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@organization.com"
-              required
-              autoComplete="email"
-              className="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl glass-input focus:outline-none"
-            />
-          </div>
+          <input
+            id="login-email"
+            name="email"
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailError) setEmailError(null);
+            }}
+            placeholder="name@example.com"
+            required
+            autoComplete="username"
+            aria-invalid={Boolean(emailError)}
+            aria-describedby={emailError ? 'login-email-error' : undefined}
+            className={`tx-auth-pill-input px-4 py-2.5 ${emailError ? 'border-red-600 dark:border-red-400' : ''}`}
+          />
+          {emailError && (
+            <p id="login-email-error" role="alert" className="mt-1.5 text-sm font-medium text-red-700 dark:text-red-300">
+              {emailError}
+            </p>
+          )}
         </div>
 
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-            <label className="text-xs font-bold text-[var(--tx-text)]" htmlFor="login-password">
-              Security Passcode
+            <label className="text-sm font-semibold" htmlFor="login-password">
+              Password
             </label>
             <button
               type="button"
               onClick={onNavigateToForgotPassword}
-              className="text-[11px] text-[var(--tx-cta)] hover:underline font-bold cursor-pointer"
+              className="tx-auth-link min-h-[44px] px-1 inline-flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C33] dark:focus-visible:ring-[#5EEAD4] rounded-lg"
             >
               Forgot password?
             </button>
           </div>
-          <div className="relative">
-            <Lock className="w-4 h-4 text-[var(--tx-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative flex items-center">
             <input
               id="login-password"
+              name="password"
               type={showPassword ? 'text' : 'password'}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter passcode"
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (passwordError) setPasswordError(null);
+              }}
+              placeholder="Enter password"
               required
               autoComplete="current-password"
-              className="w-full pl-10 pr-11 py-2.5 text-xs sm:text-sm rounded-xl glass-input focus:outline-none"
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby={passwordError ? 'login-password-error' : undefined}
+              className={`tx-auth-pill-input pl-4 pr-12 py-2.5 ${passwordError ? 'border-red-600 dark:border-red-400' : ''}`}
             />
             <button
               type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--tx-muted)] hover:text-[var(--tx-text)] transition-colors p-1 cursor-pointer"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute right-1 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full tx-auth-muted hover:opacity-80 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C33] dark:focus-visible:ring-[#5EEAD4]"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
             </button>
           </div>
+          {passwordError && (
+            <p id="login-password-error" role="alert" className="mt-1.5 text-sm font-medium text-red-700 dark:text-red-300">
+              {passwordError}
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <label className="flex items-center gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(e) => setRememberMe(e.target.checked)}
-              className="w-4 h-4 rounded border-[var(--tx-border)] accent-[var(--tx-cta)] cursor-pointer"
-            />
-            <span className="text-xs text-[var(--tx-text)] font-medium">Keep session active (7 days)</span>
-          </label>
-        </div>
-
-        {/* Primary Login CTA */}
-        <motion.button
+        <button
           type="submit"
-          disabled={loading}
-          whileHover={{ scale: 1.01 }}
-          whileTap={{ scale: 0.99 }}
-          className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm tx-btn-primary shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+          disabled={loading || socialLoading !== null}
+          className="tx-auth-primary-btn w-full px-5 py-2.5 shadow-sm flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0F4C33] dark:focus-visible:ring-[#5EEAD4]"
         >
           {loading ? (
-            <div className="w-4 h-4 border-2 border-[var(--tx-cta-text)] border-t-transparent rounded-full animate-spin" />
-          ) : (
             <>
-              <LogIn className="w-4 h-4 shrink-0" />
-              <span>
-                {selectedRole === 'applicant'
-                  ? 'Sign In & Open Applicant Intake'
-                  : 'Authenticate & Enter Reviewer Workstation'}
-              </span>
+              <span
+                className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"
+                aria-hidden="true"
+              />
+              <span>Logging in...</span>
             </>
+          ) : (
+            <span>Log in</span>
           )}
-        </motion.button>
+        </button>
       </form>
 
-      <div className="mt-6 text-center text-xs text-[var(--tx-muted)]">
-        <span>Don&apos;t have an account credential? </span>
+      {/* Divider */}
+      <div className="my-5 flex items-center gap-3" role="separator" aria-label="or log in with">
+        <span className="flex-1 h-px bg-[#B7CEC2] dark:bg-[#23533F]" />
+        <span className="text-sm tx-auth-muted font-medium">or log in with</span>
+        <span className="flex-1 h-px bg-[#B7CEC2] dark:bg-[#23533F]" />
+      </div>
+
+      {/* Social Sign-In Buttons */}
+      <SocialLoginButtons
+        onGoogleClick={handleGoogleSignIn}
+        onMicrosoftClick={handleMicrosoftSignIn}
+        googleLoading={socialLoading === 'google'}
+        microsoftLoading={socialLoading === 'microsoft'}
+        disabled={loading}
+        googleLabel="Continue with Google"
+      />
+
+      {/* Applicant Registration & Secondary Officer Login Trigger */}
+      <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-4 border-t border-[#CBE0D4] dark:border-[#1E4736]">
+        <div className="text-sm tx-auth-muted">
+          <span>New applicant? </span>
+          <button
+            type="button"
+            onClick={onNavigateToSignUp}
+            className="tx-auth-link min-h-[44px] inline-flex items-center px-1 cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C33] dark:focus-visible:ring-[#5EEAD4]"
+          >
+            Create account
+          </button>
+        </div>
+
         <button
+          ref={officerTriggerRef}
           type="button"
-          onClick={onNavigateToSignUp}
-          className="text-[var(--tx-cta)] hover:underline font-bold cursor-pointer"
+          data-testid="open-officer-login"
+          onClick={() => setIsOfficerModalOpen(true)}
+          className="tx-auth-link min-h-[44px] px-3 rounded-full border border-[#8AA99A] dark:border-[#3E755E] inline-flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#ECF5EF] dark:hover:bg-[#134430] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C33] dark:focus-visible:ring-[#5EEAD4]"
         >
-          Request Account
+          <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Officer login</span>
         </button>
       </div>
+
+      <OfficerLoginModal
+        isOpen={isOfficerModalOpen}
+        onClose={() => setIsOfficerModalOpen(false)}
+        triggerRef={officerTriggerRef}
+        onOfficerAuthenticated={(user) => {
+          setIsOfficerModalOpen(false);
+          onSuccess(user, 'reviewer');
+        }}
+      />
     </motion.div>
   );
 };

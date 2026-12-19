@@ -41,19 +41,30 @@ class CaseStore:
 
     def save_case(self, case: CaseRecord) -> CaseRecord:
         with self._lock:
+            case_dict = case.model_dump()
+            if not self._custom_file_path and self._repo().backend_name == "firestore":
+                existing = self._repo().get_item("cases", case.case_id, id_field="case_id")
+                if isinstance(existing, dict) and existing.get("owner_uid"):
+                    case_dict["owner_uid"] = existing["owner_uid"]
+                self._repo().upsert_item("cases", case.case_id, case_dict, id_field="case_id")
+                return CaseRecord(**case_dict)
             cases = self._read_cases()
             # Replace if already exists, else append
             idx = next((i for i, c in enumerate(cases) if c.get("case_id") == case.case_id), None)
-            case_dict = case.model_dump()
             if idx is not None:
+                if cases[idx].get("owner_uid"):
+                    case_dict["owner_uid"] = cases[idx]["owner_uid"]
                 cases[idx] = case_dict
             else:
                 cases.append(case_dict)
             self._write_cases(cases)
-            return case
+            return CaseRecord(**case_dict)
 
     def get_case(self, case_id: str) -> Optional[CaseRecord]:
         with self._lock:
+            if not self._custom_file_path and self._repo().backend_name == "firestore":
+                rec = self._repo().get_item("cases", case_id, id_field="case_id")
+                return CaseRecord(**rec) if rec else None
             cases = self._read_cases()
             for c in cases:
                 if c.get("case_id") == case_id:
@@ -140,6 +151,18 @@ class CaseStore:
         override_reason: Optional[str] = None
     ) -> Optional[CaseRecord]:
         with self._lock:
+            now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
+            if not self._custom_file_path and self._repo().backend_name == "firestore":
+                rec = self._repo().get_item("cases", case_id, id_field="case_id")
+                if not isinstance(rec, dict):
+                    return None
+                rec["status"] = decision.value
+                rec["reviewer_id"] = reviewer_id
+                rec["reviewer_notes"] = reviewer_notes
+                rec["decision_timestamp"] = now_iso
+                self._repo().upsert_item("cases", case_id, rec, id_field="case_id")
+                return CaseRecord(**rec)
+
             cases = self._read_cases()
             found_idx = None
             for idx, c in enumerate(cases):
@@ -150,7 +173,6 @@ class CaseStore:
             if found_idx is None:
                 return None
 
-            now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
             cases[found_idx]["status"] = decision.value
             cases[found_idx]["reviewer_id"] = reviewer_id
             cases[found_idx]["reviewer_notes"] = reviewer_notes

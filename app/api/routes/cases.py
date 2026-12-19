@@ -6,8 +6,9 @@ import uuid
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
-from app.api.routes.shared import enforce_record_owner, firebase_scoped_uid
+from app.api.routes.shared import enforce_record_owner, firebase_scoped_uid, resolve_user_uid
 from app.core.auth import require_authenticated_officer
+from app.core.blob_storage import get_blob_storage
 from app.core.case_store import case_store
 from app.core.config import settings
 from app.core.file_security import (
@@ -444,12 +445,15 @@ async def attach_supplemental_evidence(
     sanitized_bytes = strip_exif_gps_bytes(file_bytes, ev_mime)
     file_hash = calculate_sha256(sanitized_bytes)
 
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     evidence_filename = generate_secure_filename("evidence", ev_ext)
-    evidence_path = settings.UPLOAD_DIR / evidence_filename
-    with open(evidence_path, "wb") as f:
-        f.write(sanitized_bytes)
-    owner_uid = firebase_scoped_uid(current_user) or str(current_user.get("id") or "")
+    owner_uid = resolve_user_uid(current_user) or ""
+    get_blob_storage().save_bytes(
+        "evidence",
+        evidence_filename,
+        sanitized_bytes,
+        content_type=ev_mime,
+        owner_uid=owner_uid,
+    )
     file_owner_registry.register(evidence_filename, owner_uid)
 
     evidence_url = f"/api/files/evidence/{evidence_filename}"

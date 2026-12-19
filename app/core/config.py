@@ -113,6 +113,27 @@ def _default_hash_salt() -> str:
     return "academic-salt-trustx-demo"
 
 
+def _parse_csv_secrets(env_name: str) -> list[str]:
+    raw = os.getenv(env_name, "")
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def _default_storage_backend() -> str:
+    env_val = os.getenv("STORAGE_BACKEND")
+    if env_val is not None:
+        return env_val.strip().lower()
+    if os.getenv("APP_ENV", "production") == "production":
+        return "firestore"
+    return "json"
+
+
+def _default_blob_storage_backend() -> str:
+    env_val = os.getenv("BLOB_STORAGE_BACKEND")
+    if env_val is not None:
+        return env_val.strip().lower()
+    return "firebase_storage" if _default_storage_backend() == "firestore" else "local"
+
+
 def _default_cors_origins() -> list[str]:
     env_val = os.getenv("CORS_ORIGINS")
     if env_val is not None:
@@ -159,12 +180,27 @@ class Settings(BaseModel):
     CORS_ORIGINS: list[str] = Field(default_factory=_default_cors_origins)
     RATE_LIMIT_BACKEND: str = Field(default_factory=lambda: os.getenv("RATE_LIMIT_BACKEND", "memory"))
     REDIS_URL: Optional[str] = Field(default_factory=lambda: os.getenv("REDIS_URL", None), repr=False)
-    STORAGE_BACKEND: str = Field(default_factory=lambda: os.getenv("STORAGE_BACKEND", "json"))
+    STORAGE_BACKEND: str = Field(default_factory=_default_storage_backend)
+    BLOB_STORAGE_BACKEND: str = Field(default_factory=_default_blob_storage_backend)
+    FIREBASE_STORAGE_BUCKET: str = Field(
+        default_factory=lambda: os.getenv("FIREBASE_STORAGE_BUCKET", "trustx-ai.firebasestorage.app")
+    )
     
     # Security & Hashing
     # Note: In production GCP deployments, this is injected from Google Cloud Secret Manager
     SECRET_KEY: str = Field(default_factory=_default_secret_key, repr=False)
+    SECRET_KEY_PREVIOUS: list[str] = Field(
+        default_factory=lambda: _parse_csv_secrets("SECRET_KEY_PREVIOUS"),
+        repr=False,
+    )
     HASH_SALT: str = Field(default_factory=_default_hash_salt, repr=False)
+    HASH_SALT_VERSION: str = Field(
+        default_factory=lambda: os.getenv("HASH_SALT_VERSION", "v1").strip() or "v1"
+    )
+    HASH_SALT_PREVIOUS: list[str] = Field(
+        default_factory=lambda: _parse_csv_secrets("HASH_SALT_PREVIOUS"),
+        repr=False,
+    )
     
     # Storage Paths
     DATA_DIR: Path = BASE_DIR / os.getenv("DATA_DIR", "data")
@@ -325,6 +361,10 @@ class Settings(BaseModel):
                 lowered = cleaned.lower()
                 if any(marker in lowered for marker in _INSECURE_DEFAULT_SECRETS):
                     raise ValueError(f"{var_name} cannot use or contain default/demo values in production.")
+            if (self.STORAGE_BACKEND or "").strip().lower() != "firestore":
+                raise ValueError(
+                    "STORAGE_BACKEND must be 'firestore' in production to prevent ephemeral disk data loss."
+                )
 
         self.validate_weights_sum(
             self.WEIGHT_DOCUMENT_FORENSICS,

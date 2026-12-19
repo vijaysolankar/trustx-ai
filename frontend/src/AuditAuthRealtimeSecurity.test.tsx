@@ -88,8 +88,9 @@ describe('TrustX AI – Security Audit, Auth Flows, Real-Time DB & Responsive QA
     expect(html).not.toContain('analyst.valkyrie@trustx.ai');
     expect(html).not.toContain('SecurePassword#2026');
     expect(html).not.toContain('Fast Sign In');
-    expect(html).toContain('Welcome back');
-    expect(html).toContain('AI-Powered Digital Verification');
+    expect(html).toContain('Log in');
+    expect(html).toContain('Officer login');
+    expect(html).not.toMatch(/phone\s*login/i);
 
     await act(async () => {
       root.unmount();
@@ -135,7 +136,7 @@ describe('TrustX AI – Security Audit, Auth Flows, Real-Time DB & Responsive QA
     });
 
     await vi.waitFor(() => {
-      expect(loginSpy).toHaveBeenCalledWith('user@example.org', 'WrongPass99', true, 'reviewer');
+      expect(loginSpy).toHaveBeenCalledWith('user@example.org', 'WrongPass99', true);
       expect(container.textContent).toContain('Invalid email or password.');
     });
 
@@ -446,7 +447,7 @@ describe('TrustX AI – Security Audit, Auth Flows, Real-Time DB & Responsive QA
         );
       });
 
-      expect(container.querySelector('.glass-panel')).not.toBeNull();
+      expect(container.querySelector('.tx-auth-card')).not.toBeNull();
       expect(container.querySelector('#login-email')).not.toBeNull();
     }
 

@@ -46,10 +46,18 @@ class MediaStore:
 
     def save_report(self, report: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
+            rep_id = str(report.get("report_id") or "")
+            if not self._custom_paths and self._repo().backend_name == "firestore" and rep_id:
+                existing = self._repo().get_item("media_reports", rep_id, id_field="report_id")
+                if isinstance(existing, dict) and existing.get("owner_uid"):
+                    report["owner_uid"] = existing["owner_uid"]
+                self._repo().upsert_item("media_reports", rep_id, report, id_field="report_id")
+                return report
             records = self._read_json(self.reports_path)
-            rep_id = report.get("report_id")
             idx = next((i for i, r in enumerate(records) if r.get("report_id") == rep_id), None)
             if idx is not None:
+                if records[idx].get("owner_uid"):
+                    report["owner_uid"] = records[idx]["owner_uid"]
                 records[idx] = report
             else:
                 records.insert(0, report)
@@ -58,6 +66,10 @@ class MediaStore:
 
     def get_report(self, identifier: str) -> Optional[Dict[str, Any]]:
         with self._lock:
+            if not self._custom_paths and self._repo().backend_name == "firestore":
+                direct = self._repo().get_item("media_reports", identifier, id_field="report_id")
+                if direct:
+                    return direct
             records = self._read_json(self.reports_path)
             for r in records:
                 if (
@@ -106,10 +118,16 @@ class MediaStore:
                     ]
                     return any(s in str(val).lower() for val in fields_to_check)
                 records = [r for r in records if matches(r)]
+            records.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
             return records[:limit]
 
     def delete_report(self, identifier: str) -> bool:
         with self._lock:
+            if not self._custom_paths and self._repo().backend_name == "firestore":
+                target = self.get_report(identifier)
+                if not target or not target.get("report_id"):
+                    return False
+                return self._repo().delete_item("media_reports", str(target["report_id"]), id_field="report_id")
             records = self._read_json(self.reports_path)
             filtered = [
                 r for r in records

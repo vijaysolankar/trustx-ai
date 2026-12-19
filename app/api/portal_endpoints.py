@@ -25,12 +25,13 @@ from app.core.auth import (
     require_authenticated_applicant,
     require_strict_officer,
 )
+from app.core.blob_storage import get_blob_storage
 from app.core.case_store import case_store
 from app.core.config import settings
 from app.core.file_security import (
     file_owner_registry,
     generate_secure_filename,
-    save_sanitized_image,
+    sanitize_image_to_bytes,
     validate_upload_payload,
 )
 from app.core.rate_limiter import create_rate_limiter
@@ -127,7 +128,7 @@ def sync_firebase_user(
         firebase_uid=uid,
         email=email,
         full_name=full_name,
-        requested_role=req.role,
+        requested_role=None,
         allow_create=True,
     )
     if not synced:
@@ -345,12 +346,24 @@ async def submit_applicant_verification(
     case_id = draft.get("case_id") or f"CASE-{uuid.uuid4().hex[:8].upper()}"
     now_iso = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
 
-    # Save EXIF-stripped artifacts with unguessable filenames
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+    # Save EXIF-stripped artifacts with unguessable filenames to persistent blob storage
     doc_filename = generate_secure_filename("doc", ".jpg")
     selfie_filename = generate_secure_filename("selfie", ".jpg")
-    save_sanitized_image(doc_img, settings.UPLOAD_DIR / doc_filename, "JPEG", quality=95)
-    save_sanitized_image(selfie_img, settings.UPLOAD_DIR / selfie_filename, "JPEG", quality=95)
+    blob = get_blob_storage()
+    blob.save_bytes(
+        "uploads",
+        doc_filename,
+        sanitize_image_to_bytes(doc_img, "JPEG", quality=95),
+        content_type="image/jpeg",
+        owner_uid=current_user["id"],
+    )
+    blob.save_bytes(
+        "uploads",
+        selfie_filename,
+        sanitize_image_to_bytes(selfie_img, "JPEG", quality=95),
+        content_type="image/jpeg",
+        owner_uid=current_user["id"],
+    )
     file_owner_registry.register(doc_filename, current_user["id"])
     file_owner_registry.register(selfie_filename, current_user["id"])
     doc_url = f"/api/files/uploads/{doc_filename}"

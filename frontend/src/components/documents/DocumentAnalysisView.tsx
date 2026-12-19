@@ -9,9 +9,12 @@ import {
   Languages,
   AlertTriangle,
   Trash2,
-  ShieldCheck
+  ShieldCheck,
+  WifiOff
 } from 'lucide-react';
-import { analyzeDocumentFile, deleteDocumentReport, fetchDocuments } from '../../api';
+import { analyzeDocumentFile, deleteDocumentReport, fetchDocuments, getHistoryCacheScopeUid } from '../../api';
+import { readHistorySnapshot } from '../../utils/historyCache';
+import { ErrorState } from '../ui/primitives';
 import {
   getActiveUid,
   setProcessingStatusInRtdb,
@@ -56,6 +59,10 @@ export const DocumentAnalysisView: React.FC<DocumentAnalysisViewProps> = ({ onNo
   const [understanding, setUnderstanding] = useState<DocumentUnderstandingResult | null>(null);
   const [currentReport, setCurrentReport] = useState<DocumentAnalysisReport | null>(null);
   const [recentReports, setRecentReports] = useState<DocumentAnalysisReport[]>([]);
+  const [historyLoading, setHistoryLoading] = useState<boolean>(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyFromCache, setHistoryFromCache] = useState<boolean>(false);
+  const [historyCachedAt, setHistoryCachedAt] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -130,11 +137,26 @@ export const DocumentAnalysisView: React.FC<DocumentAnalysisViewProps> = ({ onNo
   }, []);
 
   const loadRecentDocuments = async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
     try {
       const docs = await fetchDocuments(10);
       setRecentReports(docs);
-    } catch (err) {
-      console.error('Failed to load recent documents:', err);
+      setHistoryFromCache(false);
+      setHistoryCachedAt(null);
+    } catch (err: any) {
+      const msg = err?.message || 'Could not load recent document history.';
+      setHistoryError(msg);
+      const snap = await readHistorySnapshot<DocumentAnalysisReport>(getHistoryCacheScopeUid(), 'documents');
+      if (snap && snap.items.length > 0) {
+        setRecentReports(snap.items.slice(0, 10));
+        setHistoryFromCache(true);
+        setHistoryCachedAt(snap.cachedAt);
+      } else {
+        setHistoryFromCache(false);
+      }
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
@@ -480,6 +502,40 @@ export const DocumentAnalysisView: React.FC<DocumentAnalysisViewProps> = ({ onNo
             onNotify={onNotify}
           />
         </motion.div>
+      )}
+
+      {/* History Error / Offline Read-Only Cache Banner */}
+      {historyError && recentReports.length === 0 && !historyLoading && (
+        <div data-testid="document-history-error">
+          <ErrorState
+            title="Could not load document history"
+            message={historyError}
+            onRetry={loadRecentDocuments}
+            retryLabel="Retry"
+          />
+        </div>
+      )}
+
+      {historyError && historyFromCache && (
+        <div
+          role="status"
+          data-testid="document-history-offline-banner"
+          className="glass-panel rounded-2xl p-3.5 border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <WifiOff className="w-4 h-4 text-amber-500 shrink-0" />
+            <span className="font-semibold text-[var(--tx-text)]">
+              Offline copy (may be outdated){historyCachedAt ? ` • Last synced ${new Date(historyCachedAt).toLocaleString()}` : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={loadRecentDocuments}
+            className="px-3 py-1 rounded-lg tx-btn-primary text-xs font-bold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       {/* Recent Processed Documents Archive */}

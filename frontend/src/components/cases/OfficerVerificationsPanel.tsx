@@ -13,6 +13,7 @@ import {
   Ban
 } from 'lucide-react';
 import { GlassCard } from '../ui/GlassCard';
+import { ErrorState } from '../ui/primitives';
 import {
   ApplicantVerificationStatus,
   OfficerVerificationRecord,
@@ -216,7 +217,7 @@ export const OfficerVerificationsPanel: React.FC<OfficerVerificationsPanelProps>
         </div>
       </div>
 
-      {loadError && (
+      {loadError && applications.length > 0 && (
         <div role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
           <span>{loadError}</span>
           <button
@@ -229,7 +230,16 @@ export const OfficerVerificationsPanel: React.FC<OfficerVerificationsPanelProps>
         </div>
       )}
 
-      {applications.length === 0 ? (
+      {loadError && applications.length === 0 ? (
+        <div data-testid="officer-verifications-error">
+          <ErrorState
+            title="Could not load applicant submissions"
+            message={loadError}
+            onRetry={loadApplications}
+            retryLabel="Retry"
+          />
+        </div>
+      ) : applications.length === 0 ? (
         <div className="py-8 text-center text-xs text-[var(--tx-muted)]">
           No submitted applicant verification records found.
         </div>

@@ -10,7 +10,12 @@ import threading
 import time
 from typing import Dict, Any, List, Tuple, Optional
 from app.core.config import settings
-from app.core.security import calculate_sha256, calculate_block_hash, generate_nonce
+from app.core.security import (
+    calculate_sha256,
+    calculate_block_hash,
+    generate_nonce,
+    get_all_hash_salts,
+)
 from app.core.storage import StorageRepository, atomic_read_json, atomic_write_json, get_storage_backend
 from app.models.schemas import AuditBlock
 
@@ -46,6 +51,7 @@ class AuditChain:
             previous_hash=prev_hash,
             nonce=nonce,
             block_hash=block_hash,
+            salt_version=getattr(settings, "HASH_SALT_VERSION", "v1"),
             details={"system": settings.APP_NAME, "version": settings.APP_VERSION, "status": "Chain Initialized"}
         )
 
@@ -116,6 +122,7 @@ class AuditChain:
                 previous_hash=prev_hash,
                 nonce=nonce,
                 block_hash=block_hash,
+                salt_version=getattr(settings, "HASH_SALT_VERSION", "v1"),
                 details=details or {}
             )
 
@@ -149,17 +156,23 @@ class AuditChain:
                         "message": f"Hash link broken between block {prev_block.index} and block {block.index}"
                     }
                     
-            # Recalculate block hash
-            expected_hash = calculate_block_hash(
-                block.index,
-                block.previous_hash,
-                block.timestamp,
-                block.event_type,
-                block.payload_hash,
-                block.nonce
-            )
-            
-            if block.block_hash != expected_hash:
+            # Recalculate block hash against active salt and any configured HASH_SALT_PREVIOUS
+            matched = False
+            for candidate_salt in get_all_hash_salts():
+                expected_hash = calculate_block_hash(
+                    block.index,
+                    block.previous_hash,
+                    block.timestamp,
+                    block.event_type,
+                    block.payload_hash,
+                    block.nonce,
+                    salt_override=candidate_salt,
+                )
+                if block.block_hash == expected_hash:
+                    matched = True
+                    break
+
+            if not matched:
                 return {
                     "is_valid": False,
                     "total_blocks": len(chain),

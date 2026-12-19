@@ -73,3 +73,17 @@
 7. **Verify Live OpenGraph Social Previews**
    - Test `https://trustx-ai.web.app/` and `https://trustx-ai.web.app/share/verify/<TOKEN>` in Facebook Sharing Debugger (`https://developers.facebook.com/tools/debug/`).
    - Paste a live verification URL into WhatsApp ("Message yourself") to verify the preview card renders with zero PII (append a cache-busting query if updating an image later).
+
+8. **Google Sign-In, Firestore Migration & Officer Login Setup (Latest Release)**
+   1. **Enable Google Sign-In in Firebase Console:** Go to **Firebase Console -> Authentication -> Sign-in method**, enable **Google**, and set the project support email.
+   2. **Verify Authorized Domains:** Under **Authentication -> Settings -> Authorized domains**, confirm `trustx-ai.web.app` (and `trustx-ai.firebaseapp.com`) are listed.
+   3. **Android Fingerprints & Native Plugin:** In **Firebase Project Settings -> Your apps (Android)**, add your debug/release **SHA-1** and **SHA-256** fingerprints and download the updated `google-services.json` into `frontend/android/app/`. Install `@capacitor-firebase/authentication` in `frontend/` and run `npx cap sync android` before building the APK.
+   4. **Set Production Persistence Secrets on Render:** Set `FIREBASE_SERVICE_ACCOUNT_JSON` (raw service-account JSON in a secret env var), `SECRET_KEY`, `HASH_SALT`, `HASH_SALT_VERSION=v1` (and `HASH_SALT_PREVIOUS` when rotating), `STORAGE_BACKEND=firestore`, `BLOB_STORAGE_BACKEND=firebase_storage`, and `FIREBASE_STORAGE_BUCKET=trustx-ai.firebasestorage.app` in Render Dashboard.
+   5. **Migrate Legacy JSON Data & Uploads (Dry-Run First):**
+      ```bash
+      python3 scripts/migrate_json_to_firestore.py --data-dir data --default-owner-uid <TARGET_OFFICER_OR_ADMIN_UID> --migrate-files
+      # Review the dry-run summary carefully, then commit with --apply:
+      python3 scripts/migrate_json_to_firestore.py --data-dir data --default-owner-uid <TARGET_OFFICER_OR_ADMIN_UID> --migrate-files --apply
+      ```
+      Take an export backup afterward with `python3 scripts/export_backup.py --source firestore`.
+   6. **Bootstrap First Officer / Admin & Verify Both Login Paths:** Set `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD` (12+ chars, upper/lower/digit/symbol), and `INITIAL_ADMIN_NAME` for the first production boot, remove them once created, promote any additional staff via `POST /api/admin/users/{user_id}/role`, and test both the main Applicant login (email + Google) and the **Officer login** popup (confirming applicant accounts are rejected).

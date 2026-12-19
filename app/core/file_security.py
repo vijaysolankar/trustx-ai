@@ -211,19 +211,28 @@ def validate_upload_payload(
     return mime, _MIME_CANONICAL_EXT.get(mime, ".bin")
 
 
+def sanitize_image_to_bytes(img: Image.Image, fmt: str = "JPEG", quality: int = 95) -> bytes:
+    """Return EXIF/GPS-stripped image bytes in memory without touching local disk."""
+    oriented = ImageOps.exif_transpose(img)
+    rgb = oriented.convert("RGB") if fmt.upper() == "JPEG" else oriented
+    clean = Image.frombytes(rgb.mode, rgb.size, rgb.tobytes())
+    out = io.BytesIO()
+    save_kwargs: Dict[str, Any] = {}
+    if fmt.upper() in ("JPEG", "WEBP"):
+        save_kwargs["quality"] = quality
+    clean.save(out, fmt.upper(), **save_kwargs)
+    return out.getvalue()
+
+
 def save_sanitized_image(img: Image.Image, dest_path: Path, fmt: str = "JPEG", quality: int = 95) -> None:
     """
     Save a PIL image stripped of all EXIF / GPS metadata.
     Applies EXIF orientation first if present, then creates a clean pixel buffer.
     """
     os.makedirs(dest_path.parent, exist_ok=True)
-    oriented = ImageOps.exif_transpose(img)
-    rgb = oriented.convert("RGB") if fmt.upper() == "JPEG" else oriented
-    clean = Image.frombytes(rgb.mode, rgb.size, rgb.tobytes())
-    save_kwargs: Dict[str, Any] = {}
-    if fmt.upper() in ("JPEG", "WEBP"):
-        save_kwargs["quality"] = quality
-    clean.save(dest_path, fmt.upper(), **save_kwargs)
+    data = sanitize_image_to_bytes(img, fmt=fmt, quality=quality)
+    with open(dest_path, "wb") as f:
+        f.write(data)
 
 
 def strip_exif_gps_bytes(file_bytes: bytes, mime: str) -> bytes:

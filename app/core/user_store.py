@@ -29,6 +29,22 @@ JWT_SECRET_KEY = (settings.SECRET_KEY * 2)[:64] if len(settings.SECRET_KEY) < 32
 ACCESS_TOKEN_EXPIRE_MINUTES = 60  # 60-minute short-lived access token
 REFRESH_TOKEN_EXPIRE_DAYS = 7  # 7-day refresh token for extended sessions
 
+
+def _normalize_jwt_secret(raw: str) -> str:
+    return (raw * 2)[:64] if len(raw) < 32 else raw
+
+
+def _get_jwt_verification_keys() -> List[str]:
+    keys: List[str] = []
+    for raw in [settings.SECRET_KEY, *getattr(settings, "SECRET_KEY_PREVIOUS", []), JWT_SECRET_KEY]:
+        cleaned = (raw or "").strip()
+        if not cleaned:
+            continue
+        norm = _normalize_jwt_secret(cleaned)
+        if norm not in keys:
+            keys.append(norm)
+    return keys
+
 # Backward-compatible alias for RateLimiter
 RateLimiter = InMemoryRateLimiterBackend
 
@@ -322,7 +338,7 @@ class UserStore:
             "exp": expire,
             "iat": now,
         }
-        return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+        return jwt.encode(payload, _normalize_jwt_secret(settings.SECRET_KEY), algorithm=JWT_ALGORITHM)
 
     @staticmethod
     def create_refresh_token(user_id: str, email: str, role: str, remember_me: bool = False) -> str:
@@ -338,42 +354,51 @@ class UserStore:
             "exp": expire,
             "iat": now,
         }
-        return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+        return jwt.encode(payload, _normalize_jwt_secret(settings.SECRET_KEY), algorithm=JWT_ALGORITHM)
 
     @staticmethod
     def decode_token(token: str, expected_type: Optional[str] = "access") -> Optional[Dict[str, Any]]:
-        try:
-            payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-            tok_type = payload.get("type")
-            if expected_type == "refresh" and tok_type != "refresh":
+        for candidate_key in _get_jwt_verification_keys():
+            try:
+                payload = jwt.decode(token, candidate_key, algorithms=[JWT_ALGORITHM])
+                tok_type = payload.get("type")
+                if expected_type == "refresh" and tok_type != "refresh":
+                    return None
+                if expected_type == "access" and tok_type == "refresh":
+                    return None
+                jti = payload.get("jti")
+                if token_revocation_store.is_revoked(jti):
+                    return None
+                return payload
+            except jwt.ExpiredSignatureError:
                 return None
-            if expected_type == "access" and tok_type == "refresh":
+            except jwt.PyJWTError:
+                continue
+            except Exception:
                 return None
-            jti = payload.get("jti")
-            if token_revocation_store.is_revoked(jti):
-                return None
-            return payload
-        except (jwt.PyJWTError, Exception):
-            return None
+        return None
 
     @staticmethod
     def revoke_token(token: Optional[str]) -> bool:
         if not token:
             return False
-        try:
-            payload = jwt.decode(
-                token,
-                JWT_SECRET_KEY,
-                algorithms=[JWT_ALGORITHM],
-                options={"verify_exp": False},
-            )
-            jti = payload.get("jti")
-            exp = payload.get("exp")
-            if jti:
-                token_revocation_store.revoke(str(jti), float(exp) if exp else None)
-                return True
-        except Exception:
-            pass
+        for candidate_key in _get_jwt_verification_keys():
+            try:
+                payload = jwt.decode(
+                    token,
+                    candidate_key,
+                    algorithms=[JWT_ALGORITHM],
+                    options={"verify_exp": False},
+                )
+                jti = payload.get("jti")
+                exp = payload.get("exp")
+                if jti:
+                    token_revocation_store.revoke(str(jti), float(exp) if exp else None)
+                    return True
+            except jwt.PyJWTError:
+                continue
+            except Exception:
+                break
         return False
 
     # ----------------- User Management -----------------
@@ -495,20 +520,18 @@ class UserStore:
             if not allow_create:
                 return None
 
+            # New Firebase/Google users ALWAYS start as Applicant; officer/admin roles
+            # may only be granted by an existing admin or the startup admin bootstrap.
             safe_role = "Applicant"
-            if requested_role and not self.is_applicant_role(requested_role):
-                if self.is_officer_role(requested_role) and "admin" not in requested_role.lower():
-                    safe_role = requested_role.strip()
-            is_app = self.is_applicant_role(safe_role)
             new_user = {
                 "id": firebase_uid,
                 "firebase_uid": firebase_uid,
                 "email": clean_email,
                 "password_hash": "",
                 "full_name": (full_name or (clean_email.split("@")[0] if clean_email else "TrustX User")).strip(),
-                "role": "Applicant" if is_app else safe_role,
-                "badge_id": f"APP-{firebase_uid[:6].upper()}" if is_app else f"TX-{firebase_uid[:6].upper()}",
-                "department": "Applicant Self-Service Portal" if is_app else "Digital Trust Forensic Unit",
+                "role": safe_role,
+                "badge_id": f"APP-{firebase_uid[:6].upper()}",
+                "department": "Applicant Self-Service Portal",
                 "tid": None,
                 "is_active": True,
                 "created_at": now_iso,
@@ -517,6 +540,25 @@ class UserStore:
             users.append(new_user)
             self._write_users(users)
             return new_user
+
+    def set_user_role(self, user_id: str, new_role: str) -> Optional[Dict[str, Any]]:
+        """Update a user's stored role (intended strictly for admin-only promotion endpoints)."""
+        clean_role = (new_role or "").strip()
+        if not clean_role:
+            raise ValueError("Role must not be empty.")
+        with self._lock:
+            users = self._read_users()
+            for idx, u in enumerate(users):
+                if u.get("id") == user_id or u.get("firebase_uid") == user_id:
+                    is_app = self.is_applicant_role(clean_role)
+                    u["role"] = "Applicant" if is_app else clean_role
+                    u["department"] = (
+                        "Applicant Self-Service Portal" if is_app else "Digital Trust Forensic Unit"
+                    )
+                    users[idx] = u
+                    self._write_users(users)
+                    return u
+            return None
 
     def update_user_tid(self, user_id: str, tid: str) -> None:
         with self._lock:

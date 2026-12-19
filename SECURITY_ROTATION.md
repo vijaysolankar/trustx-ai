@@ -11,6 +11,9 @@ An `.env` file containing runtime credentials (`GEMINI_API_KEY`, `SECRET_KEY`, `
    python3 -c "import secrets; print('SECRET_KEY=' + secrets.token_urlsafe(48)); print('HASH_SALT=' + secrets.token_urlsafe(48))"
    ```
    - Update your local `.env` (never commit it) and update Secret Manager / hosting environment variables.
+   - **Important (`HASH_SALT` and `SECRET_KEY` Stability):** Do not rotate `HASH_SALT` in place without preserving lookup compatibility.
+     - Whenever rotating `HASH_SALT`, increment `HASH_SALT_VERSION` (e.g. `v2`) and append the previous salt to `HASH_SALT_PREVIOUS` (comma-separated) so historical audit-ledger block verification and salted document-number lookups continue to succeed.
+     - Similarly, keep prior signing keys in `SECRET_KEY_PREVIOUS` during transition, or run a dedicated re-hash migration before retiring `HASH_SALT_PREVIOUS`.
 
 3. **Purge Any Historical Copies (If Pushing to a Shared Remote)**
    If any older mirror or fork ever committed `.env`, purge it with `git filter-repo` before pushing:

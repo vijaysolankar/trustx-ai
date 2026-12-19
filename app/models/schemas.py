@@ -244,6 +244,7 @@ class AuditBlock(BaseModel):
     previous_hash: str
     nonce: str
     block_hash: str
+    salt_version: Optional[str] = None
     details: Dict[str, Any]
 
 class SyntheticPersona(BaseModel):

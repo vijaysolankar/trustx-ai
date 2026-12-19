@@ -183,7 +183,7 @@ describe('TrustX AI — Branding Integration, Letterhead, Intro & Theme Suite', 
     // Check presence of logo and unauthenticated theme toggle
     const logoEl = container.querySelector('[data-testid="trustx-logo"]') || container.querySelector('[aria-label*="TrustX"]');
     expect(logoEl).not.toBeNull();
-    expect(container.textContent).toContain('Digital Trust. Safer Tomorrow.');
+    expect(container.textContent).toContain('TrustX AI Verification Portal');
 
     const themeToggle = container.querySelector('[aria-label*="theme"]');
     expect(themeToggle).not.toBeNull();
@@ -193,7 +193,7 @@ describe('TrustX AI — Branding Integration, Letterhead, Intro & Theme Suite', 
     expect(authWrapper.className).toContain('overflow-x-hidden');
 
     // Check inner card has my-auto or responsive vertical margin protection
-    const cardEl = container.querySelector('.glass-panel');
+    const cardEl = container.querySelector('.tx-auth-card');
     expect(cardEl).not.toBeNull();
     expect(cardEl?.className).toContain('my-auto');
 

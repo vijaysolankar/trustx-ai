@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { AuthUser, UserProfile } from '../types';
 import {
   clearSessionCaches,
+  consumePendingGoogleRedirect,
   getAuthToken,
   getCurrentUser,
   getStoredAuthUser,
@@ -9,6 +10,7 @@ import {
   isApplicantRole,
   isLocalJwtToken,
   logoutUser,
+  refreshSessionToken,
   setAuthToken,
   setStoredAuthUser,
   setStoredPortalRole
@@ -123,6 +125,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const token = getAuthToken();
 
     try {
+      let redirectedUser: AuthUser | null = null;
+      try {
+        redirectedUser = await consumePendingGoogleRedirect();
+      } catch (redirErr: any) {
+        if (mountedRef.current && redirErr?.message) {
+          setAuthError(redirErr.message);
+        }
+      }
+      if (redirectedUser && mountedRef.current) {
+        setStoredAuthUser(redirectedUser);
+        setUserProfile(mapAuthUserToProfile(redirectedUser));
+        setActiveUid(getActiveUid() || redirectedUser.id || null);
+        setAuthStatus('authenticated');
+        return;
+      }
+
       const fbUser = await waitForAuthInit(3500);
       if (!mountedRef.current) return;
 
@@ -180,6 +198,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     verifySession();
   }, [verifySession]);
+
+  // Proactive silent token refresh (45-min interval, safely before 60-min JWT expiry)
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || isTestMode) return;
+    const intervalId = window.setInterval(() => {
+      refreshSessionToken().catch(() => {});
+    }, 45 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [authStatus, isTestMode]);
 
   // Subscribe to Firebase auth state & RTDB connection independently
   useEffect(() => {

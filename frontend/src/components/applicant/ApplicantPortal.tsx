@@ -31,8 +31,10 @@ import {
 import {
   downloadVerificationCertificatePdf,
   fetchMyEmails,
-  fetchMyVerifications
+  fetchMyVerifications,
+  getHistoryCacheScopeUid
 } from '../../api';
+import { readHistorySnapshot } from '../../utils/historyCache';
 import { getActiveUid, subscribeToApplicantVerifications } from '../../firebase';
 import {
   CardSkeletonList,
@@ -95,6 +97,8 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
   const [selectedEmail, setSelectedEmail] = useState<EmailOutboxItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [fromOfflineCache, setFromOfflineCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [downloadingCert, setDownloadingCert] = useState(false);
   const [printingCert, setPrintingCert] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -106,21 +110,40 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
     setLoadError(null);
     try {
       const [vRes, mRes] = await Promise.allSettled([fetchMyVerifications(), fetchMyEmails()]);
-      const vList = vRes.status === 'fulfilled' ? vRes.value : [];
       const mailRes =
         mRes.status === 'fulfilled' ? mRes.value : { emails: [], count: 0, smtp_configured: false };
 
-      if (vRes.status === 'rejected' && mRes.status === 'rejected') {
-        setLoadError('Unable to reach TrustX AI backend right now. Showing any cached verification snapshots.');
-      }
-      if (vList.length > 0) {
-        setVerifications(vList);
-        setSelectedRecord((prev) =>
-          prev ? vList.find((v) => v.application_id === prev.application_id) || vList[0] : vList[0]
-        );
+      if (vRes.status === 'fulfilled') {
+        const vList = vRes.value;
+        setFromOfflineCache(false);
+        setCachedAt(null);
+        if (vList.length > 0) {
+          setVerifications(vList);
+          setSelectedRecord((prev) =>
+            prev ? vList.find((v) => v.application_id === prev.application_id) || vList[0] : vList[0]
+          );
+        } else {
+          setVerifications([]);
+          setSelectedRecord(null);
+        }
       } else {
-        setVerifications([]);
-        setSelectedRecord(null);
+        const errMsg = vRes.reason?.message || 'Unable to load your verification history right now.';
+        const snap = await readHistorySnapshot<ApplicantVerificationRecord>(
+          getHistoryCacheScopeUid(),
+          'verifications'
+        );
+        if (snap && snap.items.length > 0) {
+          setVerifications(snap.items);
+          setSelectedRecord((prev) =>
+            prev ? snap.items.find((v) => v.application_id === prev.application_id) || snap.items[0] : snap.items[0]
+          );
+          setFromOfflineCache(true);
+          setCachedAt(snap.cachedAt);
+          setLoadError(`Offline copy (may be outdated): ${errMsg}`);
+        } else {
+          setFromOfflineCache(false);
+          setLoadError(errMsg);
+        }
       }
       setEmails(mailRes.emails || []);
       setSmtpConfigured(Boolean(mailRes.smtp_configured));
@@ -381,6 +404,25 @@ export const ApplicantPortal: React.FC<ApplicantPortalProps> = ({
                   </button>
                 </div>
               </GlassCard>
+
+              {loadError && fromOfflineCache && verifications.length > 0 && (
+                <div
+                  role="status"
+                  data-testid="applicant-offline-banner"
+                  className="p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <span className="font-semibold text-[var(--tx-text)]">
+                    Offline copy (may be outdated){cachedAt ? ` • Last synced ${new Date(cachedAt).toLocaleString()}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadData}
+                    className="px-3 py-1 rounded-lg tx-btn-primary text-xs font-bold cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
 
               {loadError && verifications.length === 0 ? (
                 <ErrorState

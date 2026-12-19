@@ -102,7 +102,7 @@ describe('TrustX AI — Colorful Blurred Aurora Ambient Background & Liquid Glas
     expect(container.querySelector('[data-testid="card-navy"]')?.className).toContain('glass-navy');
   });
 
-  it('AuthContainer renders AmbientBackground alongside glass-navy showcase and glass-panel form', async () => {
+  it('AuthContainer renders botanical misty backdrop, paper-cut illustration, and frosted auth card', async () => {
     await act(async () => {
       root.render(
         <ThemeProvider>
@@ -119,8 +119,8 @@ describe('TrustX AI — Colorful Blurred Aurora Ambient Background & Liquid Glas
       );
     });
 
-    expect(container.querySelector('[data-testid="ambient-background"]')).not.toBeNull();
-    expect(container.querySelector('.glass-navy')).not.toBeNull();
-    expect(container.querySelector('.glass-panel')).not.toBeNull();
+    expect(container.querySelector('[data-testid="botanical-backdrop"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="botanical-papercut-panel"]')).not.toBeNull();
+    expect(container.querySelector('.tx-auth-card')).not.toBeNull();
   });
 });

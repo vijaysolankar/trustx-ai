@@ -40,10 +40,18 @@ class DocumentStore:
 
     def save_report(self, report: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
+            doc_id = str(report.get("document_id") or "")
+            if not self._custom_file_path and self._repo().backend_name == "firestore" and doc_id:
+                existing = self._repo().get_item("documents", doc_id, id_field="document_id")
+                if isinstance(existing, dict) and existing.get("owner_uid"):
+                    report["owner_uid"] = existing["owner_uid"]
+                self._repo().upsert_item("documents", doc_id, report, id_field="document_id")
+                return report
             records = self._read_records()
-            doc_id = report.get("document_id")
             idx = next((i for i, r in enumerate(records) if r.get("document_id") == doc_id), None)
             if idx is not None:
+                if records[idx].get("owner_uid"):
+                    report["owner_uid"] = records[idx]["owner_uid"]
                 records[idx] = report
             else:
                 records.insert(0, report)
@@ -52,6 +60,8 @@ class DocumentStore:
 
     def get_report(self, document_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
+            if not self._custom_file_path and self._repo().backend_name == "firestore":
+                return self._repo().get_item("documents", document_id, id_field="document_id")
             records = self._read_records()
             for r in records:
                 if r.get("document_id") == document_id:
@@ -63,10 +73,20 @@ class DocumentStore:
             records = self._read_records()
             if owner_uid:
                 records = [r for r in records if r.get("owner_uid") == owner_uid]
+            records.sort(
+                key=lambda r: str(r.get("analyzed_at") or r.get("created_at") or ""),
+                reverse=True,
+            )
             return records[:limit]
 
     def delete_report(self, document_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
+            if not self._custom_file_path and self._repo().backend_name == "firestore":
+                target = self._repo().get_item("documents", document_id, id_field="document_id")
+                if target is None:
+                    return None
+                self._repo().delete_item("documents", document_id, id_field="document_id")
+                return target
             records = self._read_records()
             target = next((r for r in records if r.get("document_id") == document_id), None)
             if target is None:

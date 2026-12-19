@@ -242,15 +242,39 @@ def test_firebase_uid_isolation_on_documents_and_cases(monkeypatch):
     assert upload_res.json()["owner_uid"] == "firebase-uid-alpha"
 
     try:
-        # User B cannot see User A's document in list or retrieve/delete it
+        # Officer B sees documents by role (officers and admins see by role)
         list_b = client.get("/api/documents", headers={"Authorization": "Bearer tok-b"})
         assert list_b.status_code == 200
-        assert all(d["document_id"] != doc_id for d in list_b.json())
+        assert any(d["document_id"] == doc_id for d in list_b.json())
 
         get_b = client.get(f"/api/documents/{doc_id}/report", headers={"Authorization": "Bearer tok-b"})
-        assert get_b.status_code == 403
+        assert get_b.status_code == 200
 
-        del_b = client.delete(f"/api/documents/{doc_id}", headers={"Authorization": "Bearer tok-b"})
-        assert del_b.status_code == 403
+        # Applicant C cannot access officer document endpoints (403) and is isolated on own records
+        applicant_c = {
+            "id": "firebase-uid-gamma",
+            "firebase_uid": "firebase-uid-gamma",
+            "email": "gamma@example.org",
+            "full_name": "Gamma Applicant",
+            "role": "Applicant",
+            "badge_id": "APP-GAMMA",
+            "department": "Applicant Self-Service Portal",
+            "created_at": "2026-12-11T00:00:00Z",
+            "is_active": True,
+            "auth_provider": "firebase",
+        }
+        monkeypatch.setattr(
+            auth_mod,
+            "verify_firebase_id_token",
+            lambda tok: applicant_c if tok == "tok-c" else (user_a if tok == "tok-a" else None),
+        )
+        assert client.get("/api/documents", headers={"Authorization": "Bearer tok-c"}).status_code == 403
+        assert client.get(f"/api/documents/{doc_id}/report", headers={"Authorization": "Bearer tok-c"}).status_code == 403
+        assert client.delete(f"/api/documents/{doc_id}", headers={"Authorization": "Bearer tok-c"}).status_code == 403
     finally:
+        monkeypatch.setattr(
+            auth_mod,
+            "verify_firebase_id_token",
+            lambda tok: user_a if tok == "tok-a" else None,
+        )
         client.delete(f"/api/documents/{doc_id}", headers={"Authorization": "Bearer tok-a"})
