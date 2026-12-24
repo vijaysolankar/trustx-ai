@@ -10,12 +10,23 @@ from abc import ABC, abstractmethod
 from contextlib import contextmanager
 import fcntl
 import json
+import logging
 import os
 from pathlib import Path
 import threading
 from typing import Any, Dict, List, Optional, Union
 
 from app.core.config import settings
+
+_storage_logger = logging.getLogger("trustx.storage")
+_READ_ONLY_WARNING_MSG = (
+    "STORAGE_BACKEND=firestore has no FIREBASE_SERVICE_ACCOUNT_JSON configured; "
+    "starting in read-only mode (writes disabled)."
+)
+
+
+class ReadOnlyStorageError(RuntimeError):
+    """Raised when a write is attempted while Firestore storage is running in read-only mode."""
 
 _PROCESS_LOCKS: Dict[str, threading.RLock] = {}
 _PROCESS_LOCKS_GUARD = threading.Lock()
@@ -400,10 +411,33 @@ class FirestoreStorageRepository(StorageRepository):
         self._client = client
         self._prefix = collection_prefix
         self._lock = threading.RLock()
+        self._read_only_warning_logged = False
+
+    @property
+    def read_only(self) -> bool:
+        """True when no Firestore client or service-account credentials are configured."""
+        if self._client is not None:
+            return False
+        from app.core.firebase_credentials import is_firestore_credentials_missing
+
+        return is_firestore_credentials_missing()
+
+    def _warn_read_only_once(self) -> None:
+        if not self._read_only_warning_logged:
+            self._read_only_warning_logged = True
+            _storage_logger.warning("[TrustX Startup] %s", _READ_ONLY_WARNING_MSG)
+
+    def _assert_writable(self) -> None:
+        if self.read_only:
+            self._warn_read_only_once()
+            raise ReadOnlyStorageError(_READ_ONLY_WARNING_MSG)
 
     def _get_client(self):
         if self._client is not None:
             return self._client
+        if self.read_only:
+            self._warn_read_only_once()
+            raise ReadOnlyStorageError(_READ_ONLY_WARNING_MSG)
         from app.core.firebase_credentials import (
             get_firebase_service_account_info,
             get_google_service_account_credentials,
@@ -437,10 +471,14 @@ class FirestoreStorageRepository(StorageRepository):
         return self._get_client().collection(f"{self._prefix}{name}")
 
     def load_list(self, collection: str, file_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+        if self.read_only:
+            self._warn_read_only_once()
+            return []
         docs = self._col(collection).stream()
         return [d.to_dict() for d in docs if d.to_dict() is not None]
 
     def save_list(self, collection: str, records: List[Dict[str, Any]], file_path: Optional[Path] = None) -> None:
+        self._assert_writable()
         col = self._col(collection)
         id_keys = ("case_id", "report_id", "document_id", "application_id", "job_id", "email_id", "id")
         existing_ids = {d.id for d in col.stream()}
@@ -453,10 +491,14 @@ class FirestoreStorageRepository(StorageRepository):
             col.document(stale_id).delete()
 
     def load_mapping(self, collection: str, file_path: Optional[Path] = None) -> Dict[str, Any]:
+        if self.read_only:
+            self._warn_read_only_once()
+            return {}
         docs = self._col(collection).stream()
         return {d.id: d.to_dict() for d in docs if d.to_dict() is not None}
 
     def save_mapping(self, collection: str, mapping: Dict[str, Any], file_path: Optional[Path] = None) -> None:
+        self._assert_writable()
         col = self._col(collection)
         existing_ids = {d.id for d in col.stream()}
         for k, v in mapping.items():
@@ -471,6 +513,9 @@ class FirestoreStorageRepository(StorageRepository):
         id_field: str = "id",
         file_path: Optional[Path] = None,
     ) -> Optional[Dict[str, Any]]:
+        if self.read_only:
+            self._warn_read_only_once()
+            return None
         snap = self._col(collection).document(str(doc_id)).get()
         if not getattr(snap, "exists", False):
             return None
@@ -484,6 +529,7 @@ class FirestoreStorageRepository(StorageRepository):
         id_field: str = "id",
         file_path: Optional[Path] = None,
     ) -> None:
+        self._assert_writable()
         self._col(collection).document(str(doc_id)).set(payload)
 
     def delete_item(
@@ -493,6 +539,7 @@ class FirestoreStorageRepository(StorageRepository):
         id_field: str = "id",
         file_path: Optional[Path] = None,
     ) -> bool:
+        self._assert_writable()
         doc_ref = self._col(collection).document(str(doc_id))
         snap = doc_ref.get()
         if not getattr(snap, "exists", False):
@@ -501,12 +548,16 @@ class FirestoreStorageRepository(StorageRepository):
         return True
 
     def load_audit_chain(self, file_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+        if self.read_only:
+            self._warn_read_only_once()
+            return []
         docs = self._col("audit_chain").stream()
         blocks = [d.to_dict() for d in docs if d.to_dict() is not None]
         blocks.sort(key=lambda b: int(b.get("index", 0)))
         return blocks
 
     def append_audit_block(self, block: Dict[str, Any], file_path: Optional[Path] = None) -> None:
+        self._assert_writable()
         with self._lock:
             idx = int(block["index"])
             doc_id = f"{idx:012d}"
@@ -517,11 +568,36 @@ class FirestoreStorageRepository(StorageRepository):
             doc_ref.set(block)
 
     def health_check(self) -> Dict[str, Any]:
+        if self.read_only:
+            self._warn_read_only_once()
+            return {
+                "backend": self.backend_name,
+                "healthy": False,
+                "status": "read_only",
+                "read_only": True,
+                "writable": False,
+                "reason": _READ_ONLY_WARNING_MSG,
+                "project_id": settings.FIREBASE_PROJECT_ID,
+            }
         try:
             self._get_client()
-            return {"backend": self.backend_name, "healthy": True, "status": "ok", "project_id": settings.FIREBASE_PROJECT_ID}
+            return {
+                "backend": self.backend_name,
+                "healthy": True,
+                "status": "ok",
+                "read_only": False,
+                "writable": True,
+                "project_id": settings.FIREBASE_PROJECT_ID,
+            }
         except Exception as exc:
-            return {"backend": self.backend_name, "healthy": False, "status": "error", "error": str(exc)}
+            return {
+                "backend": self.backend_name,
+                "healthy": False,
+                "status": "error",
+                "read_only": False,
+                "writable": False,
+                "error": str(exc),
+            }
 
 
 _storage_instance: Optional[StorageRepository] = None

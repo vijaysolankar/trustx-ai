@@ -15,6 +15,20 @@ from app.core.config import settings
 _REQUIRED_SA_FIELDS = ("type", "project_id", "client_email", "private_key")
 
 
+def is_firestore_credentials_missing() -> bool:
+    """
+    Return True when no Firestore service-account credentials are configured via
+    FIREBASE_SERVICE_ACCOUNT_JSON, GOOGLE_APPLICATION_CREDENTIALS, or Cloud Run ADC (K_SERVICE).
+    """
+    if (os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON") or "").strip():
+        return False
+    if (os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or "").strip():
+        return False
+    if (os.getenv("K_SERVICE") or "").strip():
+        return False
+    return True
+
+
 def assert_no_repo_credentials_file() -> None:
     """Reject GOOGLE_APPLICATION_CREDENTIALS if it points to any file inside the repo."""
     gac = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()

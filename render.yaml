@@ -25,10 +25,16 @@ services:
       # Stateless persistence, rate limiting & synchronous video jobs (non-secret)
       - key: STORAGE_BACKEND
         value: firestore
+      - key: BLOB_STORAGE_BACKEND
+        value: firebase_storage
+      - key: FIREBASE_STORAGE_BUCKET
+        value: trustx-ai.firebasestorage.app
       - key: RATE_LIMIT_BACKEND
         value: firestore
       - key: SYNC_VIDEO_JOBS
         value: "true"
+      - key: HASH_SALT_VERSION
+        value: v1
 
       # Firebase project, App Check & public URLs (non-secret)
       - key: FIREBASE_PROJECT_ID
@@ -95,7 +101,11 @@ services:
       # Required secrets (set manually in Render Dashboard; NEVER commit values)
       - key: SECRET_KEY
         sync: false
+      - key: SECRET_KEY_PREVIOUS
+        sync: false
       - key: HASH_SALT
+        sync: false
+      - key: HASH_SALT_PREVIOUS
         sync: false
       - key: GEMINI_API_KEY
         sync: false

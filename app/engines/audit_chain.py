@@ -20,12 +20,15 @@ from app.core.storage import StorageRepository, atomic_read_json, atomic_write_j
 from app.models.schemas import AuditBlock
 
 class AuditChain:
-    def __init__(self, log_path=None, repository: Optional[StorageRepository] = None):
+    def __init__(self, log_path=None, repository: Optional[StorageRepository] = None, lazy_init: bool = False):
         self._custom_path = log_path is not None
         self._custom_repo = repository
         self.log_path = log_path or settings.AUDIT_LOG_FILE
         self._lock = threading.RLock()
-        self._ensure_chain_initialized()
+        if not lazy_init:
+            repo = self._repo()
+            if repo is None or (repo.backend_name != "firestore" and not getattr(repo, "read_only", False)):
+                self._ensure_chain_initialized()
 
     def _repo(self) -> Optional[StorageRepository]:
         if self._custom_repo is not None:
@@ -60,6 +63,8 @@ class AuditChain:
         with self._lock:
             repo = self._repo()
             if repo is not None:
+                if getattr(repo, "read_only", False):
+                    return
                 existing = repo.load_audit_chain()
                 if not existing:
                     repo.append_audit_block(self._build_genesis_block().model_dump())
@@ -142,6 +147,14 @@ class AuditChain:
         """
         chain = self.load_chain()
         if not chain:
+            repo = self._repo()
+            if repo is not None and getattr(repo, "read_only", False):
+                return {
+                    "is_valid": False,
+                    "total_blocks": 0,
+                    "broken_at_index": 0,
+                    "message": "Ledger unavailable (storage is in read-only mode; FIREBASE_SERVICE_ACCOUNT_JSON is not set).",
+                }
             return {"is_valid": False, "total_blocks": 0, "broken_at_index": 0, "message": "Ledger is empty"}
             
         for i, block in enumerate(chain):
@@ -187,4 +200,4 @@ class AuditChain:
             "message": "All cryptographic block signatures and chain links successfully validated with zero tampering."
         }
 
-audit_chain = AuditChain()
+audit_chain = AuditChain(lazy_init=True)

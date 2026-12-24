@@ -171,6 +171,8 @@ class UserStore:
         """Seed demo accounts only in academic_demo mode when passwords are provided via env vars."""
         if settings.APP_ENV != "academic_demo":
             return
+        if not self._custom_paths and getattr(self._repo(), "read_only", False):
+            return
 
         seed_specs = [
             (

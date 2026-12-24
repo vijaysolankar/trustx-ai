@@ -116,12 +116,18 @@ def get_health():
         },
     }
 
+    is_read_only = bool(storage_health.get("read_only", False))
     is_healthy = persistence_ok and bool(storage_health.get("healthy", True))
-    status_str = "healthy" if (is_healthy and ocr_available) else ("degraded" if is_healthy else "unhealthy")
+    status_str = (
+        "read_only"
+        if is_read_only
+        else ("healthy" if (is_healthy and ocr_available) else ("degraded" if is_healthy else "unhealthy"))
+    )
 
     return {
         "status": status_str,
         "backend_healthy": is_healthy,
+        "read_only": is_read_only,
         "app_name": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "environment": settings.APP_ENV,
@@ -131,7 +137,7 @@ def get_health():
         "total_documents_count": len(docs),
         "ocr_available": ocr_available,
         "auth_available": True,
-        "persistence_status": "online" if is_healthy else "offline",
+        "persistence_status": "read_only" if is_read_only else ("online" if is_healthy else "offline"),
         "app_check": {
             "configured": True,
             "project_id": settings.FIREBASE_PROJECT_ID,
@@ -160,14 +166,18 @@ def get_health_ready():
     gemini_info = health.get("ai_engines", {}).get("gemini_ai", {})
     ocr_info = health.get("ai_engines", {}).get("ocr_engine", {})
 
+    is_read_only = bool(storage_health.get("read_only", False))
     is_ready = bool(
         health.get("backend_healthy", False)
         and storage_health.get("healthy", False)
         and audit_integrity.get("is_valid", False)
+        and not is_read_only
     )
     return {
-        "status": "ready" if is_ready else "not_ready",
+        "status": "read_only" if is_read_only else ("ready" if is_ready else "not_ready"),
         "ready": is_ready,
+        "read_only": is_read_only,
+        "mode": "read_only" if is_read_only else "read_write",
         "storage": storage_health,
         "gemini": gemini_info,
         "ocr": ocr_info,

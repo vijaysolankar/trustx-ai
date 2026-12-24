@@ -78,7 +78,7 @@
    1. **Enable Google Sign-In in Firebase Console:** Go to **Firebase Console -> Authentication -> Sign-in method**, enable **Google**, and set the project support email.
    2. **Verify Authorized Domains:** Under **Authentication -> Settings -> Authorized domains**, confirm `trustx-ai.web.app` (and `trustx-ai.firebaseapp.com`) are listed.
    3. **Android Fingerprints & Native Plugin:** In **Firebase Project Settings -> Your apps (Android)**, add your debug/release **SHA-1** and **SHA-256** fingerprints and download the updated `google-services.json` into `frontend/android/app/`. Install `@capacitor-firebase/authentication` in `frontend/` and run `npx cap sync android` before building the APK.
-   4. **Set Production Persistence Secrets on Render:** Set `FIREBASE_SERVICE_ACCOUNT_JSON` (raw service-account JSON in a secret env var), `SECRET_KEY`, `HASH_SALT`, `HASH_SALT_VERSION=v1` (and `HASH_SALT_PREVIOUS` when rotating), `STORAGE_BACKEND=firestore`, `BLOB_STORAGE_BACKEND=firebase_storage`, and `FIREBASE_STORAGE_BUCKET=trustx-ai.firebasestorage.app` in Render Dashboard.
+   4. **Set Production Persistence Secrets on Render:** Set `FIREBASE_SERVICE_ACCOUNT_JSON` (raw service-account JSON in a secret env var), `SECRET_KEY`, `HASH_SALT`, `HASH_SALT_VERSION=v1` (and `HASH_SALT_PREVIOUS` when migrating/rotating), `STORAGE_BACKEND=firestore`, `BLOB_STORAGE_BACKEND=firebase_storage`, and `FIREBASE_STORAGE_BUCKET=trustx-ai.firebasestorage.app` in Render Dashboard.
    5. **Migrate Legacy JSON Data & Uploads (Dry-Run First):**
       ```bash
       python3 scripts/migrate_json_to_firestore.py --data-dir data --default-owner-uid <TARGET_OFFICER_OR_ADMIN_UID> --migrate-files
@@ -87,3 +87,20 @@
       ```
       Take an export backup afterward with `python3 scripts/export_backup.py --source firestore`.
    6. **Bootstrap First Officer / Admin & Verify Both Login Paths:** Set `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD` (12+ chars, upper/lower/digit/symbol), and `INITIAL_ADMIN_NAME` for the first production boot, remove them once created, promote any additional staff via `POST /api/admin/users/{user_id}/role`, and test both the main Applicant login (email + Google) and the **Officer login** popup (confirming applicant accounts are rejected).
+
+9. **Render Free Startup Diagnostics & Env Checklist**
+   - **Startup behavior:**
+     - The server binds to `PORT` (via `Dockerfile` `--port ${PORT:-8080}` and `main.py` `__main__`).
+     - `/api/health/live` (`GET` and `HEAD`) is registered before any heavy imports or database connections and responds `{"status": "ok"}` immediately.
+     - Fatal config errors log a **single clear line** (`[TrustX Startup ERROR] ...`) naming the missing, malformed, or weak variable—never its value.
+     - If `STORAGE_BACKEND=firestore` and `FIREBASE_SERVICE_ACCOUNT_JSON` is not set (and not running on Cloud Run with `K_SERVICE`), the app does **not** crash: it logs one clear warning, starts in **read-only mode** (writes raise `ReadOnlyStorageError`), and reports `"status": "read_only"`, `"read_only": true`, `"ready": false` on `GET /api/health/ready`.
+   - **Committed audit chain (`HASH_SALT_PREVIOUS`):**
+     - All 1,526 committed blocks in `HEAD:data/audit/audit_chain.json` were hashed with the legacy demo salt, so once migrated to Firestore under a rotated production `HASH_SALT`, `/api/health/ready` will report `audit_chain.is_valid: false` (`broken_at_index: 0`) unless the prior signing salt is listed in `HASH_SALT_PREVIOUS` (comma-separated).
+     - Note: the local working tree also contains uncommitted tail blocks in `data/audit/audit_chain.json` (indices `1903`–`2056`) signed with a different local salt than `HEAD`. Decide whether to revert or re-sign/migrate only verified blocks before running `scripts/migrate_json_to_firestore.py`.
+   - **Render Free Environment Variables (Names Only):**
+     - *Required secrets (`sync: false`, set in Render Dashboard):* `SECRET_KEY`, `HASH_SALT`, `GEMINI_API_KEY`, `FIREBASE_SERVICE_ACCOUNT_JSON`
+     - *Audit/JWT rotation secrets (set when migrating/rotating):* `HASH_SALT_PREVIOUS`, `SECRET_KEY_PREVIOUS`
+     - *One-time initial admin bootstrap (remove after first boot):* `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `INITIAL_ADMIN_NAME`
+     - *Required / pre-set non-secrets (in `render.yaml`):* `APP_ENV`, `APP_NAME`, `APP_VERSION`, `DEBUG`, `ALLOW_DEMO_AUTH`, `STORAGE_BACKEND`, `BLOB_STORAGE_BACKEND`, `FIREBASE_STORAGE_BUCKET`, `RATE_LIMIT_BACKEND`, `SYNC_VIDEO_JOBS`, `HASH_SALT_VERSION`, `FIREBASE_PROJECT_ID`, `FIREBASE_PROJECT_NUMBER`, `FIREBASE_APP_CHECK_ENFORCE`, `FIREBASE_APP_CHECK_JWKS_URL`, `PUBLIC_APP_URL`, `CORS_ORIGINS`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `ENABLE_RAPIDOCR`, `MAX_DOCUMENT_BYTES`, `MAX_VIDEO_BYTES`, `MAX_OCR_PDF_PAGES`, `WEIGHT_DOCUMENT_FORENSICS`, `WEIGHT_BIOMETRIC_LIVENESS`, `WEIGHT_METADATA_INTEGRITY`, `WEIGHT_CONTEXTUAL_BEHAVIOR`, `THRESHOLD_LOW_RISK_FAST_TRACK`, `THRESHOLD_MODERATE_RISK_REVIEW`, `THRESHOLD_HIGH_RISK_FLAG`, `MANDATORY_REVIEW_THRESHOLD`, `ALLOW_AUTOMATED_REJECTION`, `ALLOW_AUTOMATED_ACCEPTANCE`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME`, `SMTP_USE_TLS`, `SUPPORT_CONTACT_EMAIL`
+     - *Runtime-provided by Render:* `PORT`
+     - *Optional secrets/overrides (`sync: false`):* `GOOGLE_CLOUD_VISION_API_KEY`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `DIGILOCKER_CLIENT_ID`, `DIGILOCKER_CLIENT_SECRET`, `DIGILOCKER_API_ENDPOINT`, `REDIS_URL`

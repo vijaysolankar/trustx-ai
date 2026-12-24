@@ -3,6 +3,8 @@ TrustX AI - Application Configuration
 Academic B.Tech Final Year Project Prototype
 """
 
+import importlib.metadata
+import importlib.util
 import math
 import os
 from pathlib import Path
@@ -118,6 +120,52 @@ def _parse_csv_secrets(env_name: str) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def _parse_int_env(env_name: str, default: int) -> int:
+    raw = os.getenv(env_name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"{env_name} must be a valid integer.") from exc
+
+
+def _parse_float_env(env_name: str, default: float) -> float:
+    raw = os.getenv(env_name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        val = float(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"{env_name} must be a valid number.") from exc
+    if not math.isfinite(val):
+        raise ValueError(f"{env_name} must be a finite number.")
+    return val
+
+
+def format_startup_error(exc: Exception) -> str:
+    """Format a startup configuration exception as one clear line without echoing secret values."""
+    errors_fn = getattr(exc, "errors", None)
+    if callable(errors_fn):
+        try:
+            errs = errors_fn()
+            if errs and isinstance(errs, list):
+                first = errs[0]
+                msg = str(first.get("msg") or "").strip()
+                if msg.startswith("Value error, "):
+                    msg = msg[len("Value error, "):]
+                loc = first.get("loc") or ()
+                if loc and not any(str(part).upper() in msg.upper() for part in loc):
+                    field_name = ".".join(str(part) for part in loc)
+                    msg = f"{field_name}: {msg}" if msg else f"{field_name} is invalid."
+                if msg:
+                    return " ".join(msg.splitlines()).strip()
+        except Exception:
+            pass
+    msg = " ".join(str(exc).splitlines()).strip()
+    return msg or exc.__class__.__name__
+
+
 def _default_storage_backend() -> str:
     env_val = os.getenv("STORAGE_BACKEND")
     if env_val is not None:
@@ -176,7 +224,7 @@ class Settings(BaseModel):
     
     # Server Binding & CORS
     HOST: str = os.getenv("HOST", "0.0.0.0")
-    PORT: int = int(os.getenv("PORT", "8000"))
+    PORT: int = Field(default_factory=lambda: _parse_int_env("PORT", 8000))
     CORS_ORIGINS: list[str] = Field(default_factory=_default_cors_origins)
     RATE_LIMIT_BACKEND: str = Field(default_factory=lambda: os.getenv("RATE_LIMIT_BACKEND", "memory"))
     REDIS_URL: Optional[str] = Field(default_factory=lambda: os.getenv("REDIS_URL", None), repr=False)
@@ -209,19 +257,19 @@ class Settings(BaseModel):
     SYNTHETIC_DIR: Path = BASE_DIR / os.getenv("SYNTHETIC_DIR", "data/synthetic_samples")
     
     # Multi-Modal Trust Weights (Sum must equal 1.0)
-    WEIGHT_DOCUMENT_FORENSICS: float = Field(default_factory=lambda: float(os.getenv("WEIGHT_DOCUMENT_FORENSICS", "0.35")))
-    WEIGHT_BIOMETRIC_LIVENESS: float = Field(default_factory=lambda: float(os.getenv("WEIGHT_BIOMETRIC_LIVENESS", "0.30")))
-    WEIGHT_METADATA_INTEGRITY: float = Field(default_factory=lambda: float(os.getenv("WEIGHT_METADATA_INTEGRITY", "0.15")))
-    WEIGHT_CONTEXTUAL_BEHAVIOR: float = Field(default_factory=lambda: float(os.getenv("WEIGHT_CONTEXTUAL_BEHAVIOR", "0.20")))
+    WEIGHT_DOCUMENT_FORENSICS: float = Field(default_factory=lambda: _parse_float_env("WEIGHT_DOCUMENT_FORENSICS", 0.35))
+    WEIGHT_BIOMETRIC_LIVENESS: float = Field(default_factory=lambda: _parse_float_env("WEIGHT_BIOMETRIC_LIVENESS", 0.30))
+    WEIGHT_METADATA_INTEGRITY: float = Field(default_factory=lambda: _parse_float_env("WEIGHT_METADATA_INTEGRITY", 0.15))
+    WEIGHT_CONTEXTUAL_BEHAVIOR: float = Field(default_factory=lambda: _parse_float_env("WEIGHT_CONTEXTUAL_BEHAVIOR", 0.20))
     
     # Academic & Ethical Risk Thresholds
     # In accordance with IEEE and EU AI Act guidelines for identity risk assessment:
-    THRESHOLD_LOW_RISK_FAST_TRACK: float = float(os.getenv("THRESHOLD_LOW_RISK_FAST_TRACK", "85.0"))
-    THRESHOLD_MODERATE_RISK_REVIEW: float = float(os.getenv("THRESHOLD_MODERATE_RISK_REVIEW", "60.0"))
-    THRESHOLD_HIGH_RISK_FLAG: float = float(os.getenv("THRESHOLD_HIGH_RISK_FLAG", "40.0"))
+    THRESHOLD_LOW_RISK_FAST_TRACK: float = Field(default_factory=lambda: _parse_float_env("THRESHOLD_LOW_RISK_FAST_TRACK", 85.0))
+    THRESHOLD_MODERATE_RISK_REVIEW: float = Field(default_factory=lambda: _parse_float_env("THRESHOLD_MODERATE_RISK_REVIEW", 60.0))
+    THRESHOLD_HIGH_RISK_FLAG: float = Field(default_factory=lambda: _parse_float_env("THRESHOLD_HIGH_RISK_FLAG", 40.0))
     
     # Human-in-the-loop (HITL) Policy
-    MANDATORY_REVIEW_THRESHOLD: float = float(os.getenv("MANDATORY_REVIEW_THRESHOLD", "85.0"))
+    MANDATORY_REVIEW_THRESHOLD: float = Field(default_factory=lambda: _parse_float_env("MANDATORY_REVIEW_THRESHOLD", 85.0))
     ALLOW_AUTOMATED_REJECTION: bool = os.getenv("ALLOW_AUTOMATED_REJECTION", "false").lower() == "true"
     ALLOW_AUTOMATED_ACCEPTANCE: bool = os.getenv("ALLOW_AUTOMATED_ACCEPTANCE", "false").lower() == "true"
     
@@ -241,9 +289,9 @@ class Settings(BaseModel):
     GOOGLE_CLOUD_VISION_API_KEY: Optional[str] = Field(default=os.getenv("GOOGLE_CLOUD_VISION_API_KEY", None), repr=False)
 
     # Media Upload & Processing Limits
-    MAX_DOCUMENT_BYTES: int = int(os.getenv("MAX_DOCUMENT_BYTES", str(50 * 1024 * 1024)))
-    MAX_VIDEO_BYTES: int = int(os.getenv("MAX_VIDEO_BYTES", str(150 * 1024 * 1024)))
-    MAX_OCR_PDF_PAGES: int = int(os.getenv("MAX_OCR_PDF_PAGES", "50"))
+    MAX_DOCUMENT_BYTES: int = Field(default_factory=lambda: _parse_int_env("MAX_DOCUMENT_BYTES", 50 * 1024 * 1024))
+    MAX_VIDEO_BYTES: int = Field(default_factory=lambda: _parse_int_env("MAX_VIDEO_BYTES", 150 * 1024 * 1024))
+    MAX_OCR_PDF_PAGES: int = Field(default_factory=lambda: _parse_int_env("MAX_OCR_PDF_PAGES", 50))
 
     # Firebase App Check Configuration (Custom Backend Protection; enforced by default in production)
     FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "trustx-ai")
@@ -261,7 +309,7 @@ class Settings(BaseModel):
     # Public Portal & Free SMTP Email Configuration (Zero paid email integrations)
     PUBLIC_APP_URL: str = os.getenv("PUBLIC_APP_URL", "https://trustx-ai.web.app")
     SMTP_HOST: Optional[str] = os.getenv("SMTP_HOST", None)
-    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_PORT: int = Field(default_factory=lambda: _parse_int_env("SMTP_PORT", 587))
     SMTP_USERNAME: Optional[str] = os.getenv("SMTP_USERNAME", None)
     SMTP_PASSWORD: Optional[str] = Field(default=os.getenv("SMTP_PASSWORD", None), repr=False)
     SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "noreply@trustx-ai.org")
@@ -338,17 +386,20 @@ class Settings(BaseModel):
         contextual_behavior: float,
     ) -> None:
         weights = {
-            "document_forensics": document_forensics,
-            "biometric_liveness": biometric_liveness,
-            "metadata_integrity": metadata_integrity,
-            "contextual_behavior": contextual_behavior,
+            "WEIGHT_DOCUMENT_FORENSICS": document_forensics,
+            "WEIGHT_BIOMETRIC_LIVENESS": biometric_liveness,
+            "WEIGHT_METADATA_INTEGRITY": metadata_integrity,
+            "WEIGHT_CONTEXTUAL_BEHAVIOR": contextual_behavior,
         }
-        for name, val in weights.items():
+        for env_name, val in weights.items():
             if not math.isfinite(val) or val < 0.0 or val > 1.0:
-                raise ValueError(f"Fusion weight '{name}' must be between 0.0 and 1.0 (got {val}).")
+                raise ValueError(f"{env_name} must be a finite number between 0.0 and 1.0.")
         total = sum(weights.values())
         if abs(total - 1.0) > 0.001:
-            raise ValueError(f"Fusion weights must sum to 1.0 (+/- 0.001); got {total:.6f}.")
+            raise ValueError(
+                "Fusion weights (WEIGHT_DOCUMENT_FORENSICS, WEIGHT_BIOMETRIC_LIVENESS, "
+                "WEIGHT_METADATA_INTEGRITY, WEIGHT_CONTEXTUAL_BEHAVIOR) must sum to 1.0 (+/- 0.001)."
+            )
 
     def validate_security_and_weights(self) -> None:
         if self.APP_ENV == "production":
@@ -382,10 +433,12 @@ class Settings(BaseModel):
         sdk_installed = False
         sdk_version = None
         try:
-            import google.genai as genai_pkg
-
-            sdk_installed = True
-            sdk_version = getattr(genai_pkg, "__version__", "installed")
+            sdk_installed = importlib.util.find_spec("google.genai") is not None
+            if sdk_installed:
+                try:
+                    sdk_version = importlib.metadata.version("google-genai")
+                except Exception:
+                    sdk_version = "installed"
         except Exception:
             sdk_installed = False
 
@@ -401,12 +454,25 @@ class Settings(BaseModel):
         try:
             self.validate_security_and_weights()
         except ValueError as exc:
-            warnings.append(str(exc))
+            warnings.append(format_startup_error(exc))
 
+        from app.core.firebase_credentials import (
+            assert_no_repo_credentials_file,
+            get_firebase_service_account_info,
+            is_firestore_credentials_missing,
+        )
+
+        assert_no_repo_credentials_file()
+
+        read_only_mode = False
         if (os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON") or "").strip():
-            from app.core.firebase_credentials import get_firebase_service_account_info
-
             get_firebase_service_account_info()
+        elif (self.STORAGE_BACKEND or "").strip().lower() == "firestore" and is_firestore_credentials_missing():
+            read_only_mode = True
+            warnings.append(
+                "STORAGE_BACKEND=firestore has no FIREBASE_SERVICE_ACCOUNT_JSON configured; "
+                "starting in read-only mode (writes disabled)."
+            )
 
         return {
             "environment": self.APP_ENV,
@@ -416,6 +482,7 @@ class Settings(BaseModel):
             "key_length": len(key) if key else 0,
             "sdk_installed": sdk_installed,
             "sdk_version": sdk_version,
+            "read_only": read_only_mode,
             "valid": bool(key and sdk_installed and len(key) >= 20),
             "warnings": warnings,
         }
